@@ -1,0 +1,176 @@
+{
+  "repository": "https://github.com/morerokk/MHGURecomp",
+  "revision": "f46132735ffa5d81fd682e2259d3d55672838336",
+  "archive_sha256": "ba80ad8d782faddeef7b77f95cc8e3a88e17a6aeb2855b735cf0fc27c16ff5aa",
+  "normalization": "Append LF only when the original file has no final newline",
+  "files": {
+    "LICENSE": {
+      "upstream_sha256": "2406e3c1eb097fae75b2bf8aa408604181720b3bed452c5d34abccfdf0fe3add",
+      "import_sha256": "2406e3c1eb097fae75b2bf8aa408604181720b3bed452c5d34abccfdf0fe3add"
+    },
+    "runtime/config.h": {
+      "upstream_sha256": "fb983c4651c3c5bb44292f99e8b1f7b33639dcad29864a602471e34c916f91a0",
+      "import_sha256": "fb983c4651c3c5bb44292f99e8b1f7b33639dcad29864a602471e34c916f91a0"
+    },
+    "runtime/cpu.h": {
+      "upstream_sha256": "b8abdaf87390e396e8aca983b06044b033e344de4fca7fef71d1180c6cd96cfc",
+      "import_sha256": "b8abdaf87390e396e8aca983b06044b033e344de4fca7fef71d1180c6cd96cfc"
+    },
+    "runtime/hle.h": {
+      "upstream_sha256": "6d91f2142260a78d9e922656e160437d484f1571ef3b35be171bcd0da901a98a",
+      "import_sha256": "6d91f2142260a78d9e922656e160437d484f1571ef3b35be171bcd0da901a98a"
+    },
+    "runtime/ipc.c": {
+      "upstream_sha256": "c3f9c1a79242ace98f368d49705b9a9ad316fc7f373729c4ad2c5acb74f20379",
+      "import_sha256": "c3f9c1a79242ace98f368d49705b9a9ad316fc7f373729c4ad2c5acb74f20379"
+    },
+    "runtime/ipc.h": {
+      "upstream_sha256": "f9e721aa4130c1cc145bd84da770bf7a17ba833cf98112c147c252632dad39b7",
+      "import_sha256": "f9e721aa4130c1cc145bd84da770bf7a17ba833cf98112c147c252632dad39b7"
+    },
+    "runtime/kernel.c": {
+      "upstream_sha256": "42e4073b4e1ced719172683ecf34ded8df2783532f947443c66293ef10ff225d",
+      "import_sha256": "42e4073b4e1ced719172683ecf34ded8df2783532f947443c66293ef10ff225d"
+    },
+    "runtime/kernel.h": {
+      "upstream_sha256": "91d8a4a3c7082a164aee62d9795951cb12fda15568180495a287d596eb4d16d4",
+      "import_sha256": "91d8a4a3c7082a164aee62d9795951cb12fda15568180495a287d596eb4d16d4"
+    },
+    "runtime/neon.c": {
+      "upstream_sha256": "5fe855195cf42715ffc23104e0b297da7d50c688972ecefa8de535dbff7246e2",
+      "import_sha256": "5fe855195cf42715ffc23104e0b297da7d50c688972ecefa8de535dbff7246e2"
+    },
+    "runtime/neon_rt.h": {
+      "upstream_sha256": "0750bab7620098ee03686c60d9f499656204fe50b3e2211ff6459a28cf40b7f5",
+      "import_sha256": "0750bab7620098ee03686c60d9f499656204fe50b3e2211ff6459a28cf40b7f5"
+    },
+    "runtime/nvn/astc.c": {
+      "upstream_sha256": "251f885f82060dec7093d7537e5a004be1b68ebd2150fabfdaff6d31c3eb535c",
+      "import_sha256": "251f885f82060dec7093d7537e5a004be1b68ebd2150fabfdaff6d31c3eb535c"
+    },
+    "runtime/nvn/astc.h": {
+      "upstream_sha256": "212258702c9a7c7e43ae137282ac9345dbc6a42f24bef322e91801fad6e2f51d",
+      "import_sha256": "212258702c9a7c7e43ae137282ac9345dbc6a42f24bef322e91801fad6e2f51d"
+    },
+    "runtime/nvn/bcn.c": {
+      "upstream_sha256": "33aa9300868ea779854358e86e9f182b6897db956e973751879c6050027299db",
+      "import_sha256": "33aa9300868ea779854358e86e9f182b6897db956e973751879c6050027299db"
+    },
+    "runtime/nvn/bcn.h": {
+      "upstream_sha256": "ebbc602707cdab06c7d26b3b84f3ff12bb7909debda43552cdd7267b887413bf",
+      "import_sha256": "ebbc602707cdab06c7d26b3b84f3ff12bb7909debda43552cdd7267b887413bf"
+    },
+    "runtime/nvn/cmdbuf.c": {
+      "upstream_sha256": "ef5039a451ede955d34f7bb53667ab61441336e7caa29ed53f177d02c8101796",
+      "import_sha256": "ef5039a451ede955d34f7bb53667ab61441336e7caa29ed53f177d02c8101796"
+    },
+    "runtime/nvn/formats.c": {
+      "upstream_sha256": "09347467c76e9e448e3a580eaf89091e8a884c84350625d5c6cbfbeef8c56801",
+      "import_sha256": "09347467c76e9e448e3a580eaf89091e8a884c84350625d5c6cbfbeef8c56801"
+    },
+    "runtime/nvn/maxwell/shader.h": {
+      "upstream_sha256": "7f2fb2885224d291dfcdb155dfa5cde598a3d0ccedb134c6dd9d0791c2fc7bd6",
+      "import_sha256": "7f2fb2885224d291dfcdb155dfa5cde598a3d0ccedb134c6dd9d0791c2fc7bd6"
+    },
+    "runtime/nvn/maxwell/translate.c": {
+      "upstream_sha256": "1d4f26f8e807b3e90eda296b65fac52597cf191c86345ed49e7eedd6fcff17ee",
+      "import_sha256": "1d4f26f8e807b3e90eda296b65fac52597cf191c86345ed49e7eedd6fcff17ee"
+    },
+    "runtime/nvn/nvn.h": {
+      "upstream_sha256": "87f73804bdb5dcafe6a4d1f8c522ca53a76336f870040d60d75210369fa70147",
+      "import_sha256": "87f73804bdb5dcafe6a4d1f8c522ca53a76336f870040d60d75210369fa70147"
+    },
+    "runtime/nvn/nvn_args.c": {
+      "upstream_sha256": "b869e30d27e6a80bd9c6df816044f8cb660afd582ec7dfbd3a47c7478f0e3ebb",
+      "import_sha256": "b869e30d27e6a80bd9c6df816044f8cb660afd582ec7dfbd3a47c7478f0e3ebb"
+    },
+    "runtime/nvn/objects.c": {
+      "upstream_sha256": "9f483febfd91892f7f6206314898bafb287c3be32898952e2e4260b92f12d0ab",
+      "import_sha256": "9f483febfd91892f7f6206314898bafb287c3be32898952e2e4260b92f12d0ab"
+    },
+    "runtime/nvn/tegra.c": {
+      "upstream_sha256": "c1df880b2c3364f83a5a76d43a54696e0348d30e0e6289c0df4658bd5e0c30de",
+      "import_sha256": "c1df880b2c3364f83a5a76d43a54696e0348d30e0e6289c0df4658bd5e0c30de"
+    },
+    "runtime/nvn/tegra.h": {
+      "upstream_sha256": "8de2762df66811f8cd27a5a72db5bc88d60e2866217fbef71ab2d84477c4487f",
+      "import_sha256": "8de2762df66811f8cd27a5a72db5bc88d60e2866217fbef71ab2d84477c4487f"
+    },
+    "runtime/nvn/vulkan/device.c": {
+      "upstream_sha256": "3e26aceb7fd72bbee0922f07cdf5a8bdadf59a7243c1dc4fc3162a1fb449a73e",
+      "import_sha256": "3e26aceb7fd72bbee0922f07cdf5a8bdadf59a7243c1dc4fc3162a1fb449a73e"
+    },
+    "runtime/nvn/vulkan/exec.c": {
+      "upstream_sha256": "9e7bc3906349a1083a9477faf3b718ca2211a86ce564c5c8c68d1eebe3897390",
+      "import_sha256": "9e7bc3906349a1083a9477faf3b718ca2211a86ce564c5c8c68d1eebe3897390"
+    },
+    "runtime/nvn/vulkan/fsr.h": {
+      "upstream_sha256": "5861e0c3117d11725beb59cb483a09e9c0e4081dfd6fbd25b86151a49002b965",
+      "import_sha256": "5861e0c3117d11725beb59cb483a09e9c0e4081dfd6fbd25b86151a49002b965"
+    },
+    "runtime/nvn/vulkan/hdr.h": {
+      "upstream_sha256": "fa6f5b8debcc81a07496610cced126afd0296c929ac80b6169696c96faa2707b",
+      "import_sha256": "fa6f5b8debcc81a07496610cced126afd0296c929ac80b6169696c96faa2707b"
+    },
+    "runtime/nvn/vulkan/shaders.c": {
+      "upstream_sha256": "b08bfa22ff0862fc3d75629e8d3bc191a6582e5cc758f49983eaf3fec870a262",
+      "import_sha256": "b08bfa22ff0862fc3d75629e8d3bc191a6582e5cc758f49983eaf3fec870a262"
+    },
+    "runtime/nvn/vulkan/shaders.h": {
+      "upstream_sha256": "44f04b012cded7e4ecaaaefdeddf77bc5089da958278dcd82716c495cb21b355",
+      "import_sha256": "44f04b012cded7e4ecaaaefdeddf77bc5089da958278dcd82716c495cb21b355"
+    },
+    "runtime/nvn/vulkan/textures.c": {
+      "upstream_sha256": "3a953a3f97e5edfe2e63915a7f268d895d11dc4bf4c674a441bbca458c75a056",
+      "import_sha256": "3a953a3f97e5edfe2e63915a7f268d895d11dc4bf4c674a441bbca458c75a056"
+    },
+    "runtime/nvn/vulkan/vk.h": {
+      "upstream_sha256": "7bcf34a3839160ee04cff5eadc1c9d453af204763dd726e3b14543542366f0a5",
+      "import_sha256": "7bcf34a3839160ee04cff5eadc1c9d453af204763dd726e3b14543542366f0a5"
+    },
+    "runtime/nvn/vulkan/vma.cpp": {
+      "upstream_sha256": "822d89eb001ca9326f73c1352105b9adfb88b76ea7ad36f1f793e74fbed70113",
+      "import_sha256": "822d89eb001ca9326f73c1352105b9adfb88b76ea7ad36f1f793e74fbed70113"
+    },
+    "runtime/overlay.h": {
+      "upstream_sha256": "c69ba2ece394411c62f009f488c96ae7f8d53beb26f71f36940279a2953ecc11",
+      "import_sha256": "c69ba2ece394411c62f009f488c96ae7f8d53beb26f71f36940279a2953ecc11"
+    },
+    "runtime/services/audio.c": {
+      "upstream_sha256": "68292eacfb1d05882083286ad08ccde07d7f3fc40e96ca2826a1a3697298c6f3",
+      "import_sha256": "68292eacfb1d05882083286ad08ccde07d7f3fc40e96ca2826a1a3697298c6f3"
+    },
+    "runtime/simd_int.c": {
+      "upstream_sha256": "355015c7cc90124dd2600f867334732808965d868688ea2027c140b11df444ae",
+      "import_sha256": "355015c7cc90124dd2600f867334732808965d868688ea2027c140b11df444ae"
+    },
+    "runtime/vfp.h": {
+      "upstream_sha256": "49cbcc9e14a3d3c0af8c1194a93d6a980f1aed763cdd3be7878956fcdbd724c0",
+      "import_sha256": "49cbcc9e14a3d3c0af8c1194a93d6a980f1aed763cdd3be7878956fcdbd724c0"
+    },
+    "third_party/vk_mem_alloc/LICENSE.txt": {
+      "upstream_sha256": "52df2c03d6cfc9ffec13c9d3626c530fc9ce0cbe41d5ea3d10cd46edeb1aeb38",
+      "import_sha256": "52df2c03d6cfc9ffec13c9d3626c530fc9ce0cbe41d5ea3d10cd46edeb1aeb38"
+    },
+    "third_party/vk_mem_alloc/vk_mem_alloc.h": {
+      "upstream_sha256": "8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a",
+      "import_sha256": "8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a"
+    },
+    "tools/gen.py": {
+      "upstream_sha256": "f2e1c95102494161e035df50f92abb96c2ae3cc2a5a4926f0c096015856bfa5c",
+      "import_sha256": "f2e1c95102494161e035df50f92abb96c2ae3cc2a5a4926f0c096015856bfa5c"
+    },
+    "tools/lifter.py": {
+      "upstream_sha256": "ec7ad6e45a8c0f62addb3f931301e64098f9a423de77e835ce78864cbab67124",
+      "import_sha256": "ec7ad6e45a8c0f62addb3f931301e64098f9a423de77e835ce78864cbab67124"
+    },
+    "tools/neon.py": {
+      "upstream_sha256": "0be9ae01db0720dff65ed2c58c25351de208bab93e5b65f64967624801c79565",
+      "import_sha256": "0be9ae01db0720dff65ed2c58c25351de208bab93e5b65f64967624801c79565"
+    },
+    "tools/nso.py": {
+      "upstream_sha256": "3c3ee760a970c143977ec7579fae9aa94836c80522f0eccfa3f1965ffc0145e5",
+      "import_sha256": "3c3ee760a970c143977ec7579fae9aa94836c80522f0eccfa3f1965ffc0145e5"
+    }
+  }
+}
