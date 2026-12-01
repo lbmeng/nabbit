@@ -42,3 +42,32 @@ def gamecard(files):
     struct.pack_into("<QQ", header, 0x130, 0xF000, root_size)
     header[0x140:0x160] = hashlib.sha256(root[:root_size]).digest()
     return bytes(header) + root + padding
+
+
+def content_name(data, meta=False):
+    return hashlib.sha256(data).hexdigest()[:32] + (".cnmt.nca" if meta else ".nca")
+
+
+def cnmt(contents, title_id=0x0100EA80032EA000, version=0, patch=False, related=None):
+    extended_size = 0x18 if patch else 0x10
+    if related is None:
+        related = title_id - 0x800 if patch else title_id + 0x800
+    header = bytearray(0x20 + extended_size)
+    struct.pack_into(
+        "<QIBBHHH",
+        header,
+        0,
+        title_id,
+        version,
+        0x81 if patch else 0x80,
+        0,
+        extended_size,
+        len(contents),
+        0,
+    )
+    struct.pack_into("<Q", header, 0x20, related)
+    for kind, index, data in contents:
+        digest = hashlib.sha256(data).digest()
+        header.extend(digest + digest[:16] + len(data).to_bytes(6, "little") + bytes((kind, index)))
+    # Retail metadata retains a digest from a different development artifact
+    return bytes(header) + hashlib.sha256(b"synthetic development CNMT").digest()
