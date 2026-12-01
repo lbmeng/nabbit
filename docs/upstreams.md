@@ -1,0 +1,24 @@
+# Upstream references
+
+Source review date: 2026-12-01. These revisions identify the reviewed source,
+not independently reproduced gameplay results. MHGURecomp and libpietendo
+were imported in separate commits; `third_party/` records provenance,
+licenses, and file hashes. Other projects below are references only.
+Later commits enable and adapt the imported runtime incrementally.
+
+| Source | Pinned revision | Reference area | Main license |
+| --- | --- | --- | --- |
+| [MHGURecomp](https://github.com/morerokk/MHGURecomp) | `f46132735ffa5d81fd682e2259d3d55672838336` | AArch32, ELF32, SVC32, NVN/Vulkan | MIT |
+| [LASRecomp](https://github.com/peiikai/LASRecomp) | `768503946a9877144ca0e3897f52945a5e68fb67` | NVN/Maxwell, Metal, possible Apple platforms | MIT; third-party components have separate licenses |
+| [nsmbu-recomp](https://github.com/nsmbu-recomp/nsmbu-recomp) | `64850da83221c342fa0f2c060394c8cfde5451da` | Wii U game structure, resources, and debugging | MPL-2.0 |
+| [codedx](https://github.com/RicBent/codedx) | `fa8db7f517b77d6bd39d85f33a70aba9986069c0` | Deluxe AArch32 ABI, actors, and symbols | GPL-3.0 |
+| [Native-NX](https://github.com/Doctordefector/Native-NX) | `97dcc30a6a2fcdc5ae33803c091a088869d6a62f` | Pikmin 3 A32 bring-up | Check each directory and source separately |
+
+MHGU's `tools/gen.py` contains title-specific address patches and cannot be
+used unchanged for another game. Its ARM translator does not support Thumb.
+Code mods may enter an interpreter or JIT. Upstream playability reports do
+not establish compatibility with NSMBU Deluxe.
+
+The public Vulkan-Headers dependency is Khronos `v1.3.290`, revision
+`b379292b2ab6df5771ba9870d53cf8b2c9295daf`. It supplies API declarations
+under the license in its `LICENSE.md`. Execution uses the host Vulkan driver.
