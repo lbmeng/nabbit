@@ -34,3 +34,22 @@ A patch must reference the selected Application, match its declared Patch
 ID, and have a newer version. The highest version wins. Conflicting content
 at the same version is rejected. NSTool receives the base Program NCA via
 `--basenca`. Directory overlays cannot replace BKTR reconstruction.
+
+## NSTool backend contract
+
+The adapter targets [NSTool v1.9.2](https://github.com/jakcron/nstool/releases/tag/v1.9.2).
+Specify the executable and your own `prod.keys` explicitly. Calls use an
+argument array without a shell. Common tickets are passed as paths with
+`--tik`. Key values are not placed on the command line. NSTool may read an
+existing `$HOME/.switch/title.keys` according to its own rules. Nabbit does
+not modify that directory. Personalized tickets and missing or newer keys
+may exceed the backend's capabilities and cause import failure.
+
+NSTool 1.9.2 normally exits with status 1 for help. The adapter recognizes
+that case. Unreadable NCA partitions can still produce status 0, so it also
+checks skipped/unread partition reports and required output files. Calls
+have timeouts, and failures retain the work directory. Logs record stages,
+exit codes, and failure categories rather than raw output that may contain keys.
+
+NSTool is a trusted user-supplied program; the adapter is not an OS sandbox.
+Only pass a trusted executable to `--nstool`.
