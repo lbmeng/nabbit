@@ -1,14 +1,23 @@
 cmake_minimum_required(VERSION 3.24)
 project(Nabbit VERSION 0.1.0 LANGUAGES C CXX)
 
-# Compile the independent helpers before the standalone runner is introduced
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 add_library(nabbit-arm-helpers STATIC
   third_party/mhgu/runtime/neon.c third_party/mhgu/runtime/simd_int.c)
 target_include_directories(nabbit-arm-helpers PRIVATE third_party/mhgu/runtime)
+
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 
 include(CTest)
 if(BUILD_TESTING)
   add_executable(nabbit-rbit-tests tests/arm_rbit_tests.c)
   target_include_directories(nabbit-rbit-tests PRIVATE third_party/mhgu/runtime)
   add_test(NAME arm-rbit COMMAND nabbit-rbit-tests)
+  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp")
+  add_test(NAME nso-inspection COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_nso.py")
+  set_tests_properties(nso-inspection PROPERTIES TIMEOUT 30
+    ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
 endif()
