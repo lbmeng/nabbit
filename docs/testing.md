@@ -27,3 +27,10 @@ Selected tests in the tools build include the following.
 | `game-import` | Import flow, output protection, incomplete markers |
 | `backend-download` | Pinned download verification and archive layout |
 | `encrypted-game-import` | Optional real-backend encrypted package imports |
+
+The [Linux job](../.github/workflows/build.yml) checks source
+[formatting and lint](building.md#source-style-checks) separately from CTest.
+It covers both platforms' code. The style step trusts only the mounted
+checkout for its Git commands. A probe simulates a different owner and
+requires Git to find tracked C and Python files before running the
+formatters.

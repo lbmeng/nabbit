@@ -1,0 +1,47 @@
+name: Source checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Source formatting and lint
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    steps:
+      - name: Install check dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3-venv
+      - uses: actions/checkout@v4
+      - name: Check source formatting and lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/format-tools"
+          export PATH="$RUNNER_TEMP/format-tools/bin:$PATH"
+          python3 -m pip install --only-binary=:all: -r requirements-style.txt
+
+          # The host runner owns the checkout mounted in this container
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+
+          # Exercise the ownership check even when both user IDs match
+          GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEST_ASSUME_DIFFERENT_OWNER=1 \
+            git ls-files -z --error-unmatch -- 'tests/*.c' 'tools/*.py' >/dev/null
+
+          # Guard against sorting shellapi.h ahead of its Windows types
+          printf '%s\n' '#include <windows.h>' '#include <shellapi.h>' |
+            clang-format --assume-filename=probe.c --dry-run --Werror
+          git ls-files -z -- 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.c' 'tests/*.cpp' 'tests/*.h' |
+            xargs -0 -r clang-format --dry-run --Werror
+          git ls-files -z -- 'tests/*.py' 'tools/*.py' |
+            xargs -0 -r ruff format --check
+          git ls-files -z -- 'tests/*.py' 'tools/*.py' |
+            xargs -0 -r ruff check

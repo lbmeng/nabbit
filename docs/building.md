@@ -32,6 +32,35 @@ python3 -m pip install cryptography==46.0.5
 export CC=clang-21 CXX=clang++-21
 ```
 
+## Source style checks
+
+The [Linux CI job](../.github/workflows/build.yml) checks tracked C and
+C++ files under `src/` and `tests/`, and Python files under `tools/` and
+`tests/`. It leaves vendored code, generated files and local build trees
+alone. The formatters are development tools. Building and running Nabbit
+does not require them.
+
+Use four spaces and aim for 100 columns. Keep the existing include order.
+For example, Windows declares types in `windows.h` that `shellapi.h` needs.
+Keep any `clang-format off` and `clang-format on` pair local to a data
+table whose rows have a specific meaning. Ruff targets Python 3.10.
+
+Install the [pinned versions](../requirements-style.txt) in your development
+environment. Run the following in Bash on Linux or Git Bash on Windows
+with that environment active.
+
+```sh
+python -m pip install -r requirements-style.txt
+git ls-files -z -- 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.c' 'tests/*.cpp' 'tests/*.h' |
+  xargs -0 -r clang-format --dry-run --Werror
+git ls-files -z -- 'tests/*.py' 'tools/*.py' | xargs -0 -r ruff format --check
+git ls-files -z -- 'tests/*.py' 'tools/*.py' | xargs -0 -r ruff check
+```
+
+To format individual files, run `clang-format -i path/to/file.c` or
+`ruff format path/to/file.py`. Review lint diagnostics separately and
+keep standalone scripts able to load their local modules in isolation.
+
 ## ROM-free builds
 
 ### Format and import checks
