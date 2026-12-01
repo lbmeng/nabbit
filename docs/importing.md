@@ -135,7 +135,8 @@ executable to `--nstool`.
 ## Upstream binary for integration tests
 
 For a local import or integration test, fetch the pinned binary into
-a fresh directory.
+a fresh directory. The basic CI jobs use this version with synthetic
+packages.
 
 ```powershell
 python -B tools/fetch_nstool.py --out build/nstool

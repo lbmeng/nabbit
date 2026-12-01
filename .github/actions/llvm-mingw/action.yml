@@ -1,0 +1,23 @@
+name: LLVM-MinGW
+description: Select the pinned Windows x64 UCRT toolchain for Ninja builds
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/llvm-mingw.zip
+        key: llvm-mingw-20261117-ucrt-x64-zip-4d002e330a0f
+    - name: Verify and extract LLVM-MinGW
+      shell: pwsh
+      run: |
+        $archive = "$env:RUNNER_TEMP/llvm-mingw.zip"
+        $name = "llvm-mingw-20261117-ucrt-x86_64"
+        if (!(Test-Path -LiteralPath $archive)) {
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/$name.zip" -OutFile $archive
+        }
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412') {
+          throw 'LLVM-MinGW archive checksum mismatch'
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
+        "LLVM_MINGW_ROOT=$env:RUNNER_TEMP/$name" >> $env:GITHUB_ENV
+        "$env:RUNNER_TEMP/$name/bin" >> $env:GITHUB_PATH

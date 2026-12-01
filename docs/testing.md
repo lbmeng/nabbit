@@ -34,3 +34,5 @@ It covers both platforms' code. The style step trusts only the mounted
 checkout for its Git commands. A probe simulates a different owner and
 requires Git to find tracked C and Python files before running the
 formatters.
+The Windows and Linux tool jobs use Ninja with LLVM-MinGW and Clang 21
+respectively. Both jobs use official NSTool binaries for synthetic imports.
