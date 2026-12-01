@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+set(NABBIT_NSTOOL_EXECUTABLE "" CACHE FILEPATH "NSTool 1.9.2 for optional encrypted import tests")
+
 add_library(nabbit-arm-helpers STATIC
   third_party/mhgu/runtime/neon.c third_party/mhgu/runtime/simd_int.c)
 target_include_directories(nabbit-arm-helpers PRIVATE third_party/mhgu/runtime)
@@ -26,4 +28,17 @@ if(BUILD_TESTING)
   add_test(NAME backend-download COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_fetch_nstool.py")
   set_tests_properties(nso-inspection package-reading content-selection nstool-adapter game-import backend-download PROPERTIES TIMEOUT 30
     ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
+  if(NABBIT_NSTOOL_EXECUTABLE)
+    if(NOT EXISTS "${NABBIT_NSTOOL_EXECUTABLE}")
+      message(FATAL_ERROR "NABBIT_NSTOOL_EXECUTABLE does not exist")
+    endif()
+    execute_process(COMMAND "${Python3_EXECUTABLE}" -B -c "import cryptography"
+      RESULT_VARIABLE IMPORT_CRYPTO_RESULT OUTPUT_QUIET ERROR_QUIET)
+    if(NOT IMPORT_CRYPTO_RESULT EQUAL 0)
+      message(FATAL_ERROR "Encrypted import tests require Python cryptography (tested with 46.0.5)")
+    endif()
+    add_test(NAME encrypted-game-import COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_encrypted_import.py")
+    set_tests_properties(encrypted-game-import PROPERTIES TIMEOUT 120 LABELS integration
+      ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1;NABBIT_TEST_NSTOOL=${NABBIT_NSTOOL_EXECUTABLE}")
+  endif()
 endif()

@@ -22,3 +22,21 @@ not establish compatibility with NSMBU Deluxe.
 The public Vulkan-Headers dependency is Khronos `v1.3.290`, revision
 `b379292b2ab6df5771ba9870d53cf8b2c9295daf`. It supplies API declarations
 under the license in its `LICENSE.md`. Execution uses the host Vulkan driver.
+
+## Import backend
+
+[NSTool v1.9.2](https://github.com/jakcron/nstool/releases/tag/v1.9.2) runs as
+an external MIT-licensed program. libpietendo is vendored in
+`third_party/libpietendo/`; other dependencies are obtained by the build.
+The adapter follows this version's `-k`, `--tik`, `--basenca`, `-t nca`, and
+`-x` options. Exported NCA partitions have numeric names such as `0` and `1`.
+
+| Official release archive | SHA-256 |
+| --- | --- |
+| `nstool-v1.9.2-ubuntu_x86_64.zip` | `2ab1d484d79199d1bb428cb920a49cece0ae4d7129c80120eaf48b7361785351` |
+| `nstool-v1.9.2-win_x64.zip` | `34659dc47249a3c00f7fc88a11f4e5ba14dfbec0a6a96b4f3f71368a7e1c9374` |
+
+PFS0/HFS0, NCA, and CNMT format references come from public NSTool,
+libpietendo, and Atmosphere definitions. Nabbit's parsers and synthetic
+fixture generators were independently written, without copying those
+implementations.

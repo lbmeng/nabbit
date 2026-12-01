@@ -1,0 +1,29 @@
+# Testing Nabbit
+
+## Automated checks
+
+Use the [build guide](building.md#rom-free-builds) to configure and build
+a test tree. List its registered tests with `ctest -N`. The list depends
+on the target, options and available dependencies.
+
+```sh
+ctest --test-dir build/tools -N
+```
+
+Run only the commands for directories you configured. Enabling
+`NABBIT_NSTOOL_EXECUTABLE` adds real-backend tests using synthetic inputs.
+Missing dependencies or extraction errors fail those tests.
+
+### Format and import coverage
+
+Selected tests in the tools build include the following.
+
+| CTest name | Coverage |
+| --- | --- |
+| `nso-inspection` | NSO/LZ4/NPDM, malformed inputs, CLI metadata |
+| `package-reading` | NSP/XCI bounds, hashes, names, streaming copies |
+| `content-selection` | CNMT content and base/patch matching |
+| `nstool-adapter` | Backend version, arguments, timeouts, errors |
+| `game-import` | Import flow, output protection, incomplete markers |
+| `backend-download` | Pinned download verification and archive layout |
+| `encrypted-game-import` | Optional real-backend encrypted package imports |

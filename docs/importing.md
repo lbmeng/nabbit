@@ -18,7 +18,7 @@ to the extractor.
 ```powershell
 python -B tools/import_game.py "D:/dumps/base.xci" `
   --update "D:/dumps/update.nsp" --keys "D:/keys/prod.keys" `
-  --nstool "D:/tools/nstool.exe" `
+  --nstool "$PWD/build/nstool/nstool.exe" `
   --work-dir "$PWD/build/import-work" --out "$PWD/build/import"
 ```
 
@@ -27,7 +27,7 @@ python -B tools/import_game.py "D:/dumps/base.xci" `
 ```sh
 python3 -B tools/import_game.py /path/to/base.nsp \
   --update /path/to/update.nsp --keys /path/to/prod.keys \
-  --nstool "/path/to/nstool" \
+  --nstool "$PWD/build/nstool/nstool" \
   --work-dir "$PWD/build/import-work" --out "$PWD/build/import"
 ```
 
@@ -131,6 +131,27 @@ exit codes, and failure categories rather than raw output that may contain keys.
 
 The adapter launches NSTool with your permissions. Only pass a trusted
 executable to `--nstool`.
+
+## Upstream binary for integration tests
+
+For a local import or integration test, fetch the pinned binary into
+a fresh directory.
+
+```powershell
+python -B tools/fetch_nstool.py --out build/nstool
+```
+
+```sh
+python3 -B tools/fetch_nstool.py --out build/nstool
+```
+
+The helper verifies the release SHA-256 for Windows x64 and Linux x86-64.
+Use `--platform windows-x64` to fetch the Windows archive on another
+host. Set `NABBIT_NSTOOL_EXECUTABLE` to the absolute path to `nstool.exe`
+or `nstool` under the output directory for the
+[import checks](building.md#format-and-import-checks). The integration
+tests also need Python `cryptography` to construct synthetic packages.
+Ordinary game package import does not require that Python library.
 
 ## Validation scope
 
