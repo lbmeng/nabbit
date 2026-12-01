@@ -7,7 +7,8 @@ It reads local files and writes JSON to standard output or to `--output`.
 Create the output directory first and keep the report with your local
 build artifacts. The tool neither searches for keys nor extracts assets.
 
-In this example, place your decrypted files under `build/import/exefs/`.
+For XCI or NSP files, [import the game](importing.md) first. The following
+example assumes the imported directory is `build/import`.
 
 ```sh
 python3 -B tools/survey.py build/import/exefs/main build/import/exefs/sdk \

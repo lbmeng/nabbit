@@ -9,6 +9,11 @@ The repository does not distribute game code or Nintendo resources.
 
 See [upstream references](docs/upstreams.md) for source revisions and licenses.
 
+Use [the import tools](docs/importing.md) to validate package boundaries,
+select base/update content, and extract user-supplied resources through
+NSTool. [Module inspection](docs/recompiler.md#offline-module-inspection) checks NSO/NPDM metadata without
+executing a game. Successful import alone does not establish compatibility.
+
 Original project code is MIT-licensed. Third-party code retains its own
 license. The project license does not grant rights to game code or assets.
 

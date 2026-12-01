@@ -1,9 +1,87 @@
 # Importing XCI and NSP packages
 
-Content import is separate from CPU recompilation. Container parsing uses
-the Python standard library; a user-selected NSTool handles NCA decryption
-and filesystem extraction. The repository includes no tool binaries, games,
-console keys, or firmware.
+Supply your own game and keys. The importer uses the Python standard
+library to read containers and NSTool to decrypt and extract NCA contents.
+It runs offline, independently of game compilation.
+
+## Usage
+
+Run these examples from the repository root with Python 3.10 or later. Supply a
+trusted NSTool 1.9.2 executable and create the `build` parent directory.
+
+Choose one example. Both `--work-dir` and `--out` must name new directories
+under existing parents. Choose fresh paths on retry. Pass an absolute path
+to the extractor.
+
+### Windows (PowerShell)
+
+```powershell
+python -B tools/import_game.py "D:/dumps/base.xci" `
+  --update "D:/dumps/update.nsp" --keys "D:/keys/prod.keys" `
+  --nstool "D:/tools/nstool.exe" `
+  --work-dir "$PWD/build/import-work" --out "$PWD/build/import"
+```
+
+### Linux (Bash)
+
+```sh
+python3 -B tools/import_game.py /path/to/base.nsp \
+  --update /path/to/update.nsp --keys /path/to/prod.keys \
+  --nstool "/path/to/nstool" \
+  --work-dir "$PWD/build/import-work" --out "$PWD/build/import"
+```
+
+Use an uncompressed NSP or XCI as the base. Omit `--update` to use the
+highest matching patch in that container, or just the base when there is
+no matching patch. A separate update takes precedence over built-in patches.
+
+If you omit `--work-dir`, set `TMPDIR` to an absolute path to a real
+directory. On Linux it must belong to you and have mode `0700`. The
+importer creates a unique subdirectory there.
+
+### Import options and output
+
+- Use `--ticket PATH` to add a common ticket. Repeat for multiple tickets. The
+  importer also passes conventionally named `.tik` members automatically.
+- Use `--title-id HEX` for a 16-digit hexadecimal title ID. The default selects NSMBU Deluxe.
+- Use `--timeout SECONDS` to override the 600-second limit per NSTool call.
+- Use `--work-dir PATH` for a new work directory. Existing directories are never overwritten.
+
+An import with Control content has the following layout.
+
+```text
+build/import/
+  exefs/
+    main
+    main.npdm
+    rtld
+    sdk
+    ...
+  romfs/
+    ...
+  control.nacp
+  import.json
+```
+
+The importer writes `control.nacp` only when the selected CNMT includes
+Control content. The `import.json` manifest records the container format,
+effective version, content hashes, module build IDs, NPDM architecture and
+resource statistics. It contains no keys or tickets. `import_complete: true`
+means the file import finished. The `game_support` field remains `unverified`.
+
+## Output and failure recovery
+
+Extraction and required-file checks finish in the work directory before a
+new output directory is created. Existing outputs are rejected. A
+`.import-incomplete` marker remains until all files and the manifest are
+written. Interrupted outputs carrying it are not successful imports. This
+supports cross-filesystem copying but does not promise power-loss atomicity.
+
+Work directories are retained on both success and failure, including the
+required NCAs, temporary tickets, and extracted data. Output occupies
+additional space. Clean up only after inspecting the result. Publication
+includes Program index 0, its RomFS and any available Control content. DLC and manuals are
+outside this scope. This is not universal NSP/XCI or SDK compatibility.
 
 ## Container reading
 
@@ -51,5 +129,18 @@ checks skipped/unread partition reports and required output files. Calls
 have timeouts, and failures retain the work directory. Logs record stages,
 exit codes, and failure categories rather than raw output that may contain keys.
 
-NSTool is a trusted user-supplied program; the adapter is not an OS sandbox.
-Only pass a trusted executable to `--nstool`.
+The adapter launches NSTool with your permissions. Only pass a trusted
+executable to `--nstool`.
+
+## Validation scope
+
+Unit tests cover containers, content selection, argument bounds, propagated
+failures, overwrite protection, and incomplete-output markers. Integration
+tests construct NSO, RomFS, CNMT, custom AES-XTS/AES-CTR keys, and common
+tickets, package encrypted NCAs into NSP/XCI, and exercise the real NSTool
+through the complete CLI. These fixtures contain no game or console data.
+
+Synthetic updates cover a complete replacement Program NCA and `--basenca`
+argument forwarding; they do not construct a BKTR difference tree. Retail
+NSMBU Deluxe dumps, real BKTR updates, and native Windows import still need
+separate validation at this revision.

@@ -1,6 +1,7 @@
 """Subprocess adapter for the documented NSTool 1.9.2 extraction contract."""
 
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -13,7 +14,7 @@ class Nstool:
     VERSION = "1.9.2"
 
     def __init__(self, command: list[str], keys: Path, work: Path, timeout: float = 600):
-        if not command or timeout <= 0:
+        if not command or not math.isfinite(timeout) or timeout <= 0:
             raise ImportFailure("invalid NSTool command or timeout")
         self.command = command
         self.keys = Path(keys).resolve(strict=True)

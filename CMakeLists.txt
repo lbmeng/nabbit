@@ -22,6 +22,7 @@ if(BUILD_TESTING)
   add_test(NAME package-reading COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_package.py")
   add_test(NAME content-selection COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_content_meta.py")
   add_test(NAME nstool-adapter COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_nstool.py")
-  set_tests_properties(nso-inspection package-reading content-selection nstool-adapter PROPERTIES TIMEOUT 30
+  add_test(NAME game-import COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_importer.py")
+  set_tests_properties(nso-inspection package-reading content-selection nstool-adapter game-import PROPERTIES TIMEOUT 30
     ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
 endif()
