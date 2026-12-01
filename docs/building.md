@@ -15,6 +15,28 @@ downloads out of version control.
 Install Git, CMake 3.24 or later, Ninja, Python 3.10 or later and a toolchain
 with C++20 support.
 
+### Windows
+
+The Windows x64 host archive `llvm-mingw-20261117-ucrt-x86_64.zip` is available
+from the [official release](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261117).
+Its verified SHA-256 is
+`4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412`.
+
+Extract the UCRT x64 archive and adjust the first line to match its
+location. Run these commands once in PowerShell and keep the same session
+for the following examples.
+
+```powershell
+$env:LLVM_MINGW_ROOT = "E:/tools/llvm-mingw-20261117-ucrt-x86_64"
+python -m venv .venv
+$env:PATH = "$PWD\.venv\Scripts;$env:PATH"
+python -m pip install cryptography==46.0.5
+```
+
+Quote each complete `-DNAME=value` argument in PowerShell. The project
+toolchain file selects the Windows compiler and resource compiler from
+`LLVM_MINGW_ROOT`. Pass the environment value to CMake as shown below.
+
 ### Linux
 
 Use Ubuntu 26.04 x86-64. These Bash commands set up the tool tests and select Clang 21 for new build trees.
@@ -70,6 +92,19 @@ require Python `cryptography` and NSTool. Follow the [upstream download
 instructions](importing.md#upstream-binary-for-integration-tests) first. To omit the integration tests, leave out the
 `NABBIT_NSTOOL_EXECUTABLE` argument in a fresh build directory.
 
+#### Windows
+
+```powershell
+cmake -S . -B build/tools -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Debug" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
+  "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
+  "-DNABBIT_NSTOOL_EXECUTABLE=$PWD/build/nstool/nstool.exe"
+cmake --build build/tools --parallel 4
+ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
+```
+
 #### Linux
 
 ```sh
@@ -82,3 +117,21 @@ ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
 ```
 
 See [testing](testing.md) for coverage and additional checks.
+
+## Cross-compiling for Windows
+
+On Linux, set `LLVM_MINGW_ROOT` to the absolute path of a Linux-hosted
+LLVM-MinGW toolchain. The toolchain file uses extensionless compiler
+names on Linux and `.exe` names on Windows. For example, use a separate
+build tree for a Windows target.
+
+```sh
+cmake -S . -B build/windows-cross -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" \
+  "-DLLVM_MINGW_ROOT=$LLVM_MINGW_ROOT"
+cmake --build build/windows-cross --parallel 4
+```
+
+Run Windows binaries and their native tests on Windows. Python format
+and import tests run on either host.
