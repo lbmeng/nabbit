@@ -196,7 +196,15 @@ static inline uint32_t shc_ror(Cpu *c, uint32_t v, uint32_t s) {
 
 // ---- misc integer
 static inline uint32_t clz32(uint32_t v) { return v ? __builtin_clz(v) : 32; }
-static inline uint32_t rbit32(uint32_t v) { return __builtin_bitreverse32(v); }
+static inline uint32_t rbit32(uint32_t v) {
+#ifdef __clang__
+    return __builtin_bitreverse32(v);
+#else
+    uint32_t result = 0;
+    for (unsigned i = 0; i < 32; ++i, v >>= 1) result = (result << 1) | (v & 1u);
+    return result;
+#endif
+}
 static inline uint32_t rev16_32(uint32_t v) { return ((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu); }
 static inline uint32_t revsh32(uint32_t v) { return (uint32_t)(int32_t)(int16_t)(((v & 0xFF) << 8) | ((v >> 8) & 0xFF)); }
 static inline uint32_t udiv32(uint32_t a, uint32_t b) { return b ? a / b : 0; }
