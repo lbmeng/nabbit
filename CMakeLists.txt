@@ -17,7 +17,9 @@ if(BUILD_TESTING)
   target_include_directories(nabbit-rbit-tests PRIVATE third_party/mhgu/runtime)
   add_test(NAME arm-rbit COMMAND nabbit-rbit-tests)
   file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp")
+  file(CHMOD "${CMAKE_BINARY_DIR}/test-tmp" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
   add_test(NAME nso-inspection COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_nso.py")
-  set_tests_properties(nso-inspection PROPERTIES TIMEOUT 30
+  add_test(NAME package-reading COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_package.py")
+  set_tests_properties(nso-inspection package-reading PROPERTIES TIMEOUT 30
     ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
 endif()
