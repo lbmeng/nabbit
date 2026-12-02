@@ -46,7 +46,7 @@ Keep this shell open while following the examples.
 sudo apt-get update
 sudo apt-get install --no-install-recommends \
   ca-certificates git build-essential clang-21 libstdc++-15-dev \
-  cmake ninja-build python3-venv
+  cmake ninja-build python3-venv llvm-21
 
 python3 -m venv .venv
 . .venv/bin/activate

@@ -56,12 +56,12 @@ class Neon:
             if bit(w, 6) == 0:
                 return self.three_diff(w, Ubit)
             return self.two_scalar(w, Ubit)
-        if Ubit and bits(w, 20, 2) == 3 and bits(w, 16, 2) == 0 and bits(w, 18, 2) == 0 and bits(w, 8, 3) == 3 \
+        if Ubit and bits(w, 20, 2) == 3 and bits(w, 16, 2) == 0 and bits(w, 18, 2) == 0 and bits(w, 8, 4) == 3 \
                 and bit(w, 4) == 0:
             return self.aes(w)
         if bits(w, 20, 2) == 3 and not Ubit and bit(w, 4) == 0:
             return self.vext(w)
-        if Ubit and bits(w, 20, 2) == 3 and bits(w, 10, 2) != 3 and bit(w, 4) == 0 and bits(w, 8, 4) <= 0xB:
+        if Ubit and bits(w, 20, 2) == 3 and bits(w, 10, 2) < 2 and bit(w, 4) == 0:
             return self.two_misc(w)
         if Ubit and bits(w, 20, 2) == 3 and bits(w, 10, 2) == 2:
             return self.vtbl(w)
@@ -444,8 +444,8 @@ class Neon:
             out = [f'{LANE_T[size][0]} t{i} = {src[(i // per) * per + (per - 1 - i % per)]};' for i in range(cnt)]
             out += [f'{lane(d, i, size)} = t{i};' for i in range(cnt)]
             return '{ ' + ' '.join(out) + ' }'
-        if A == 1 and op in (0b0110, 0b0111) and size == 32 and bit(w, 10):  # VABS / VNEG float
-            if op == 0b0110:
+        if A == 1 and op in (0b1110, 0b1111) and size == 32:  # VABS / VNEG float
+            if op == 0b1110:
                 return self.map_lanes(d, m, Q, 32, lambda a, ut: f'{a} & 0x7FFFFFFFu')
             return self.map_lanes(d, m, Q, 32, lambda a, ut: f'{a} ^ 0x80000000u')
         if A == 1 and op in (0b0110, 0b0111) and not bit(w, 10):  # VABS / VNEG integer
@@ -475,8 +475,8 @@ class Neon:
             if not bit(w, 8):
                 raise U()('vrecpe int')
             return self.map_lanes(d, m, Q, 32, lambda a, ut: f'f2u({fn}(u2f({a})))')
-        if A == 1 and op in (0, 1, 2, 3, 4) and bit(w, 10) and size == 32:  # VCGT / VCGE / VCEQ / VCLE / VCLT #0 (float)
-            cmp = ['>', '>=', '==', '<=', '<'][op]
+        if A == 1 and op in (8, 9, 10, 11, 12) and size == 32:  # VCGT / VCGE / VCEQ / VCLE / VCLT #0 (float)
+            cmp = ['>', '>=', '==', '<=', '<'][op - 8]
             return self.map_lanes(d, m, Q, 32, lambda a, ut: f'(nftz(u2f({a})) {cmp} 0.0f) ? 0xFFFFFFFFu : 0u')
         if A == 1 and op in (0, 1, 2, 3, 4) and not bit(w, 10):  # ... #0 (integer)
             cmp = ['>', '>=', '==', '<=', '<'][op]

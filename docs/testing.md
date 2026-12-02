@@ -37,3 +37,29 @@ requires Git to find tracked C and Python files before running the
 formatters.
 The Windows and Linux tool jobs use Ninja with LLVM-MinGW and Clang 21
 respectively. Both jobs use official NSTool binaries for synthetic imports.
+
+## NEON differential tests
+
+This separate check assembles handwritten instructions, compiles generated
+C into a Windows DLL or Linux shared object and compares the full vector
+register file against Unicorn ARM execution. It covers D/Q registers,
+overlapping operands, high registers, floating-point boundaries, zero
+comparisons, VABS/VNEG and four-register table lookups. Use the
+[development environment](building.md#prerequisites). No game input is needed.
+
+### Windows (PowerShell)
+
+```powershell
+python -m pip install unicorn==2.1.4
+python -B tests/test_recompiler_neon.py --backend third_party/mhgu `
+  --clang "$env:LLVM_MINGW_ROOT/bin/clang.exe" `
+  --objcopy "$env:LLVM_MINGW_ROOT/bin/llvm-objcopy.exe"
+```
+
+### Linux (Bash)
+
+```sh
+python3 -m pip install unicorn==2.1.4
+python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
+  --clang clang-21 --objcopy llvm-objcopy-21
+```

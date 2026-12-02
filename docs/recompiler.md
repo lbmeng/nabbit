@@ -12,6 +12,10 @@ its diagnostic entry points. No interpreter, JIT, mod system, or MHGU game
 logic replacement is included. Adaptations edit the tracked source directly.
 `third_party/mhgu/UPSTREAM.json` records upstream provenance and file hashes.
 
+The adapted generator corrects NEON table lookup and floating-point
+opcode routing. A [differential test](testing.md#neon-differential-tests)
+compares generated code with Unicorn using synthetic instructions.
+
 Generated C and module images contain local game content. Keep them in
 ignored build directories and out of distributed packages.
 
