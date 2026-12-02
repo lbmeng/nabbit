@@ -67,7 +67,7 @@ The importer writes `control.nacp` only when the selected CNMT includes
 Control content. The `import.json` manifest records the container format,
 effective version, content hashes, module build IDs, NPDM architecture and
 resource statistics. It contains no keys or tickets. `import_complete: true`
-means the file import finished. The `game_support` field remains `unverified`.
+means the file import finished. The `game_support` field remains `unverified`. See the [game build](building.md#building-the-game) for the next step.
 
 ## Output and failure recovery
 

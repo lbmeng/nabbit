@@ -8,6 +8,7 @@ on the target, options and available dependencies.
 
 ```sh
 ctest --test-dir build/tools -N
+ctest --test-dir build/game -N
 ```
 
 Run only the commands for directories you configured. Enabling

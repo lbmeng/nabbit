@@ -6,12 +6,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(NABBIT_NSTOOL_EXECUTABLE "" CACHE FILEPATH "NSTool 1.9.2 for optional encrypted import tests")
+set(NABBIT_GAME_DIR "" CACHE PATH "Explicit decrypted game folder for the experimental static runner")
 
-add_library(nabbit-arm-helpers STATIC
-  third_party/mhgu/runtime/neon.c third_party/mhgu/runtime/simd_int.c)
-target_include_directories(nabbit-arm-helpers PRIVATE third_party/mhgu/runtime)
+if(NOT NABBIT_GAME_DIR)
+  add_library(nabbit-arm-helpers STATIC
+    third_party/mhgu/runtime/neon.c third_party/mhgu/runtime/simd_int.c)
+  target_include_directories(nabbit-arm-helpers PRIVATE third_party/mhgu/runtime)
+endif()
 
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+
+string(TOLOWER "${CMAKE_SYSTEM_NAME}" NABBIT_PLATFORM)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -43,4 +48,8 @@ if(BUILD_TESTING)
     set_tests_properties(encrypted-game-import PROPERTIES TIMEOUT 120 LABELS integration
       ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1;NABBIT_TEST_NSTOOL=${NABBIT_NSTOOL_EXECUTABLE}")
   endif()
+endif()
+
+if(NABBIT_GAME_DIR)
+  include(cmake/GameRecompiler.cmake)
 endif()

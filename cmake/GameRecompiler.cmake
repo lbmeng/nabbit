@@ -1,0 +1,35 @@
+if(NOT WIN32 OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "The game bring-up runner currently requires Windows and Clang")
+endif()
+enable_language(C)
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import lz4.block"
+  RESULT_VARIABLE HAVE_RECOMPILER_LZ4 OUTPUT_QUIET ERROR_QUIET)
+if(NOT HAVE_RECOMPILER_LZ4 EQUAL 0)
+  message(FATAL_ERROR "The game recompiler needs Python lz4 in Python3_EXECUTABLE")
+endif()
+
+set(GAME_BACKEND "${CMAKE_SOURCE_DIR}/third_party/mhgu")
+set(GAME_GENERATED "${CMAKE_BINARY_DIR}/generated")
+file(GLOB GAME_GENERATOR_SOURCES CONFIGURE_DEPENDS "${GAME_BACKEND}/tools/*.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GAME_GENERATOR_SOURCES})
+
+# The generated source list is discovered at configure time
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/recompile_game.py"
+  --game "${NABBIT_GAME_DIR}" --backend "${GAME_BACKEND}" --output "${GAME_GENERATED}"
+  COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${NABBIT_GAME_DIR}/exefs/main" "${NABBIT_GAME_DIR}/exefs/sdk"
+  "${NABBIT_GAME_DIR}/exefs/main.npdm" tools/recompile_game.py)
+file(GLOB GAME_SOURCES "${GAME_GENERATED}/main/*.c" "${GAME_GENERATED}/sdk/*.c")
+include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
+add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
+  "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
+target_include_directories(nabbit-game PRIVATE "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off
+  -fno-math-errno -Wno-parentheses-equality -Wno-unused-value)
+target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(nabbit-game PRIVATE bcrypt)
+add_custom_command(TARGET nabbit-game POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${GAME_BACKEND}/LICENSE"
+    "$<TARGET_FILE_DIR:nabbit-game>/MHGURecomp-LICENSE.txt" VERBATIM)

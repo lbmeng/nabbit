@@ -4,11 +4,13 @@
 
 Use a separate Ninja build directory for each configuration. Run commands
 from the root of the checkout. Keep local inputs, generated files and
-downloads out of version control.
+downloads out of version control. See [building the game](#building-the-game)
+for the optional target that uses an imported directory.
 
 | Directory | Purpose |
 | --- | --- |
 | `build/tools` | Debug build and basic ROM-free tests |
+| `build/game` | Static game executable and generated images |
 
 ## Prerequisites
 
@@ -30,7 +32,8 @@ for the following examples.
 $env:LLVM_MINGW_ROOT = "E:/tools/llvm-mingw-20261117-ucrt-x86_64"
 python -m venv .venv
 $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
-python -m pip install cryptography==46.0.5
+python -m pip install lz4==4.4.5 `
+  cryptography==46.0.5
 ```
 
 Quote each complete `-DNAME=value` argument in PowerShell. The project
@@ -117,6 +120,31 @@ ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
 ```
 
 See [testing](testing.md) for coverage and additional checks.
+
+## Building the game
+
+Use the [import commands](importing.md#usage) to populate `build/import`
+or substitute an existing import in `NABBIT_GAME_DIR`.
+
+### Windows
+
+```powershell
+cmake -S . -B build/game -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Release" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
+  "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
+  "-DNABBIT_GAME_DIR=$PWD/build/import"
+cmake --build build/game --target nabbit-game --parallel 8
+```
+
+See [module startup](recompiler.md#module-startup) for how the runner uses these files.
+
+## Running the game
+
+```powershell
+.\build\game\nabbit-game.exe "$PWD/build/game/generated"
+```
 
 ## Cross-compiling for Windows
 

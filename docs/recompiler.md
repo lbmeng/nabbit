@@ -1,5 +1,8 @@
 # Static recompilation and runtime
 
+To compile the game, start with the [game build instructions](building.md#building-the-game).
+The [offline inspection tool](#offline-module-inspection) is optional.
+
 Nabbit translates AArch32 instructions to C at build time with the MIT-licensed
 [MHGURecomp](https://github.com/morerokk/MHGURecomp) instruction generator,
 pinned to `f46132735ffa5d81fd682e2259d3d55672838336`. The archive SHA-256 is
@@ -16,6 +19,26 @@ The adapted generator corrects NEON table lookup and floating-point
 opcode routing. A [differential test](testing.md#neon-differential-tests)
 compares generated code with Unicorn using synthetic instructions.
 
+## Module startup
+
+CMake checks the AArch32 NPDM, NSO segments and MOD0/ELF32 bounds, then
+generates static `main` and `sdk` functions and relocated images. The
+generator rejects additional `subsdk` modules, Thumb symbols and unsupported
+relocations. Implicit and explicit addends follow the
+[Arm ELF ABI](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#dynamic-relocations).
+It finds the SDK startup export by symbol and invokes each module's
+`DT_INIT` through an initialization callback.
+
+At startup the runner checks the sizes and SHA-256 digests of module
+images. Missing calls, untranslated instructions and unknown static
+functions terminate execution with a diagnostic.
+
+The runner cannot start gameplay without Horizon services and graphics.
+
+CMake rescans modules on reconfiguration and preserves timestamps on
+unchanged output. Keep `MHGURecomp-LICENSE.txt` with any redistributable
+generator output.
+
 Generated C and module images contain local game content. Keep them in
 ignored build directories and out of distributed packages.
 
@@ -27,7 +50,8 @@ Create the output directory first and keep the report with your local
 build artifacts. The tool neither searches for keys nor extracts assets.
 
 For XCI or NSP files, [import the game](importing.md) first. The following
-example assumes the imported directory is `build/import`.
+example assumes the imported directory is `build/import`. The build uses
+the same parsers directly. Running the survey is optional.
 
 ```sh
 python3 -B tools/survey.py build/import/exefs/main build/import/exefs/sdk \

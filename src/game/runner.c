@@ -1,0 +1,171 @@
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "digest.h"
+#include "runner_host.h"
+#include "runtime_host.h"
+#include "game_layout.h"
+
+extern const uint32_t main_fn_addrs[], main_fn_count, sdk_fn_addrs[], sdk_fn_count;
+extern const GuestFn main_fn_ptrs[], sdk_fn_ptrs[];
+
+RunnerTrace runner_trace;
+
+_Noreturn void runner_fail(const char *message)
+{
+    fprintf(stderr, "game: %s\n", message);
+    fprintf(stderr, "Recent function entries:");
+    uint64_t begin =
+        runner_trace.calls > RUNNER_TRACE_CAP ? runner_trace.calls - RUNNER_TRACE_CAP : 0;
+    for (uint64_t i = begin; i < runner_trace.calls; ++i)
+        fprintf(stderr, " %08x", runner_trace.recent[i % RUNNER_TRACE_CAP]);
+    fputc('\n', stderr);
+    exit(1);
+}
+
+static void map(uint32_t address, size_t size)
+{
+    if (!size || (uint64_t)address + size > GUEST_SPACE)
+        runner_fail("invalid guest mapping");
+    plat_commit(GUEST_BASE + address, size);
+}
+
+static void load_images(const char *directory)
+{
+    for (size_t i = 0; i < sizeof game_modules / sizeof game_modules[0]; ++i) {
+        const GameModule *module = &game_modules[i];
+        char path[4096];
+        int length = snprintf(path, sizeof path, "%s/%s.bin", directory, module->name);
+        if (length < 0 || (size_t)length >= sizeof path)
+            runner_fail("module path is too long");
+        FILE *file = fopen(path, "rb");
+        if (!file)
+            runner_fail("cannot open a generated module image");
+        map(module->base, module->size);
+        if (fread(G2H(module->base), 1, module->size, file) != module->size || fgetc(file) != EOF)
+            runner_fail("generated image size mismatch");
+        fclose(file);
+        unsigned char digest[GAME_DIGEST_SIZE];
+        if (!game_digest(G2H(module->base), module->size, digest))
+            runner_fail("cannot hash generated image");
+        if (memcmp(digest, module->digest, sizeof digest))
+            runner_fail("generated image hash mismatch; reconfigure the build for this game");
+        fprintf(stderr, "Loaded %s at %08x, %u bytes\n", module->name, module->base, module->size);
+    }
+}
+
+void nabbit_enter(Cpu *cpu, uint32_t address)
+{
+    runner_trace.cpu = cpu;
+    runner_trace.recent[runner_trace.calls++ % RUNNER_TRACE_CAP] = address;
+    if (runner_trace.calls > UINT64_C(10000000))
+        runner_fail("bring-up function-call budget exhausted");
+}
+
+static GuestFn lookup(uint32_t address, const uint32_t *addresses, const GuestFn *functions,
+                      uint32_t count)
+{
+    uint32_t low = 0, high = count;
+    while (low < high) {
+        uint32_t middle = low + (high - low) / 2;
+        if (addresses[middle] < address)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low < count && addresses[low] == address ? functions[low] : NULL;
+}
+
+static void guest_call(Cpu *cpu, uint32_t address)
+{
+    uint32_t link = cpu->r[14];
+    cpu->r[14] = 0;
+    cpu->pc = address;
+    rt_dispatch(cpu);
+    cpu->r[14] = link;
+}
+
+void rt_dispatch(Cpu *cpu)
+{
+    if (!cpu->pc)
+        return;
+    if (cpu->pc == 0x03000000 || cpu->pc == 0x03000010) {
+        size_t index = cpu->pc == 0x03000000 ? 1 : 0;
+        fprintf(stderr, "Initializing %s\n", game_modules[index].name);
+        if (game_modules[index].init)
+            guest_call(cpu, game_modules[index].init);
+        return;
+    }
+    if (cpu->pc & 1)
+        rt_thumb(cpu, cpu->pc);
+    GuestFn function = lookup(cpu->pc, main_fn_addrs, main_fn_ptrs, main_fn_count);
+    if (!function)
+        function = lookup(cpu->pc, sdk_fn_addrs, sdk_fn_ptrs, sdk_fn_count);
+    if (!function) {
+        fprintf(stderr, "Missing static function at %08x, lr=%08x\n", cpu->pc, cpu->r[14]);
+        runner_fail("no interpreter or JIT fallback is available");
+    }
+    __attribute__((musttail)) return function(cpu);
+}
+
+void rt_svc(Cpu *cpu, uint32_t number, uint32_t pc)
+{
+    fprintf(stderr, "SVC %02x at %08x: r0=%08x r1=%08x r2=%08x r3=%08x\n", number, pc, cpu->r[0],
+            cpu->r[1], cpu->r[2], cpu->r[3]);
+    runner_fail("Horizon service is not implemented yet");
+}
+
+void rt_bkpt(Cpu *cpu, uint32_t immediate, uint32_t pc)
+{
+    (void)cpu;
+    fprintf(stderr, "Guest BKPT %x at %08x\n", immediate, pc);
+    runner_fail("guest breakpoint");
+}
+
+void rt_udf(Cpu *cpu, uint32_t pc)
+{
+    (void)cpu;
+    fprintf(stderr, "Unsupported instruction or generated fallthrough at %08x\n", pc);
+    runner_fail("static instruction coverage gap");
+}
+
+void rt_thumb(Cpu *cpu, uint32_t pc)
+{
+    (void)cpu;
+    fprintf(stderr, "Thumb transfer at %08x\n", pc);
+    runner_fail("Thumb execution is not implemented");
+}
+
+int runner_main(int argc, char **argv)
+{
+    if (argc == 2 && !strcmp(argv[1], "--help")) {
+        puts(
+            "nabbit-game <generated-image-directory>\nExperimental static game runner; bring-up is incomplete");
+        return 0;
+    }
+    if (argc != 2)
+        runner_fail("supply the generated image directory, or --help");
+    if (!plat_reserve_guest())
+        runner_fail("cannot reserve the guest address window");
+    runner_install_fault_handler();
+    load_images(argv[1]);
+    if (!GAME_STACK_SIZE || GAME_STACK_SIZE > 64 * 1024 * 1024 || GAME_STACK_SIZE % GUEST_PAGE_SIZE)
+        runner_fail("unsupported main stack size");
+    map(0x80000000u - GAME_STACK_SIZE, GAME_STACK_SIZE);
+    map(0x03100000, GUEST_PAGE_SIZE);
+    Cpu cpu = {0};
+    cpu.r[13] = 0x80000000u - 16;
+    cpu.r[0] = 0x100;
+    cpu.r[2] = 0x03000000;
+    cpu.r[3] = 0x03000010;
+    cpu.tpidruro = 0x03100000;
+    cpu.excl_addr = UINT32_MAX;
+    fprintf(stderr, "Starting SDK at %08x with %u main and %u SDK static functions\n", GAME_START,
+            main_fn_count, sdk_fn_count);
+    guest_call(&cpu, GAME_START);
+    fprintf(stderr, "Guest startup returned after %" PRIu64 " function entries\n",
+            runner_trace.calls);
+    return 0;
+}
