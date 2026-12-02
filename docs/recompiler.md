@@ -1,4 +1,19 @@
-# Module inspection
+# Static recompilation and runtime
+
+Nabbit translates AArch32 instructions to C at build time with the MIT-licensed
+[MHGURecomp](https://github.com/morerokk/MHGURecomp) instruction generator,
+pinned to `f46132735ffa5d81fd682e2259d3d55672838336`. The archive SHA-256 is
+`ba80ad8d782faddeef7b77f95cc8e3a88e17a6aeb2855b735cf0fc27c16ff5aa`.
+The source and license are in `third_party/mhgu/`.
+
+`third_party/mhgu/` supplies the A32/VFP/NEON generator and math helpers.
+MHGU address patches and function-entry hooks are removed. Nabbit retains
+its diagnostic entry points. No interpreter, JIT, mod system, or MHGU game
+logic replacement is included. Adaptations edit the tracked source directly.
+`third_party/mhgu/UPSTREAM.json` records upstream provenance and file hashes.
+
+Generated C and module images contain local game content. Keep them in
+ignored build directories and out of distributed packages.
 
 ## Offline module inspection
 
