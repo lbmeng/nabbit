@@ -14,6 +14,9 @@ select base/update content, and extract user-supplied resources through
 NSTool. [Module inspection](docs/recompiler.md#offline-module-inspection) checks NSO/NPDM metadata without
 executing a game. Successful import alone does not establish compatibility.
 
+MOD0/ELF32 inspection reports symbols, relocations, and entry hints.
+See [building and tests](docs/building.md) for setup instructions.
+
 Original project code is MIT-licensed. Third-party code retains its own
 license. The project license does not grant rights to game code or assets.
 

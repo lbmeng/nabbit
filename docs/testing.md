@@ -27,6 +27,7 @@ Selected tests in the tools build include the following.
 | `game-import` | Import flow, output protection, incomplete markers |
 | `backend-download` | Pinned download verification and archive layout |
 | `encrypted-game-import` | Optional real-backend encrypted package imports |
+| `elf32-inspection` | MOD0/ELF32 symbols, relocations, entry hints, mapping limits |
 
 The [Linux job](../.github/workflows/build.yml) checks source
 [formatting and lint](building.md#source-style-checks) separately from CTest.
