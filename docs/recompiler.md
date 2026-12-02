@@ -9,11 +9,11 @@ pinned to `f46132735ffa5d81fd682e2259d3d55672838336`. The archive SHA-256 is
 `ba80ad8d782faddeef7b77f95cc8e3a88e17a6aeb2855b735cf0fc27c16ff5aa`.
 The source and license are in `third_party/mhgu/`.
 
-`third_party/mhgu/` supplies the A32/VFP/NEON generator and math helpers.
-MHGU address patches and function-entry hooks are removed. Nabbit retains
-its diagnostic entry points. No interpreter, JIT, mod system, or MHGU game
-logic replacement is included. Adaptations edit the tracked source directly.
-`third_party/mhgu/UPSTREAM.json` records upstream provenance and file hashes.
+`third_party/mhgu/` supplies the A32/VFP/NEON generator, math helpers, and
+Horizon kernel layer. MHGU address patches and function-entry hooks are
+removed. Nabbit retains its diagnostic entry points. No interpreter, JIT,
+mod system, or MHGU game logic replacement is included. Adaptations edit
+tracked source directly. `UPSTREAM.json` records provenance and file hashes.
 
 The adapted generator corrects NEON table lookup and floating-point
 opcode routing. A [differential test](testing.md#neon-differential-tests)
@@ -33,7 +33,7 @@ At startup the runner checks the sizes and SHA-256 digests of module
 images. Missing calls, untranslated instructions and unknown static
 functions terminate execution with a diagnostic.
 
-The runner cannot start gameplay without Horizon services and graphics.
+The runner does not yet have a graphics backend.
 
 CMake rescans modules on reconfiguration and preserves timestamps on
 unchanged output. Keep `MHGURecomp-LICENSE.txt` with any redistributable
@@ -41,6 +41,17 @@ generator output.
 
 Generated C and module images contain local game content. Keep them in
 ignored build directories and out of distributed packages.
+
+## Horizon kernel and services
+
+The kernel adapts the same pinned thread, handle, and synchronization code
+with this game's title ID and host clock/diagnostic interfaces. Windows
+commits guest heap pages on demand. Unmapped non-heap accesses fail. NPDM
+supplies the main-thread priority and stack size. `NABBIT_TRACE_SVC=1` logs
+system calls. `NABBIT_DUMP_THREADS=10` reports thread state after ten seconds.
+`game-kernel` uses handwritten native functions to check memory queries,
+heap limits, event waits/timeouts, and thread creation/exit/wait without
+executing game functions.
 
 ## Offline module inspection
 

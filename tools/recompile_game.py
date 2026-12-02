@@ -102,7 +102,7 @@ def main():
         image = apply_relocations(module, metadata_by_name[name], base, symbols)
         write_changed(args.output / f"{name}.bin", image)
         init = base + module.dyn[12] if module.dyn.get(12) else 0
-        layouts.append((name, base, len(image), init, hashlib.sha256(image).digest()))
+        layouts.append((name, base, len(image), init, hashlib.sha256(image).digest(), module))
         subprocess.run(
             [
                 sys.executable,
@@ -132,17 +132,21 @@ def main():
         "/* Generated locally from the user's module metadata */",
         "#pragma once",
         "#include <stdint.h>",
-        "typedef struct { const char *name; uint32_t base, size, init; unsigned char digest[32]; } GameModule;",
+        "typedef struct { const char *name; uint32_t base, size, init; unsigned char digest[32]; uint32_t text_off, ro_off, data_off; } GameModule;",
         "static const GameModule game_modules[] = {",
     ]
-    for name, base, size, init, digest in layouts:
+    for name, base, size, init, digest, module in layouts:
         values = ", ".join(f"0x{value:02x}" for value in digest)
-        lines.append(f'    {{"{name}", 0x{base:x}u, 0x{size:x}u, 0x{init:x}u, {{{values}}}}},')
+        lines.append(
+            f'    {{"{name}", 0x{base:x}u, 0x{size:x}u, 0x{init:x}u, {{{values}}}, '
+            f"0x{module.text[0]:x}u, 0x{module.rodata[0]:x}u, 0x{module.data[0]:x}u}},"
+        )
     npdm = (exefs / "main.npdm").read_bytes()
     lines += [
         "};",
         f"#define GAME_START 0x{start[0]:x}u",
         f"#define GAME_STACK_SIZE 0x{struct.unpack_from('<I', npdm, 0x1C)[0]:x}u",
+        f"#define GAME_THREAD_PRIORITY {npdm[0xE]}",
         "",
     ]
     write_changed(args.output / "game_layout.h", "\n".join(lines).encode("utf-8"))

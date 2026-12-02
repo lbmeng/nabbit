@@ -14,7 +14,7 @@ typedef struct {
     Cpu *cpu;
 } RunnerTrace;
 
-extern RunnerTrace runner_trace;
+extern _Thread_local RunnerTrace runner_trace;
 
 int runner_main(int argc, char **argv);
 _Noreturn void runner_fail(const char *message);

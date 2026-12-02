@@ -4,14 +4,16 @@
 #include <string.h>
 
 #include "digest.h"
+#include "host_random.h"
 #include "runner_host.h"
 #include "runtime_host.h"
 #include "game_layout.h"
+#include "kernel.h"
 
 extern const uint32_t main_fn_addrs[], main_fn_count, sdk_fn_addrs[], sdk_fn_count;
 extern const GuestFn main_fn_ptrs[], sdk_fn_ptrs[];
 
-RunnerTrace runner_trace;
+_Thread_local RunnerTrace runner_trace;
 
 _Noreturn void runner_fail(const char *message)
 {
@@ -60,8 +62,6 @@ void nabbit_enter(Cpu *cpu, uint32_t address)
 {
     runner_trace.cpu = cpu;
     runner_trace.recent[runner_trace.calls++ % RUNNER_TRACE_CAP] = address;
-    if (runner_trace.calls > UINT64_C(10000000))
-        runner_fail("bring-up function-call budget exhausted");
 }
 
 static GuestFn lookup(uint32_t address, const uint32_t *addresses, const GuestFn *functions,
@@ -78,7 +78,7 @@ static GuestFn lookup(uint32_t address, const uint32_t *addresses, const GuestFn
     return low < count && addresses[low] == address ? functions[low] : NULL;
 }
 
-static void guest_call(Cpu *cpu, uint32_t address)
+void guest_call(Cpu *cpu, uint32_t address)
 {
     uint32_t link = cpu->r[14];
     cpu->r[14] = 0;
@@ -110,11 +110,22 @@ void rt_dispatch(Cpu *cpu)
     __attribute__((musttail)) return function(cpu);
 }
 
-void rt_svc(Cpu *cpu, uint32_t number, uint32_t pc)
+void rt_fatal_trace(void)
 {
-    fprintf(stderr, "SVC %02x at %08x: r0=%08x r1=%08x r2=%08x r3=%08x\n", number, pc, cpu->r[0],
-            cpu->r[1], cpu->r[2], cpu->r[3]);
-    runner_fail("Horizon service is not implemented yet");
+    runner_fail("Horizon runtime stopped");
+}
+
+uint32_t ipc_connect_named_port(const char *name)
+{
+    fprintf(stderr, "Requested named port: %s\n", name);
+    runner_fail("IPC transport is not implemented yet");
+}
+
+int ipc_handle_request(Cpu *cpu, uint32_t handle)
+{
+    (void)cpu;
+    (void)handle;
+    runner_fail("IPC transport is not implemented yet");
 }
 
 void rt_bkpt(Cpu *cpu, uint32_t immediate, uint32_t pc)
@@ -138,6 +149,21 @@ void rt_thumb(Cpu *cpu, uint32_t pc)
     runner_fail("Thumb execution is not implemented");
 }
 
+uint32_t nabbit_random(void)
+{
+    uint32_t value;
+    if (!host_random_bytes(&value, sizeof value))
+        runner_fail("host random generator failed");
+    return value;
+}
+
+const char *loader_symbol_at(uint32_t address, uint32_t *offset)
+{
+    (void)address;
+    *offset = 0;
+    return NULL;
+}
+
 int runner_main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--help")) {
@@ -153,19 +179,12 @@ int runner_main(int argc, char **argv)
     load_images(argv[1]);
     if (!GAME_STACK_SIZE || GAME_STACK_SIZE > 64 * 1024 * 1024 || GAME_STACK_SIZE % GUEST_PAGE_SIZE)
         runner_fail("unsupported main stack size");
-    map(0x80000000u - GAME_STACK_SIZE, GAME_STACK_SIZE);
-    map(0x03100000, GUEST_PAGE_SIZE);
-    Cpu cpu = {0};
-    cpu.r[13] = 0x80000000u - 16;
-    cpu.r[0] = 0x100;
-    cpu.r[2] = 0x03000000;
-    cpu.r[3] = 0x03000010;
-    cpu.tpidruro = 0x03100000;
-    cpu.excl_addr = UINT32_MAX;
+    kernel_init();
+    KThread *thread = kernel_create_main_thread(GAME_START, GAME_STACK_SIZE, GAME_THREAD_PRIORITY);
     fprintf(stderr, "Starting SDK at %08x with %u main and %u SDK static functions\n", GAME_START,
             main_fn_count, sdk_fn_count);
-    guest_call(&cpu, GAME_START);
-    fprintf(stderr, "Guest startup returned after %" PRIu64 " function entries\n",
-            runner_trace.calls);
+    kernel_run_main(thread, thread->handle, 0, 0x03000000, 0x03000010);
+    pthread_join(thread->host, NULL);
+    fprintf(stderr, "Guest main thread returned\n");
     return 0;
 }

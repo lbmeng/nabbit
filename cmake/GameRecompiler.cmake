@@ -25,11 +25,14 @@ file(GLOB GAME_SOURCES "${GAME_GENERATED}/main/*.c" "${GAME_GENERATED}/sdk/*.c")
 include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
 add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
   "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
-target_include_directories(nabbit-game PRIVATE "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+target_include_directories(nabbit-game PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off
   -fno-math-errno -Wno-parentheses-equality -Wno-unused-value)
 target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(nabbit-game PRIVATE bcrypt)
+target_link_options(nabbit-game PRIVATE "-Wl,--stack,268435456")
+target_link_libraries(nabbit-game PRIVATE bcrypt -Wl,-Bstatic winpthread -Wl,-Bdynamic)
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${GAME_BACKEND}/LICENSE"
     "$<TARGET_FILE_DIR:nabbit-game>/MHGURecomp-LICENSE.txt" VERBATIM)
+
+include("${CMAKE_SOURCE_DIR}/cmake/GameTests.cmake")

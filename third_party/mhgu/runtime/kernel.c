@@ -6,9 +6,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "hle.h"
+#include "rt.h"
 #include "kernel.h"
-#include "pause.h"
 
 // ------------------------------------------------------------------ results
 #define R_OK_ 0
@@ -25,7 +24,7 @@
 #define PSEUDO_PROCESS 0xFFFF8001u
 #define WAITERS_BIT 0x40000000u
 
-#define TITLE_ID 0x0100770008DD8000ull
+#define TITLE_ID 0x0100EA80032EA000ull
 
 pthread_mutex_t g_klock = PTHREAD_MUTEX_INITIALIZER;
 static __thread KThread *t_cur;
@@ -77,7 +76,7 @@ void kernel_signal(KObject *o) {
 
 // ------------------------------------------------------------------ time
 uint64_t rt_ticks(void) {  // 19.2 MHz system tick
-    uint64_t ns = pause_clock_ns();  // (stopped while paused: runtime/pause.h. ns * 12 / 625 without a 128-bit division: called all the time)
+    uint64_t ns = plat_now_ns();  // (stopped while paused: runtime/pause.h. ns * 12 / 625 without a 128-bit division: called all the time)
     return ns / 625 * 12 + ns % 625 * 12 / 625;
 }
 
@@ -186,7 +185,6 @@ void rt_unwind_point(void) {
 static void *thread_main(void *arg) {
     KThread *t = arg;
     t_cur = t;
-    crash_handler_install();
     if (!setjmp(t->unwind)) guest_call(&t->cpu, t->entry);
     pthread_mutex_lock(&g_klock);
     t->finished = true;
@@ -504,7 +502,7 @@ static uint64_t get_info(uint32_t id0, uint32_t handle, uint64_t id1, uint32_t *
     case 8: return 0;                                    // debugger attached
     case 9: return 0;                                    // resource limit
     case 10: return 0;                                   // idle ticks
-    case 11: return ((uint64_t)arc4random() << 32) | arc4random();
+    case 11: return ((uint64_t)nabbit_random() << 32) | nabbit_random();
     case 12: return MAIN_BASE;                           // address space
     case 13: return GUEST_SPACE - MAIN_BASE;
     case 14: return STACK_BASE;
@@ -568,7 +566,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc);
 
 void rt_svc(Cpu *c, uint32_t imm, uint32_t pc) {
     rt_unwind_point();
-    if (trace_svc < 0) trace_svc = getenv("MHGU_TRACE_SVC") != NULL;
+    if (trace_svc < 0) trace_svc = getenv("NABBIT_TRACE_SVC") != NULL;
     if (!trace_svc) {
         svc_impl(c, imm, pc);
     } else {
@@ -616,7 +614,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
         r[0] = R_OK_;
         r[1] = 0;
         break;
-    case 0x07: kernel_log_guest_stack("ExitProcess (the game quit)", c); rt_exit(EXIT_NORMAL);
+    case 0x07: kernel_log_guest_stack("ExitProcess (the game quit)", c); exit(0);
     case 0x08: {  // CreateThread(prio r0, entry r1, arg r2, stack_top r3, core r4) -> r1 handle
         KThread *t = thread_new(r[1], r[2], r[3], (int)r[0], (int)r[4]);
         t->handle = kernel_new_handle(&t->obj);
@@ -754,7 +752,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
     }
     case 0x26:  // Break(reason, info, size)
         if (r[0] & 0x80000000u) { LOG("[kernel] Break notification %x\n", r[0]); r[0] = R_OK_; break; }
-        rt_blame(rt_blame_guest(pc, EXIT_CRASH_GAME));  // (the code that gave up: the game, or a mod's)
+
         FATAL("svcBreak(reason=%x, info=%x, size=%x) at %x\n", r[0], r[1], r[2], pc);
     case 0x27: debug_string(r[0], r[1]); r[0] = R_OK_; break;
     case 0x29: {  // GetInfo(id1 lo r0, id0 r1, handle r2, id1 hi r3) -> r1:r2
@@ -794,7 +792,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
 // Every guest thread's state: what it waits for and its last return address (the lr of its most recent call), to
 // find out what a stalled game waits on. all_callers: the game's calls from the stack for running threads too (a
 // thread stuck inside one of our HLE calls shows as running, its lr in the function that called it).
-// MHGU_DUMP_THREADS=<seconds> logs one then and every 10 s after; closing the window logs one (ui.c), so a player's
+// NABBIT_DUMP_THREADS=<seconds> logs one then and every 10 s after; closing the window logs one (ui.c), so a player's
 // log of a game that hung holds it. The kernel lock is waited for 1 s at most: a dump never hangs the close.
 void kernel_dump_threads(const char *why, bool all_callers) {
     static const char *const kinds[] = {"running", "mutex", "condvar", "arbiter"};
@@ -827,20 +825,20 @@ static void *dump_threads(void *arg) {
     for (;;) {
         plat_sleep_until_ns(plat_now_ns() + (uint64_t)secs * 1000000000ull);
         secs = 10;
-        kernel_dump_threads("MHGU_DUMP_THREADS", false);
+        kernel_dump_threads("NABBIT_DUMP_THREADS", false);
     }
     return NULL;
 }
 
 void kernel_init(void) {
-    if (getenv("MHGU_DUMP_THREADS")) {
+    if (getenv("NABBIT_DUMP_THREADS")) {
         pthread_t th;
-        pthread_create(&th, NULL, dump_threads, (void *)(intptr_t)atoi(getenv("MHGU_DUMP_THREADS")));
+        pthread_create(&th, NULL, dump_threads, (void *)(intptr_t)atoi(getenv("NABBIT_DUMP_THREADS")));
     }
     region_add(TLS_BASE, TLS_SIZE, 0xC, 3);
     region_add(HLE_HEAP, HLE_HEAP_SIZE, 4, 3);
-    for (int i = 0; i < g_nmodules; i++) {
-        Module *m = &g_modules[i];
+    for (int i = 0; i < sizeof game_modules / sizeof game_modules[0]; i++) {
+        const GameModule *m = &game_modules[i];
         region_add(m->base + m->text_off, m->ro_off - m->text_off, 3, 5);
         region_add(m->base + m->ro_off, m->data_off - m->ro_off, 3, 1);
         region_add(m->base + m->data_off, m->size - m->data_off, 4, 3);
