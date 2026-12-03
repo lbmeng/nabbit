@@ -115,19 +115,6 @@ void rt_fatal_trace(void)
     runner_fail("Horizon runtime stopped");
 }
 
-uint32_t ipc_connect_named_port(const char *name)
-{
-    fprintf(stderr, "Requested named port: %s\n", name);
-    runner_fail("IPC transport is not implemented yet");
-}
-
-int ipc_handle_request(Cpu *cpu, uint32_t handle)
-{
-    (void)cpu;
-    (void)handle;
-    runner_fail("IPC transport is not implemented yet");
-}
-
 void rt_bkpt(Cpu *cpu, uint32_t immediate, uint32_t pc)
 {
     (void)cpu;

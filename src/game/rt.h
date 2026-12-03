@@ -24,6 +24,9 @@
 
 #define LOG(...) fprintf(stderr, __VA_ARGS__)
 #define FATAL(...) (fprintf(stderr, "game: " __VA_ARGS__), rt_fatal_trace())
+#define HLE_CAT2(a, b) a##b
+#define HLE_CAT(a, b) HLE_CAT2(a, b)
+#define ENV(name) getenv(name)
 
 typedef struct KThread KThread;
 void kernel_init(void);

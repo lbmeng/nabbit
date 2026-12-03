@@ -10,7 +10,7 @@ pinned to `f46132735ffa5d81fd682e2259d3d55672838336`. The archive SHA-256 is
 The source and license are in `third_party/mhgu/`.
 
 `third_party/mhgu/` supplies the A32/VFP/NEON generator, math helpers, and
-Horizon kernel layer. MHGU address patches and function-entry hooks are
+Horizon kernel/IPC layer. MHGU address patches and function-entry hooks are
 removed. Nabbit retains its diagnostic entry points. No interpreter, JIT,
 mod system, or MHGU game logic replacement is included. Adaptations edit
 tracked source directly. `UPSTREAM.json` records provenance and file hashes.
@@ -53,6 +53,12 @@ system calls. `NABBIT_DUMP_THREADS=10` reports thread state after ten seconds.
 `game-kernel` uses handwritten native functions to check memory queries,
 heap limits, event waits/timeouts, and thread creation/exit/wait without
 executing game functions.
+
+IPC implements service management, ordinary sessions, domain objects, and
+control commands with message/guest-buffer bounds checks. Unknown services
+fail at first use. `NABBIT_TRACE_IPC=1` logs interfaces and command IDs.
+Native tests cover lookup, requests and
+responses, domain conversion, excessive descriptors, and raw-payload bounds.
 
 ## Offline module inspection
 

@@ -3,6 +3,7 @@
 #include "kernel.h"
 #include "runner_host.h"
 #include "runtime_host.h"
+#include "ipc.h"
 
 #define CHECK(test)                                            \
     do {                                                       \
@@ -24,17 +25,6 @@ const char *loader_symbol_at(uint32_t address, uint32_t *offset)
     *offset = 0;
     return NULL;
 }
-uint32_t ipc_connect_named_port(const char *name)
-{
-    (void)name;
-    abort();
-}
-int ipc_handle_request(Cpu *cpu, uint32_t handle)
-{
-    (void)cpu;
-    (void)handle;
-    abort();
-}
 uint32_t nabbit_random(void)
 {
     return 0x12345678;
@@ -44,6 +34,61 @@ _Noreturn void runner_fail(const char *message)
 {
     fprintf(stderr, "%s\n", message);
     exit(1);
+}
+
+SERVICE("fixture", fixture_service)
+{
+    (void)s;
+    CHECK(req->cmd == 41 && req->data_size >= 4);
+    OUT(uint32_t, 0) = IN(uint32_t, 0) + 7;
+    resp_size(resp, 4);
+}
+
+static uint32_t *request(Cpu *cpu, uint32_t type, uint32_t command)
+{
+    uint32_t *message = G2H(cpu->tpidruro);
+    memset(message, 0, 0x100);
+    message[0] = type;
+    message[1] = 10;
+    memcpy(message + 4, "SFCI", 4);
+    message[6] = command;
+    return message;
+}
+
+static void check_ipc(Cpu *cpu)
+{
+    uint32_t port = ipc_connect_named_port("sm:");
+    CHECK(port);
+    uint32_t *message = request(cpu, 4, 0);
+    CHECK(ipc_handle_request(cpu, port) == 0 && message[6] == 0);
+    message = request(cpu, 4, 1);
+    memcpy(message + 8, "fixture", 8);
+    CHECK(ipc_handle_request(cpu, port) == 0 && message[6] == 0);
+    CHECK(message[1] & 0x80000000);
+    uint32_t session = message[3];
+    CHECK(session);
+    message = request(cpu, 4, 41);
+    message[8] = 0x12345678;
+    CHECK(ipc_handle_request(cpu, session) == 0 && message[8] == 0x1234567f);
+    message = request(cpu, 5, 3);
+    CHECK(ipc_handle_request(cpu, session) == 0 && message[8] == 0x8000);
+    message = request(cpu, 5, 0);
+    CHECK(ipc_handle_request(cpu, session) == 0 && message[8] == 1);
+    message = request(cpu, 4, 0);
+    message[1] = 14;
+    message[4] = 1 | 20 << 16;
+    message[5] = 1;
+    message[6] = 0;
+    memcpy(message + 8, "SFCI", 4);
+    message[10] = 41;
+    message[12] = 100;
+    CHECK(ipc_handle_request(cpu, session) == 0 && message[12] == 107);
+    message = request(cpu, 4, 0);
+    message[0] |= 9 << 16;
+    CHECK(ipc_handle_request(cpu, session) != 0);
+    message = request(cpu, 4, 0);
+    message[1] = 0x3ff;
+    CHECK(ipc_handle_request(cpu, session) != 0);
 }
 
 void guest_call(Cpu *cpu, uint32_t address)
@@ -56,6 +101,7 @@ void guest_call(Cpu *cpu, uint32_t address)
     CHECK(address == 1);
     CHECK(cpu->tpidruro >= TLS_BASE);
     CHECK(kernel_current_thread() != NULL);
+    check_ipc(cpu);
     cpu->r[0] = 0;
     cpu->r[1] = 4;
     cpu->r[2] = 0xffff8001;
