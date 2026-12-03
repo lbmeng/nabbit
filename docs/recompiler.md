@@ -35,9 +35,10 @@ functions terminate execution with a diagnostic.
 
 The runner does not yet have a graphics backend.
 
-CMake rescans modules on reconfiguration and preserves timestamps on
-unchanged output. Keep `MHGURecomp-LICENSE.txt` with any redistributable
-generator output.
+CMake reuses generated output when the input fingerprints match and
+all outputs exist. The generator preserves timestamps on unchanged files
+for incremental compilation. Keep `MHGURecomp-LICENSE.txt` with any
+redistributable generator output.
 
 Generated C and module images contain local game content. Keep them in
 ignored build directories and out of distributed packages.

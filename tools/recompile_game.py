@@ -70,6 +70,26 @@ def main():
     if any(exefs.glob("subsdk*")):
         raise FormatError("additional modules need an explicit load layout")
     args.output.mkdir(parents=True, exist_ok=True)
+    inputs = [exefs / name for name in ("main", "sdk", "main.npdm")]
+    inputs += [
+        args.backend / "tools" / name for name in ("gen.py", "lifter.py", "neon.py", "nso.py")
+    ]
+    inputs += [Path(__file__)]
+    fingerprint = [hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs]
+    manifest = args.output / "recompile.json"
+    if manifest.exists():
+        try:
+            previous = json.loads(manifest.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            previous = {}
+        outputs = previous.get("outputs", [])
+        if (
+            previous.get("inputs_sha256") == fingerprint
+            and outputs
+            and all((args.output / path).is_file() for path in outputs)
+        ):
+            print("Game recompiler inputs unchanged")
+            return
     sys.path.insert(0, str(args.backend.resolve() / "tools"))
     from nso import Nso
 
@@ -96,7 +116,15 @@ def main():
                 # Resolve imports in load order; module-local definitions stay local
                 if previous is None or previous[1] == 2 and binding == 1:
                     symbols[symbol] = (address, binding)
-    layouts, report = [], {"schema_version": 1, "execution": "static-only", "modules": []}
+    layouts, report = (
+        [],
+        {
+            "schema_version": 1,
+            "execution": "static-only",
+            "modules": [],
+            "inputs_sha256": fingerprint,
+        },
+    )
     for name, module in modules.items():
         base = BASES[name]
         image = apply_relocations(module, metadata_by_name[name], base, symbols)
@@ -150,6 +178,13 @@ def main():
         "",
     ]
     write_changed(args.output / "game_layout.h", "\n".join(lines).encode("utf-8"))
+    report["outputs"] = ["game_layout.h", "main.bin", "sdk.bin"]
+    report["outputs"] += [
+        str(path.relative_to(args.output)).replace("\\", "/")
+        for name in BASES
+        for path in sorted((args.output / name).glob("*"))
+        if path.is_file()
+    ]
     write_changed(
         args.output / "recompile.json", (json.dumps(report, indent=2) + "\n").encode("utf-8")
     )
