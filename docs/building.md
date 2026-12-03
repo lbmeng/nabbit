@@ -10,6 +10,7 @@ for the optional target that uses an imported directory.
 | Directory | Purpose |
 | --- | --- |
 | `build/tools` | Debug build and basic ROM-free tests |
+| `build/nstool` | Import backend and its dependencies |
 | `build/game` | Static game executable and generated images |
 
 ## Prerequisites
@@ -86,13 +87,41 @@ To format individual files, run `clang-format -i path/to/file.c` or
 `ruff format path/to/file.py`. Review lint diagnostics separately and
 keep standalone scripts able to load their local modules in isolation.
 
+## Building the import backend
+
+CMake fetches pinned source archives, verifies their SHA-256 digests and
+links NSTool 1.9.2 with the copy of libpietendo under `third_party/`.
+This step needs no game files or keys.
+
+### Windows
+
+```powershell
+cmake -S cmake/nstool -B build/nstool -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Release" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT"
+cmake --build build/nstool --parallel 4
+```
+
+### Linux
+
+```sh
+cmake -S cmake/nstool -B build/nstool -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build/nstool --parallel 4
+```
+
+Use `build/nstool/nstool.exe` on Windows and `build/nstool/nstool` on Linux.
+
 ## ROM-free builds
 
 ### Format and import checks
 
 These commands use synthetic packages. The optional integration tests
-require Python `cryptography` and NSTool. Follow the [upstream download
-instructions](importing.md#upstream-binary-for-integration-tests) first. To omit the integration tests, leave out the
+require Python `cryptography` and NSTool. Build the [import backend](#building-the-import-backend)
+above first, or point `NABBIT_NSTOOL_EXECUTABLE` at the
+[official binary](importing.md#upstream-binary-for-integration-tests)
+used by the basic CI jobs. To omit the integration tests, leave out the
 `NABBIT_NSTOOL_EXECUTABLE` argument in a fresh build directory.
 
 #### Windows
@@ -163,3 +192,20 @@ cmake --build build/windows-cross --parallel 4
 
 Run Windows binaries and their native tests on Windows. Python format
 and import tests run on either host.
+
+Use native NSTool for imports on Linux. If you also need a Windows
+NSTool executable, build it separately. The pinned libtoolchain source
+includes `Windows.h` while the Linux-hosted toolchain supplies `windows.h`.
+On a case-sensitive file system, use a local forwarding header for this
+build only.
+
+```sh
+mkdir -p build/windows-cross/header-alias
+printf '%s\n' '#include <windows.h>' > build/windows-cross/header-alias/Windows.h
+cmake -S cmake/nstool -B build/windows-cross/nstool -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" \
+  "-DLLVM_MINGW_ROOT=$LLVM_MINGW_ROOT"
+CPLUS_INCLUDE_PATH="$PWD/build/windows-cross/header-alias" \
+  cmake --build build/windows-cross/nstool --parallel 4
+```
