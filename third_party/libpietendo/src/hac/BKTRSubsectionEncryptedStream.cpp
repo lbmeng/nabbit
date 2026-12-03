@@ -53,6 +53,13 @@ pie::hac::BKTRSubsectionEncryptedStream::BKTRSubsectionEncryptedStream(const std
 	{
 		throw tc::ArgumentOutOfRangeException(kClassName, "Input stream is too small.");
 	}
+	// An unchanged RomFS can reference only base storage and omit this table
+	if (bucket_info.size.unwrap() == 0)
+	{
+		mLength = 0;
+		return;
+	}
+
 	tc::ByteData subsection_block_raw = tc::ByteData(bucket_info.size.unwrap());
 	sections_reader.seek(bucket_info.offset.unwrap(), tc::io::SeekOrigin::Begin);
 	sections_reader.read(subsection_block_raw.data(), subsection_block_raw.size());

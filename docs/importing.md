@@ -6,8 +6,10 @@ It runs offline, independently of game compilation.
 
 ## Usage
 
-Run these examples from the repository root with Python 3.10 or later. Supply a
-trusted NSTool 1.9.2 executable and create the `build` parent directory.
+Run these examples from the repository root with Python 3.10 or later.
+Use the [patched NSTool 1.9.2 build](building.md#building-the-import-backend)
+on either platform. The official Windows executable crashes on the empty
+BKTR table in the tested 1.0.2 update.
 
 Choose one example. Both `--work-dir` and `--out` must name new directories
 under existing parents. Choose fresh paths on retry. Pass an absolute path
@@ -132,18 +134,26 @@ exit codes, and failure categories rather than raw output that may contain keys.
 The adapter launches NSTool with your permissions. Only pass a trusted
 executable to `--nstool`.
 
+### Empty BKTR tables
+
+The tested update contains a base-only RomFS indirect-storage entry with
+an empty AES-CTR-EX patch table. The project's
+[libpietendo change](../third_party/libpietendo/src/hac/BKTRSubsectionEncryptedStream.cpp)
+represents the table as a zero-length patch stream. Indirect reads still
+use the base data and the importer still checks content hashes.
+
 ## Upstream binary for integration tests
 
-For a local import or integration test, fetch the pinned binary into
+For a comparison with the upstream release, fetch the pinned binary into
 a fresh directory. The basic CI jobs use this version with synthetic
 packages.
 
 ```powershell
-python -B tools/fetch_nstool.py --out build/nstool
+python -B tools/fetch_nstool.py --out build/nstool-upstream
 ```
 
 ```sh
-python3 -B tools/fetch_nstool.py --out build/nstool
+python3 -B tools/fetch_nstool.py --out build/nstool-upstream
 ```
 
 The helper verifies the release SHA-256 for Windows x64 and Linux x86-64.
@@ -162,7 +172,7 @@ tests construct NSO, RomFS, CNMT, custom AES-XTS/AES-CTR keys, and common
 tickets, package encrypted NCAs into NSP/XCI, and exercise the real NSTool
 through the complete CLI. These fixtures contain no game or console data.
 
-Synthetic updates cover a complete replacement Program NCA and `--basenca`
-argument forwarding; they do not construct a BKTR difference tree. Retail
-NSMBU Deluxe dumps, real BKTR updates, and native Windows import still need
-separate validation at this revision.
+Synthetic updates cover replacement Program NCAs and `--basenca` forwarding.
+A separate C++ regression covers BKTR storage referring only to base data
+with no encrypted patch region. A successful retail import does not establish
+compatibility with every BKTR update.

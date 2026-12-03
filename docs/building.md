@@ -91,7 +91,9 @@ keep standalone scripts able to load their local modules in isolation.
 
 CMake fetches pinned source archives, verifies their SHA-256 digests and
 links NSTool 1.9.2 with the copy of libpietendo under `third_party/`.
-This step needs no game files or keys.
+This step needs no game files or keys. Use this build for [XCI and NSP
+imports](importing.md#usage) and for packaging. The test checks the empty
+BKTR table encountered in update 1.0.2.
 
 ### Windows
 
@@ -101,6 +103,7 @@ cmake -S cmake/nstool -B build/nstool -G Ninja `
   "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
   "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT"
 cmake --build build/nstool --parallel 4
+ctest --test-dir build/nstool --no-tests=error --output-on-failure
 ```
 
 ### Linux
@@ -109,6 +112,7 @@ cmake --build build/nstool --parallel 4
 cmake -S cmake/nstool -B build/nstool -G Ninja \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build build/nstool --parallel 4
+ctest --test-dir build/nstool --no-tests=error --output-on-failure
 ```
 
 Use `build/nstool/nstool.exe` on Windows and `build/nstool/nstool` on Linux.

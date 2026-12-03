@@ -14,6 +14,8 @@ ctest --test-dir build/game -N
 Run only the commands for directories you configured. Enabling
 `NABBIT_NSTOOL_EXECUTABLE` adds real-backend tests using synthetic inputs.
 Missing dependencies or extraction errors fail those tests.
+The [separate NSTool build](building.md#building-the-import-backend)
+tests the empty BKTR table with no retail inputs.
 
 ### Format and import coverage
 

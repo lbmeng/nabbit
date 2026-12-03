@@ -34,6 +34,7 @@ Thanks to the contributors to these projects.
 - [libpietendo](https://github.com/jakcron/libpietendo) and
   [NSTool](https://github.com/jakcron/nstool) handle local content import under
   the MIT license. Pinned libpietendo sources live in `third_party/libpietendo/`.
+  The empty BKTR table fix directly updates the C++ implementation.
 - [SDL](https://github.com/libsdl-org/SDL),
   [shaderc](https://github.com/google/shaderc),
   [glslang](https://github.com/KhronosGroup/glslang),
