@@ -60,6 +60,13 @@ fail at first use. `NABBIT_TRACE_IPC=1` logs interfaces and command IDs. `lm`
 routes guest text logs to stderr. Native tests cover lookup, requests and
 responses, domain conversion, excessive descriptors, and raw-payload bounds.
 
+Application services provide one local user's launch parameters, foreground
+docked mode, focus events, performance settings, and content queries with
+no add-ons. Source branches define the supported commands. Unknown commands
+fail. Display versions come from local Control NACP metadata. Interface
+references are [libnx applet](https://github.com/switchbrew/libnx/blob/master/nx/source/services/applet.c)
+and [libnx apm](https://github.com/switchbrew/libnx/blob/master/nx/source/services/apm.c).
+
 ## Offline module inspection
 
 Use `tools/survey.py` to inspect decrypted NSO modules without running them.

@@ -71,6 +71,7 @@ def main():
         raise FormatError("additional modules need an explicit load layout")
     args.output.mkdir(parents=True, exist_ok=True)
     inputs = [exefs / name for name in ("main", "sdk", "main.npdm")]
+    inputs.append(args.game.resolve() / "control.nacp")
     inputs += [
         args.backend / "tools" / name for name in ("gen.py", "lifter.py", "neon.py", "nso.py")
     ]
@@ -170,11 +171,16 @@ def main():
             f"0x{module.text[0]:x}u, 0x{module.rodata[0]:x}u, 0x{module.data[0]:x}u}},"
         )
     npdm = (exefs / "main.npdm").read_bytes()
+    control = (args.game.resolve() / "control.nacp").read_bytes()
+    if len(control) < 0x3070:
+        raise FormatError("control metadata has no display version field")
+    version = control[0x3060:0x3070].split(b"\0", 1)[0].decode("ascii")
     lines += [
         "};",
         f"#define GAME_START 0x{start[0]:x}u",
         f"#define GAME_STACK_SIZE 0x{struct.unpack_from('<I', npdm, 0x1C)[0]:x}u",
         f"#define GAME_THREAD_PRIORITY {npdm[0xE]}",
+        f"#define GAME_DISPLAY_VERSION {json.dumps(version)}",
         "",
     ]
     write_changed(args.output / "game_layout.h", "\n".join(lines).encode("utf-8"))

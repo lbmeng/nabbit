@@ -1,5 +1,6 @@
 if(BUILD_TESTING)
-  add_executable(nabbit-kernel-tests tests/game_kernel_tests.c "${GAME_BACKEND}/runtime/kernel.c"
+  add_executable(nabbit-kernel-tests tests/game_kernel_tests.c src/game/applet.c src/game/services.c
+    "${GAME_BACKEND}/runtime/kernel.c"
     "${GAME_BACKEND}/runtime/ipc.c")
   target_sources(nabbit-kernel-tests PRIVATE src/game/runtime_${NABBIT_PLATFORM}.c)
   target_include_directories(nabbit-kernel-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")

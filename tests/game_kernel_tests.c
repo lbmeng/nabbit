@@ -91,6 +91,53 @@ static void check_ipc(Cpu *cpu)
     CHECK(ipc_handle_request(cpu, session) != 0);
 }
 
+static IpcResp call_service(Service *service, uint32_t command, const void *data, uint32_t size)
+{
+    IpcReq request = {.cmd = command, .data = data, .data_size = size};
+    IpcResp response = {0};
+    service->handler(service, &request, &response);
+    return response;
+}
+
+static void check_application_services(Cpu *cpu)
+{
+    IpcResp response = call_service(service_lookup("appletOE"), 0, NULL, 0);
+    CHECK(response.nobjects == 1);
+    Service *proxy = response.objects[0];
+    response = call_service(proxy, 0, NULL, 0);
+    Service *common = response.objects[0];
+    response = call_service(common, 0, NULL, 0);
+    CHECK(response.ncopy == 1 && handle_get(response.copy_handles[0])->signaled);
+    response = call_service(common, 1, NULL, 0);
+    CHECK(response.result == 0 && *(uint32_t *)response.data == 15);
+    response = call_service(common, 1, NULL, 0);
+    CHECK(response.result == (128 | 3 << 9));
+    response = call_service(proxy, 20, NULL, 0);
+    Service *application = response.objects[0];
+    uint32_t kind = 2;
+    response = call_service(application, 1, &kind, sizeof kind);
+    CHECK(response.nobjects == 1);
+    response = call_service(response.objects[0], 0, NULL, 0);
+    Service *accessor = response.objects[0];
+    response = call_service(accessor, 0, NULL, 0);
+    CHECK(*(uint64_t *)response.data == 0x88);
+    uint64_t offset = 0;
+    IpcReq request = {.cmd = 11, .data = (const uint8_t *)&offset, .data_size = 8, .nb = 1};
+    request.b[0] = (IpcBuf){cpu->tpidruro + 0x100, 0x88};
+    memset(&response, 0, sizeof response);
+    accessor->handler(accessor, &request, &response);
+    CHECK(LD32(cpu->tpidruro + 0x100) == 0xc79497ca);
+    response = call_service(application, 1, &kind, sizeof kind);
+    CHECK(response.result == (128 | 2 << 9));
+    response = call_service(service_lookup("apm"), 0, NULL, 0);
+    Service *performance = response.objects[0];
+    uint32_t configuration[] = {1, 0x12345678};
+    response = call_service(performance, 0, configuration, sizeof configuration);
+    CHECK(response.result == 0);
+    response = call_service(performance, 1, configuration, 4);
+    CHECK(*(uint32_t *)response.data == configuration[1]);
+}
+
 void guest_call(Cpu *cpu, uint32_t address)
 {
     if (address == 2) {
@@ -102,6 +149,7 @@ void guest_call(Cpu *cpu, uint32_t address)
     CHECK(cpu->tpidruro >= TLS_BASE);
     CHECK(kernel_current_thread() != NULL);
     check_ipc(cpu);
+    check_application_services(cpu);
     cpu->r[0] = 0;
     cpu->r[1] = 4;
     cpu->r[2] = 0xffff8001;

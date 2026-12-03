@@ -21,6 +21,7 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/re
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${NABBIT_GAME_DIR}/exefs/main" "${NABBIT_GAME_DIR}/exefs/sdk"
   "${NABBIT_GAME_DIR}/exefs/main.npdm" tools/recompile_game.py)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NABBIT_GAME_DIR}/control.nacp")
 file(GLOB GAME_SOURCES "${GAME_GENERATED}/main/*.c" "${GAME_GENERATED}/sdk/*.c")
 include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
 add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}

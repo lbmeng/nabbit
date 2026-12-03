@@ -62,3 +62,68 @@ SERVICE("lm", log_manager)
     else
         unsupported(s, req);
 }
+
+static void parental_service(Service *service, IpcReq *req, IpcResp *resp)
+{
+    switch (req->cmd) {
+    case 1:
+    case 1001:
+        break;
+    case 1018:
+    case 1031:
+    case 1035:
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+        break;
+    case 1032:
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    default:
+        unsupported(service, req);
+    }
+}
+
+SERVICE("pctl", parental_control)
+{
+    if (req->cmd == 0 || req->cmd == 1)
+        ipc_return_object(resp, service_new("IParentalControlService", parental_service, NULL));
+    else
+        unsupported(s, req);
+}
+
+SERVICE("pctl:s", parental_system)
+{
+    parental_control(s, req, resp);
+}
+SERVICE("pctl:a", parental_application)
+{
+    parental_control(s, req, resp);
+}
+SERVICE("pctl:r", parental_restricted)
+{
+    parental_control(s, req, resp);
+}
+
+SERVICE("aoc:u", add_on_content)
+{
+    switch (req->cmd) {
+    case 2:
+    case 3:
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    case 5:
+        OUT(uint64_t, 0) = UINT64_C(0x0100ea80032eb000);
+        resp_size(resp, 8);
+        break;
+    case 8: {
+        uint32_t write, read;
+        kernel_create_event_pair(&write, &read);
+        resp->copy_handles[resp->ncopy++] = read;
+        break;
+    }
+    default:
+        unsupported(s, req);
+    }
+}
