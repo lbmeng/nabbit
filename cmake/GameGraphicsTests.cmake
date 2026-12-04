@@ -1,3 +1,7 @@
+add_executable(nabbit-controls-tests tests/game_controls_tests.c)
+target_include_directories(nabbit-controls-tests PRIVATE src/game)
+target_link_libraries(nabbit-controls-tests PRIVATE SDL3::SDL3-static)
+add_test(NAME game-default-controls COMMAND nabbit-controls-tests)
 add_executable(nabbit-graphics-tests tests/game_graphics_tests.c "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
 target_include_directories(nabbit-graphics-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 add_test(NAME game-graphics-abi COMMAND nabbit-graphics-tests)

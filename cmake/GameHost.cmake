@@ -7,5 +7,6 @@ set(NABBIT_HOST_SOURCES
   src/game/applet.c
   src/game/filesystem.c
   src/game/image_mapping_${NABBIT_PLATFORM}.c
+  src/game/input.c
   "${GAME_BACKEND}/runtime/kernel.c"
   "${GAME_BACKEND}/runtime/ipc.c")

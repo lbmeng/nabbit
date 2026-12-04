@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "rt.h"
+#include "controls.h"
 #include "nvn/vulkan/hdr.h"
 
 Config g_config = {.msaa = 1};
@@ -35,6 +36,12 @@ void nabbit_ui_run(void)
         while (SDL_PollEvent(&event))
             if (event.type == SDL_EVENT_QUIT)
                 rt_exit(0);
+        uint64_t buttons = 0;
+        int32_t sticks[4] = {0};
+        buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL), SDL_GetMouseState(NULL, NULL),
+                                       (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0,
+                                       sticks);
+        nabbit_input_update(buttons, sticks);
         SDL_Delay(8);
     }
 }

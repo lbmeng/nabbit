@@ -138,6 +138,34 @@ static void check_application_services(Cpu *cpu)
     CHECK(*(uint32_t *)response.data == configuration[1]);
 }
 
+static void check_input_services(Cpu *cpu)
+{
+    Service *hid = service_lookup("hid");
+    IpcResp response = call_service(hid, 0, NULL, 0);
+    response = call_service(response.objects[0], 0, NULL, 0);
+    CHECK(response.ncopy == 1);
+    cpu->r[0] = response.copy_handles[0];
+    cpu->r[1] = 0x03300000;
+    cpu->r[2] = 0x40000;
+    cpu->r[3] = 1;
+    rt_svc(cpu, 0x13, 0);
+    CHECK(cpu->r[0] == 0);
+    call_service(hid, 103, NULL, 0);
+    int32_t sticks[] = {-20000, 32767, 100, -200};
+    for (unsigned i = 0; i < 40; ++i)
+        nabbit_input_update(UINT64_C(0x8000) + i, sticks);
+    uint32_t pad = 0x03309a00, ring = pad + 0x28;
+    CHECK(LD32(pad) == 1);
+    CHECK(LD64(ring + 8) == 17 && LD64(ring + 24) == 16);
+    uint32_t latest = ring + 0x20 + (uint32_t)LD64(ring + 16) * 0x30;
+    CHECK(LD64(latest) == 40 && LD64(latest + 8) == 40);
+    CHECK(LD64(latest + 16) == 0x8027 && LD32(latest + 40) == 3);
+    CHECK(!memcmp(G2H(latest + 24), sticks, sizeof sticks));
+    call_service(hid, 104, NULL, 0);
+    nabbit_input_update(0, sticks);
+    CHECK(LD32(pad) == 0);
+}
+
 static void check_language_and_account(Cpu *cpu)
 {
     Service *settings = service_lookup("set");
@@ -165,6 +193,7 @@ void guest_call(Cpu *cpu, uint32_t address)
     CHECK(kernel_current_thread() != NULL);
     check_ipc(cpu);
     check_application_services(cpu);
+    check_input_services(cpu);
     check_language_and_account(cpu);
     cpu->r[0] = 0;
     cpu->r[1] = 4;

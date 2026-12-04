@@ -95,6 +95,12 @@ register/stack fixtures. `NABBIT_TRACE_NVN=1` logs calls,
 `NABBIT_SHOT_AT=1,60` saves selected presented frames under `shots/` in the
 working directory.
 
+## Default controls
+
+The host publishes controller state to HID shared memory. The guest SDK
+reads it through its normal input path. See the [default controls](settings.md#default-controls)
+for keyboard and mouse bindings.
+
 ## Offline module inspection
 
 Use `tools/survey.py` to inspect decrypted NSO modules without running them.
