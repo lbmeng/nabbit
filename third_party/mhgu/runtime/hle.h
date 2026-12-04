@@ -1,8 +1,7 @@
 // Registration of host implementations for guest symbols, and argument helpers for them (AAPCS, hard float).
 #pragma once
 #include <stdlib.h>
-// Environment lookups that run per call: looked up once per call site. ENV("MHGU_X") -> const char * or NULL.
-#define ENV(name) ({ static const char *env_v_; static int env_i_; if (!env_i_) { env_v_ = getenv(name); env_i_ = 1; } env_v_; })
+// Environment lookups that run per call: looked up once per call site. ENV("NABBIT_X") -> const char * or NULL.
 
 #include "rt.h"
 

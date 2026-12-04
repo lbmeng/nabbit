@@ -1,0 +1,174 @@
+#include <SDL3/SDL.h>
+#include <stdlib.h>
+
+#include "rt.h"
+#include "nvn/vulkan/hdr.h"
+
+Config g_config = {.msaa = 1};
+uint32_t g_render_size[2] = {1920, 1080}, g_render_host[2] = {1920, 1080};
+float g_rscale[2] = {1, 1}, g_render_aspect = 16.0f / 9.0f, g_ui_anchor_aspect = 16.0f / 9.0f;
+float g_fsr_lod_bias;
+volatile float g_preview_box_aspect[4];
+volatile uint64_t g_preview_box_present[4], g_preview_cam_present;
+volatile uint64_t g_present_count;
+bool g_fsr_on, g_fsr_objvel;
+int g_hdr_out;
+char g_shot_request[256], g_burst_name[200];
+int g_burst_left, g_burst_index;
+volatile int g_dump_request, g_hudtrace_request;
+static SDL_Window *window;
+static int exit_code = 1;
+
+void nabbit_ui_init(void)
+{
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
+        FATAL("SDL initialization: %s\n", SDL_GetError());
+    window = SDL_CreateWindow("Nabbit", 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+    if (!window)
+        FATAL("SDL window: %s\n", SDL_GetError());
+}
+
+void nabbit_ui_run(void)
+{
+    SDL_Event event;
+    for (;;) {
+        while (SDL_PollEvent(&event))
+            if (event.type == SDL_EVENT_QUIT)
+                rt_exit(0);
+        SDL_Delay(8);
+    }
+}
+
+SDL_Window *ui_window(void)
+{
+    return window;
+}
+bool ui_window_away(void)
+{
+    return false;
+}
+void rt_blame(int code)
+{
+    exit_code = code;
+}
+int rt_exit_status(void)
+{
+    return exit_code;
+}
+void rt_exit(int code)
+{
+    exit_code = code;
+    exit(code);
+}
+void plat_error_box(const char *message)
+{
+    LOG("Graphics error: %s\n", message);
+}
+/* Optional post-processing is disabled; native game targets pass through */
+void vk_fsr_init(void)
+{
+}
+void vk_fsr_draw(const FsrDraw *draw)
+{
+    (void)draw;
+}
+NvnTexture *vk_fsr_map(NvnTexture *texture, bool depth)
+{
+    (void)depth;
+    return texture;
+}
+NvnTexture *vk_fsr_present(NvnTexture *texture)
+{
+    return texture;
+}
+bool vk_fsr_input(NvnTexture *texture)
+{
+    (void)texture;
+    return false;
+}
+FsrCapProg *vk_fsr_capprog_new(const char *source)
+{
+    (void)source;
+    return NULL;
+}
+bool vk_fsr_capture(const FsrCapture *capture, FsrCapProg *program, VkPipeline *pipeline,
+                    int32_t *base)
+{
+    (void)capture;
+    (void)program;
+    (void)pipeline;
+    (void)base;
+    return false;
+}
+VkDescriptorBufferInfo vk_fsr_cap_buffer(void)
+{
+    return (VkDescriptorBufferInfo){0};
+}
+int vk_hdr_draw(const FsrDraw *draw, uint64_t hash)
+{
+    (void)draw;
+    (void)hash;
+    return HDR_PASS_NONE;
+}
+bool vk_hdr_rt_float(NvnTexture *texture)
+{
+    (void)texture;
+    return false;
+}
+bool vk_hdr_post_target(NvnTexture *texture)
+{
+    (void)texture;
+    return false;
+}
+char *vk_hdr_wrap_fs(const char *source, int pass)
+{
+    (void)pass;
+    return strdup(source);
+}
+char *vk_hdr_guard_fs(const char *source)
+{
+    return strdup(source);
+}
+void vk_hdr_params(float out[HDR_NPARAMS])
+{
+    memset(out, 0, HDR_NPARAMS * sizeof *out);
+}
+void vk_hdr_present(NvnTexture *texture)
+{
+    (void)texture;
+}
+bool vk_hdr_presented_bt2020(void)
+{
+    return false;
+}
+float vk_hdr_gamma(void)
+{
+    return 0;
+}
+void vk_hdr_variant_used(int pass, bool ready, int state)
+{
+    (void)pass;
+    (void)ready;
+    (void)state;
+}
+void vk_hdr_encode(VkCommandBuffer cb, VkRenderPass pass, TexBackend *texture)
+{
+    (void)cb;
+    (void)pass;
+    (void)texture;
+    FATAL("HDR output is disabled\n");
+}
+void vk_hdr_out_params(float h[4], float lum[4])
+{
+    memset(h, 0, 16);
+    memset(lum, 0, 16);
+}
+void vk_hdr_metadata_values(float *peak, float *average)
+{
+    *peak = *average = 0;
+}
+void vk_hdr_analyze(VkCommandBuffer cb, TexBackend *texture)
+{
+    (void)cb;
+    (void)texture;
+}

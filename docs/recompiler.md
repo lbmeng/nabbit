@@ -33,7 +33,7 @@ At startup the runner checks the sizes and SHA-256 digests of module
 images. Missing calls, untranslated instructions and unknown static
 functions terminate execution with a diagnostic.
 
-The runner does not yet have a graphics backend.
+Rendering is still incomplete. Successful initialization alone does not establish playability.
 
 CMake reuses generated output when the input fingerprints match and
 all outputs exist. The generator preserves timestamps on unchanged files
@@ -73,6 +73,22 @@ space as the resource directory and preserves names, hierarchy, and contents.
 `fsp-srv` provides read-only storage at this revision. Save filesystems are
 not yet implemented. The image and generated code are local game content
 and must not be committed or publicly distributed.
+
+## NVN and Vulkan
+
+`src/game/hle_symbols.txt` replaces SDK NVN exports by name. Unknown host
+calls fail explicitly. `third_party/mhgu/runtime/nvn/` contains the pinned
+NVN objects/commands, Tegra texture layout, Maxwell translation, and Vulkan
+backend with Forge, menus, input prompts, and title-specific frame-rate hooks
+removed. HDR, upscaling, and extra anti-aliasing are disabled. The game keeps
+its drawing commands; SDL3 supplies the window and display events run at
+60 Hz without modifying guest frame-rate variables.
+
+`game-graphics-abi` checks AAPCS/VFP argument layouts with handwritten
+register/stack fixtures. `NABBIT_TRACE_NVN=1` logs calls,
+`NABBIT_SYNC_SHADERS=1` builds shaders synchronously, and
+`NABBIT_SHOT_AT=1,60` saves selected presented frames under `shots/` in the
+working directory.
 
 ## Offline module inspection
 

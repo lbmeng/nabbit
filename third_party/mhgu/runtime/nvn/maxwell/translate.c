@@ -910,7 +910,7 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         sp(&c->body, c->branchy ? "    exit_now = true; break;\n" : "    break;\n");
     } else if (OPM(0xe330000000000000ull, 0xfff0000000000000ull)) {  // KIL
         c->info->uses_discard = true;
-        if (getenv("MHGU_NO_DISCARD")) {
+        if (getenv("NABBIT_NO_DISCARD")) {
         } else if (!c->glsl) sp(&c->body, "    discard_fragment();\n");
         else if (c->stage == STAGE_FRAGMENT) sp(&c->body, "    discard;\n");
         else sp(&c->body, "    /* kil */\n");  // GLSL has discard in fragment shaders only
@@ -2161,7 +2161,7 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
     // translate
     bool dbg = maxwell_dbg_code && blob == maxwell_dbg_code && stage == STAGE_FRAGMENT;
     static int annotate = -1;
-    if (annotate < 0) annotate = getenv("MHGU_SAVE_MSL") != NULL;
+    if (annotate < 0) annotate = getenv("NABBIT_SAVE_MSL") != NULL;
     c->branchy = any_branch;
     if (any_branch) {
         c->flow_tgt = malloc((end + 4) * sizeof *c->flow_tgt);

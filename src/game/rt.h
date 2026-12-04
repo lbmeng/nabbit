@@ -22,6 +22,13 @@
 #define STACK_BASE 0xd0000000u
 #define STACK_SIZE 0x20000000u
 
+static inline bool valid_write_watch_range(uint64_t address, uint64_t size, int capacity)
+{
+    uint64_t base = GUEST_BASE + HEAP_BASE;
+    return capacity > 0 && size && address >= base && address < base + HEAP_MAX
+           && size <= base + HEAP_MAX - address && (address | size) % GUEST_PAGE_SIZE == 0;
+}
+
 #define LOG(...) fprintf(stderr, __VA_ARGS__)
 #define FATAL(...) (fprintf(stderr, "game: " __VA_ARGS__), rt_fatal_trace())
 #define HLE_CAT2(a, b) a##b
@@ -29,6 +36,19 @@
 #define ENV(name) getenv(name)
 
 typedef struct KThread KThread;
+typedef void (*HostFn)(Cpu *cpu);
+bool nabbit_host_call(Cpu *cpu);
+uint32_t hle_alloc(uint32_t size);
+void nabbit_ui_init(void);
+void nabbit_ui_run(void);
+struct SDL_Window *ui_window(void);
+bool ui_window_away(void);
+extern volatile uint64_t g_present_count;
+enum { EXIT_CANT_START = 1 };
+void rt_blame(int code);
+void rt_exit(int code) __attribute__((noreturn));
+int rt_exit_status(void);
+void plat_error_box(const char *message);
 void kernel_init(void);
 KThread *kernel_create_main_thread(uint32_t entry, uint32_t size, int priority);
 void kernel_run_main(KThread *thread, uint32_t r0, uint32_t r1, uint32_t r2, uint32_t r3);

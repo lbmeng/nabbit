@@ -169,7 +169,8 @@ cmake -S . -B build/game -G Ninja `
   "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
   "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
   "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
-  "-DNABBIT_GAME_DIR=$PWD/build/import"
+  "-DNABBIT_GAME_DIR=$PWD/build/import" `
+  "-DNABBIT_FETCH_VULKAN_HEADERS=ON"
 cmake --build build/game --target nabbit-game --parallel 8
 ```
 
@@ -187,7 +188,8 @@ See [module startup](recompiler.md#module-startup) for how the runner uses these
 
 The [graphics subproject](../cmake/graphics/CMakeLists.txt) builds
 static SDL3 and shaderc libraries from pinned, verified sources. Allow
-extra time for the first build. Set
+extra time for the first build. The Windows game requires a Vulkan driver.
+The build generates an import library from `vulkan-1.dll`. Set
 `NABBIT_FETCH_VULKAN_HEADERS=ON` to download the pinned headers or pass
 `NABBIT_VULKAN_INCLUDE_DIR` pointing to an existing include directory.
 
@@ -207,7 +209,9 @@ cmake --build build/windows-cross --parallel 4
 ```
 
 Run Windows binaries and their native tests on Windows. Python format
-and import tests run on either host.
+and import tests run on either host. To cross-compile a game, also supply
+the import, Windows Vulkan headers and a Windows loader for generating
+the import library.
 
 Use native NSTool for imports on Linux. If you also need a Windows
 NSTool executable, build it separately. The pinned libtoolchain source
@@ -225,3 +229,12 @@ cmake -S cmake/nstool -B build/windows-cross/nstool -G Ninja \
 CPLUS_INCLUDE_PATH="$PWD/build/windows-cross/header-alias" \
   cmake --build build/windows-cross/nstool --parallel 4
 ```
+
+## Troubleshooting
+
+- After changing compilers or target platforms, configure in a new build
+  directory. CMake caches the compiler and dependency paths.
+- If CMake cannot import Python packages, check `Python3_EXECUTABLE` in
+  `CMakeCache.txt` and use that interpreter to install the dependencies.
+- If a Windows graphics configure fails, inspect `graphics-configure.log`
+  and `graphics-configure-errors.log` in the selected build directory.

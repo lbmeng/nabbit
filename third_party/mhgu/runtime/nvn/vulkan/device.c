@@ -18,7 +18,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../../engine_module.h"
 #include "../../overlay.h"
 #include "fsr.h"
 #include "hdr.h"
@@ -47,7 +46,7 @@ static bool colorspace_ext;
 static PFN_vkSetHdrMetadataEXT set_hdr_metadata;
 
 static pthread_mutex_t g_vk_mutex = PTHREAD_MUTEX_INITIALIZER;
-static volatile bool g_vk_owner;  // who holds it: exit() may run inside a submission, from the guest's own code
+static pthread_t g_vk_owner;  // who holds it: exit() may run inside a submission, from the guest's own code
 static volatile bool exiting;     // exit() has begun: the driver's own teardown may be one step away
 static pthread_t vk_exit_thread;  // the thread running exit(): it may still enter here (the atexit handler drains)
 
@@ -76,7 +75,7 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_cb(VkDebugUtilsMessageSeverityFlagBi
 // Overwolf's implicit Vulkan layers hook vkCreateDevice and crash the process on startup, so switch them off for
 // this process (the loader reads these when the instance is created). MHGU_KEEP_VK_OVERLAYS=1 leaves them alone.
 static void disable_overwolf_layers(void) {
-    if (getenv("MHGU_KEEP_VK_OVERLAYS")) return;
+    if (getenv("NABBIT_KEEP_VK_OVERLAYS")) return;
     static const char *const vars[] = {"DISABLE_VULKAN_OW_OVERLAY_LAYER", "DISABLE_VULKAN_OW_OBS_CAPTURE"};
     for (size_t i = 0; i < sizeof vars / sizeof *vars; i++)
         if (!getenv(vars[i])) SDL_setenv_unsafe(vars[i], "1", 0);
@@ -101,11 +100,11 @@ static void create_instance(void) {
     free(ip);
     if (surface_caps2) ext[n_ext++] = VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME;
     if (colorspace_ext) ext[n_ext++] = VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME;  // (HDR window images)
-    bool validate = getenv("MHGU_VK_VALIDATION") != NULL;
+    bool validate = getenv("NABBIT_VK_VALIDATION") != NULL;
     if (validate) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
     const char *layers[] = {"VK_LAYER_KHRONOS_validation"};
-    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "MHGURecomp",
-                             .pEngineName = "MHGURecomp",
+    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "Nabbit",
+                             .pEngineName = "Nabbit",
                              .apiVersion = VK_API_VERSION_1_2};
     VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
                                .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext,
@@ -159,7 +158,7 @@ static void pick_device(void) {
     }
     VkPhysicalDevice *pd = calloc(n, sizeof *pd);
     vkEnumeratePhysicalDevices(g_vk.inst, &n, pd);
-    int want = getenv("MHGU_GPU") ? atoi(getenv("MHGU_GPU")) : -1, best = -1, best_score = -100;
+    int want = getenv("NABBIT_GPU") ? atoi(getenv("NABBIT_GPU")) : -1, best = -1, best_score = -100;
     for (uint32_t i = 0; i < n; i++) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(pd[i], &p);
@@ -179,7 +178,7 @@ static void pick_device(void) {
     g_vk.phys = pd[best];
     free(pd);
     vkGetPhysicalDeviceProperties(g_vk.phys, &g_vk.props);
-    g_vk.api11 = g_vk.props.apiVersion < VK_API_VERSION_1_2 || (getenv("MHGU_VK11") && atoi(getenv("MHGU_VK11")));
+    g_vk.api11 = g_vk.props.apiVersion < VK_API_VERSION_1_2 || (getenv("NABBIT_VK11") && atoi(getenv("NABBIT_VK11")));
     uint32_t nq = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(g_vk.phys, &nq, NULL);
     VkQueueFamilyProperties *qp = calloc(nq, sizeof *qp);
@@ -209,12 +208,12 @@ static void create_device(void) {
     if (g_vk.divisor) ext[n_ext++] = VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME;
     g_vk.stencil_export = has_ext(ep, ne, VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);  // (MSAA stencil resolve)
     if (g_vk.stencil_export) ext[n_ext++] = VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME;
-    no_exclusive = surface_caps2 && has_ext(ep, ne, "VK_EXT_full_screen_exclusive") && !getenv("MHGU_VK_EXCLUSIVE");
+    no_exclusive = surface_caps2 && has_ext(ep, ne, "VK_EXT_full_screen_exclusive") && !getenv("NABBIT_VK_EXCLUSIVE");
     if (no_exclusive) ext[n_ext++] = "VK_EXT_full_screen_exclusive";
     // (only where DEPTH24_STENCIL8 is made as D32S8: textures.c; MHGU_VK_NO_BIAS_CONTROL=1 leaves it off)
 #ifdef VK_EXT_depth_bias_control
     bool bias_ctl = vk_depth24_stencil8() == VK_FORMAT_D32_SFLOAT_S8_UINT &&
-                    has_ext(ep, ne, VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME) && !getenv("MHGU_VK_NO_BIAS_CONTROL");
+                    has_ext(ep, ne, VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME) && !getenv("NABBIT_VK_NO_BIAS_CONTROL");
     if (bias_ctl) {
         VkPhysicalDeviceDepthBiasControlFeaturesEXT bc = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_BIAS_CONTROL_FEATURES_EXT};
         VkPhysicalDeviceFeatures2 q = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &bc};
@@ -255,7 +254,7 @@ static void create_device(void) {
         g_vk.no_poll = dp.driverID == VK_DRIVER_ID_MESA_TURNIP;
     }
 #endif
-    if (getenv("MHGU_VK_NO_POLL")) g_vk.no_poll = atoi(getenv("MHGU_VK_NO_POLL")) != 0;
+    if (getenv("NABBIT_VK_NO_POLL")) g_vk.no_poll = atoi(getenv("NABBIT_VK_NO_POLL")) != 0;
     // RADV (Mesa's AMD driver: the Steam Deck): the draws of a depth-only pass (shadow cascades, depth pre-pass) overlap
     // where the polygon offset changes between them, and a shadow cascade at a time came out wrong: terrain and its
     // decals flickering black (Deserted Island area 6, exec.c draw). MHGU_VK_BIAS_SYNC=1 / 0 turns it on / off anywhere.
@@ -265,7 +264,7 @@ static void create_device(void) {
         vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
         g_vk.bias_sync = dp.driverID == VK_DRIVER_ID_MESA_RADV;
     }
-    if (getenv("MHGU_VK_BIAS_SYNC")) g_vk.bias_sync = atoi(getenv("MHGU_VK_BIAS_SYNC")) != 0;
+    if (getenv("NABBIT_VK_BIAS_SYNC")) g_vk.bias_sync = atoi(getenv("NABBIT_VK_BIAS_SYNC")) != 0;
     if (g_vk.bias_sync) LOG("[vk] depth-only passes: a barrier where the polygon offset changes (RADV)\n");
     if (g_vk.no_poll) {
         g_vk.fences = true;
@@ -299,7 +298,7 @@ static void create_device(void) {
     b->fillModeNonSolid = h->fillModeNonSolid;
     b->samplerAnisotropy = h->samplerAnisotropy;
     g_vk.max_aniso = h->samplerAnisotropy ? fmaxf(1, g_vk.props.limits.maxSamplerAnisotropy) : 1;
-    b->textureCompressionBC = g_vk.bc = h->textureCompressionBC && !(getenv("MHGU_NO_BC") && atoi(getenv("MHGU_NO_BC")));
+    b->textureCompressionBC = g_vk.bc = h->textureCompressionBC && !(getenv("NABBIT_NO_BC") && atoi(getenv("NABBIT_NO_BC")));
     b->textureCompressionASTC_LDR = h->textureCompressionASTC_LDR;
     b->shaderInt64 = h->shaderInt64;
     b->depthBiasClamp = h->depthBiasClamp;
@@ -400,7 +399,7 @@ static void pipeline_cache_save(void) {
     if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS || !sz) return;
     void *data = malloc(sz);
     if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, data) == VK_SUCCESS) {
-        mkdir("cache", 0755);
+        mkdir("cache");
         FILE *f = fopen("cache/vk_pipelines.bin.tmp", "wb");
         if (f) {
             bool ok = fwrite(data, 1, sz, f) == sz;
@@ -442,7 +441,7 @@ static VkPresentModeKHR present_mode(void) {
     swapchain_vsync = config_live_vsync();
     // MAILBOX by default: no tearing, and the game paces itself (its own 30 fps vsync waits); with FIFO the game's frames
     // also queued behind the display's, dropping to ~26 fps on the R9. FIFO where there is no mailbox.
-    const char *e = getenv("MHGU_VK_PRESENT"), *v = getenv("MHGU_VSYNC");
+    const char *e = getenv("NABBIT_VK_PRESENT"), *v = getenv("NABBIT_VSYNC");
     if (!e && v) e = atoi(v) ? "fifo" : "immediate";
     if (!e) e = swapchain_vsync ? "mailbox" : "immediate";  // (mhgurecomp.ini VSync)
     VkPresentModeKHR want = !strcmp(e, "fifo") ? VK_PRESENT_MODE_FIFO_KHR
@@ -1010,7 +1009,7 @@ uint64_t vk_frame_counter(void) { return g_frames; }
 // The MHGU_SHOT_AT list: is this frame one of them?
 static bool shot_frame(uint64_t f) {
     static const char *list = (const char *)1;
-    if (list == (const char *)1) list = getenv("MHGU_SHOT_AT");
+    if (list == (const char *)1) list = getenv("NABBIT_SHOT_AT");
     for (const char *p = list; p && *p;) {
         if ((uint64_t)strtoull(p, (char **)&p, 10) == f) return true;
         if (*p == ',') p++; else break;
@@ -1029,8 +1028,6 @@ static VkImageView user_tex_view(uint32_t tex, const void *view) {
 }
 
 void backend_present(NvnTexture *t) {
-    extern void vi_apply_framerate(void);
-    vi_apply_framerate();
     vk_lock();
     if (vk_hdr_tracking()) vk_hdr_present(t);  // (HDR: learns the frame's full-screen image, hdr.c)
     if (g_fsr_on) t = vk_fsr_present(t);  // FSR: its output-size picture with the HUD (fsr.c)
@@ -1046,7 +1043,7 @@ void backend_present(NvnTexture *t) {
     // HDR: a frame nothing is drawn over (no overlay, no screenshot, which reads the composition image) goes straight
     // into the window image (hdr.c vk_hdr_out_params). MHGU_HDR_COMPOSE=1: always through the composition image.
     static int force_compose = -1;
-    if (force_compose < 0) force_compose = getenv("MHGU_HDR_COMPOSE") && atoi(getenv("MHGU_HDR_COMPOSE"));
+    if (force_compose < 0) force_compose = getenv("NABBIT_HDR_COMPOSE") && atoi(getenv("NABBIT_HDR_COMPOSE"));
     bool direct = g_hdr_out && !force_compose && !overlay_busy() && !g_shot_request[0] && g_burst_left <= 0 &&
                   !shot_frame(g_frames + 1);
     if (frame_begin(direct)) {
@@ -1075,7 +1072,7 @@ void backend_present(NvnTexture *t) {
         }
         bool shot = shot_frame(g_frames + 1) || g_shot_request[0];
         if (shot) {
-            mkdir("shots", 0755);
+            mkdir("shots");
             if (g_shot_request[0]) { snprintf(path, sizeof path, "%s", g_shot_request); g_shot_request[0] = 0; }
             else snprintf(path, sizeof path, "shots/frame_%05llu.png", (unsigned long long)(g_frames + 1));
         }
@@ -1102,11 +1099,9 @@ void backend_present(NvnTexture *t) {
         else if (g_hudtrace_request) { g_hudtrace_request = 0; g_hudtrace_active = 2; }
     }
     { void vk_gpuprof_frame(void); vk_gpuprof_frame(); }  // (debug) MHGU_CONTROL "gpuprof"
-    { void menulearn_frame(void); menulearn_frame(); }  // (the frame's HUD pieces: runtime/menulearn.c)
-    { void prompts_frame(void); prompts_frame(); }  // (keyboard and mouse button glyphs: runtime/hle/prompts.c)
     vk_unlock();
     static int fps = -1;
-    if (fps < 0) fps = getenv("MHGU_FPS") != NULL;
+    if (fps < 0) fps = getenv("NABBIT_FPS") != NULL;
     static uint64_t t0, n0;
     uint64_t now = plat_now_ns();
     if (!t0) t0 = now;
@@ -1136,7 +1131,6 @@ static void exit_handler(void) {
         vkDeviceWaitIdle(g_vk.dev);
         pipeline_cache_save();
     }
-    engine_modules_shutdown();  // (its own atexit handler was registered before this one, so it would never run)
     fflush(stdout);
     fflush(stderr);
     _exit(rt_exit_status());  // (rt_exit's code: exit()'s own status never reaches here)
@@ -1243,7 +1237,7 @@ static void *loading_thread(void *arg) {
 }
 
 void backend_loading_screen(void) {
-    if (!g_config.loading_indicator || getenv("MHGU_NO_LOADING_SCREEN")) return;  // ([Performance] LoadingIndicator)
+    if (!g_config.loading_indicator || getenv("NABBIT_NO_LOADING_SCREEN")) return;  // ([Performance] LoadingIndicator)
     pthread_t t;
     if (pthread_create(&t, NULL, loading_thread, NULL) == 0) pthread_detach(t);
 }

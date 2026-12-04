@@ -472,7 +472,7 @@ static struct { uint64_t addr, vs; uint32_t len, stride, count; float vp_y; uint
 static uint32_t lw_n, lw_frames, lw_checked, lw_changed, lw_logged, lw_quads;
 static bool latewrite_on(void) {
     static int on = -1;
-    if (on < 0) on = getenv("MHGU_LATE_WRITES") && atoi(getenv("MHGU_LATE_WRITES"));
+    if (on < 0) on = getenv("NABBIT_LATE_WRITES") && atoi(getenv("NABBIT_LATE_WRITES"));
     return on;
 }
 static void latewrite_note(uint64_t addr, const void *copied, uint32_t len, uint32_t stride, uint32_t count, uint64_t vs,
@@ -531,7 +531,7 @@ static void vc_drop(VcEnt *e) {
 
 static bool vcache(uint64_t addr, uint64_t size, VkBuffer *buf) {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("MHGU_VK_VCACHE"); on = !e || atoi(e) != 0; }
+    if (on < 0) { const char *e = getenv("NABBIT_VK_VCACHE"); on = !e || atoi(e) != 0; }
     if (!on || size < 4096 || size > (32u << 20)) return false;
     uint64_t pend = vk_pending_seq();
     uint64_t h = (addr * 0x9E3779B97F4A7C15ull) ^ (size * 0xC2B2AE3D27D4EB4Full);
@@ -643,7 +643,7 @@ static void *worker(void *a) {
 
 static bool sync_shaders(void) {
     static int v = -1;
-    if (v < 0) v = getenv("MHGU_SYNC_SHADERS") != NULL;
+    if (v < 0) v = getenv("NABBIT_SYNC_SHADERS") != NULL;
     return v;
 }
 
@@ -732,7 +732,7 @@ static bool await_build(_Atomic int *state, void *job, int64_t at_least_ns) {
     promote(&compile_q, job);
     static int64_t budget = -1;
     if (budget < 0) {
-        const char *e = getenv("MHGU_PIPE_WAIT_MS");
+        const char *e = getenv("NABBIT_PIPE_WAIT_MS");
         budget = (e ? atoi(e) : 6) * 1000000ll;
         if (budget < 0) budget = 0;
     }
@@ -817,7 +817,7 @@ static void skip_draw(uint64_t *cause) {
     if (f != last) last = f, stat_skip_frames++;
     stat_skipped++;
     (*cause)++;
-    if (log < 0) log = getenv("MHGU_SKIP_LOG") != NULL;
+    if (log < 0) log = getenv("NABBIT_SKIP_LOG") != NULL;
     if (log && st.program) {
         NvnTexture *t = st.rt.ncolor ? st.rt.color[0] : NULL;
         LOG("[skip] frame %llu %s vs %llx fs %llx | rt0 %p %ux%u f%#x\n", (unsigned long long)f,
@@ -1253,7 +1253,7 @@ static void dump_pass(void) {
             px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255;
         }
         char path[128];
-        mkdir("shots", 0755);
+        mkdir("shots");
         snprintf(path, sizeof path, "%s%03d_depth_%ux%u.png", dump_prefix(), g_dump_no, w, h);
         vk_save_png(path, px, w, h);
         free(px);
@@ -1314,7 +1314,7 @@ static void dump_pass(void) {
         ax[i * 4 + 3] = 255;
     }
     char path[128];
-    mkdir("shots", 0755);
+    mkdir("shots");
     if (b->format == VK_FORMAT_R16G16B16A16_SFLOAT && w >= 4 && h >= 4) {  // (HDR) the real values: every 4th texel, RGBA16F
         snprintf(path, sizeof path, "%s%03d_rgba16f_%ux%u.raw", dump_prefix(), g_dump_no, w / 4, h / 4);
         FILE *rf = fopen(path, "wb");
@@ -2416,7 +2416,7 @@ static void clear(int index, int kind, const void *color, uint32_t mask, bool de
     stencil = stencil && has_stencil;
     if (index < 0 && !depth && !stencil) return;
     if (depth || stencil) pass_ds_written = true;  // (MSAA: vk_end_pass)
-    if (g_clear_draw < 0) { const char *e = getenv("MHGU_CLEAR_DRAW"); g_clear_draw = e && atoi(e); }
+    if (g_clear_draw < 0) { const char *e = getenv("NABBIT_CLEAR_DRAW"); g_clear_draw = e && atoi(e); }
     bool simple = (index < 0 || ((mask & 0xF) == 0xF && !g_clear_draw)) && (!stencil || (smask & 0xFF) == 0xFF);
     if (simple) {
         VkClearAttachment a[2];
@@ -2484,9 +2484,9 @@ static VkPipelineLayout make_layout(Prog *p, int nsets, VkShaderStageFlags s0, V
 }
 
 static void save_glsl(const char *src, uint64_t addr, const char *suffix) {
-    if (!getenv("MHGU_SAVE_GLSL")) return;
-    mkdir("build", 0755);
-    mkdir("build/glsl", 0755);
+    if (!getenv("NABBIT_SAVE_GLSL")) return;
+    mkdir("build");
+    mkdir("build/glsl");
     char path[256];
     snprintf(path, sizeof path, "build/glsl/%llx_%s.glsl", (unsigned long long)addr, suffix);
     FILE *f = fopen(path, "w");
@@ -2510,7 +2510,7 @@ static void compile_program(void *arg) {
     char *hdr_src = p->fkey.hdr ? vk_hdr_wrap_fs(fsrc, p->fkey.hdr) : vk_hdr_guard_fs(fsrc);  // (HDR: main() wrapped, hdr.c)
     if (hdr_src) fsrc = hdr_src;
     char *over = NULL;
-    if (getenv("MHGU_GLSL_OVERRIDE")) {  // (debug) glsl_override/<code address>_fs.glsl replaces the translated shader
+    if (getenv("NABBIT_GLSL_OVERRIDE")) {  // (debug) glsl_override/<code address>_fs.glsl replaces the translated shader
         char path[96];
         snprintf(path, sizeof path, "glsl_override/%llx_fs.glsl", (unsigned long long)p->code[1]);
         FILE *f = fopen(path, "rb");
@@ -2718,7 +2718,7 @@ static void load_program(void *arg) {
 }
 
 static void progcache_open(void) {
-    if (getenv("MHGU_NO_PROGRAM_CACHE") || getenv("MHGU_SAVE_GLSL") || getenv("MHGU_SAVE_MSL") || getenv("MHGU_NO_DISCARD"))
+    if (getenv("NABBIT_NO_PROGRAM_CACHE") || getenv("NABBIT_SAVE_GLSL") || getenv("NABBIT_SAVE_MSL") || getenv("NABBIT_NO_DISCARD"))
         return;
     CacheHeader hdr = {"MHGUPRG", sizeof(ProgRec)}, fh;
     hdr.stamp = hash_words(hdr.stamp, (uint64_t[]){CACHE_FORMAT}, 8);
@@ -2730,7 +2730,7 @@ static void progcache_open(void) {
     if (!plat_exe_path(exe, sizeof exe) || stat(exe, &es)) return;
     hdr.stamp = hash_words(hdr.stamp, (uint64_t[]){(uint64_t)es.st_size, (uint64_t)es.st_mtime}, 16);
 #endif
-    mkdir("cache", 0755);
+    mkdir("cache");
     cache_readonly = !plat_lock_file("cache/lock");
     uint64_t t0 = plat_now_ns();
     int n = 0, used = 0;
@@ -2964,7 +2964,7 @@ static void prewarm_translate(void *arg) {
 // (game thread) nvnProgramSetShaders
 void backend_program_created(const NvnProgram *np) {
     static int on = -1;
-    if (on < 0) on = g_config.shader_prewarm && !getenv("MHGU_NO_PREWARM") && !sync_shaders();
+    if (on < 0) on = g_config.shader_prewarm && !getenv("NABBIT_NO_PREWARM") && !sync_shaders();
     if (!on || !(np->stage_mask & 1) || !(np->stage_mask & 2)) return;
     PrewarmReq *r = malloc(sizeof *r);
     for (int i = 0; i < 2; i++) {
@@ -3282,9 +3282,9 @@ static int plist_attach(Prog *p, const ListRec *r) {
 }
 
 static void plist_load(void) {
-    if (getenv("MHGU_NO_PIPELIST")) return;
+    if (getenv("NABBIT_NO_PIPELIST")) return;
     char path[1100];
-    const char *e = getenv("MHGU_PIPELIST");
+    const char *e = getenv("NABBIT_PIPELIST");
     if (e && *e) {
         snprintf(path, sizeof path, "%s", e);
     } else {
@@ -3437,7 +3437,7 @@ static void plist_export_add(const Prog *p, const PipeRec *pr) {
     static int tried;
     if (!tried) {
         tried = 1;
-        const char *e = getenv("MHGU_PIPELIST_EXPORT");
+        const char *e = getenv("NABBIT_PIPELIST_EXPORT");
         if (e && *e && (plist_ex = fopen(e, "wb"))) {
             ListHeader h = {"MHGUPL1", sizeof(ShaderKey), sizeof(PipeKey), sizeof(ListRec), 0};
             fwrite(&h, sizeof h, 1, plist_ex);
@@ -3468,7 +3468,7 @@ static void plist_export_finish(void) {
     fwrite(&h, sizeof h, 1, plist_ex);
     fclose(plist_ex);
     plist_ex = NULL;
-    LOG("[vk] pipeline list exported: %s (%d pipelines)\n", getenv("MHGU_PIPELIST_EXPORT"), plist_ex_n);
+    LOG("[vk] pipeline list exported: %s (%d pipelines)\n", getenv("NABBIT_PIPELIST_EXPORT"), plist_ex_n);
 }
 
 static void build_pipeline(void *arg) {
@@ -3700,8 +3700,6 @@ static VkDescriptorBufferInfo cbuf_info(int stage, ShaderInfo *si, int k, uint32
     }
 #endif
     if (screen_pass && !st.ds[0] && size >= 64) {
-        void menulearn_piece(const float *m);  // (the HUD pieces of the frame, at any shape: where menus' rows are)
-        menulearn_piece((const float *)G2H((uint32_t)r.addr));
     }
     if (screen_pass && !st.ds[0] &&
         fabsf(g_render_aspect - 16.0f / 9.0f) > 0.01f) {
@@ -3942,8 +3940,6 @@ static VkDescriptorBufferInfo cbuf_info(int stage, ShaderInfo *si, int k, uint32
                 memcpy(sp.ptr, m, 64);
                 if (grouped) ui_group_add((float *)sp.ptr, zgroup, pos_x, pos_y, vgroup);
                 {   // (where the piece ends up: read at the frame's end, once its group has its anchor - runtime/menulearn.c)
-                    void menulearn_piece_final(const float *m);
-                    menulearn_piece_final((const float *)sp.ptr);
                 }
                 // The game clips some windows (a list, the help windows' body) with a scissor laid out for the 16:9 window:
                 // it moves with the piece, as its group was anchored last frame (the group is not complete yet), or for a
@@ -4467,7 +4463,6 @@ static void draw(CmdRec *r, bool indexed) {
             else fkey.hdr = 0;  // (not built yet: the game's own shader this frame)
         }
     }
-    if (fxaa_skipped(pr)) return;
     NvnTexture *movie = movie_picture(pr);
     uint32_t mode = (uint32_t)r->x[0];
     VkPrimitiveTopology topo;
@@ -4551,7 +4546,7 @@ static void draw(CmdRec *r, bool indexed) {
     }
     {  // (debug) MHGU_FORCE_WMASK=<fragment code address>: that shader writes all channels of target 0 (override shaders)
         static uint64_t fw = ~0ull;
-        if (fw == ~0ull) { const char *e = getenv("MHGU_FORCE_WMASK"); fw = e ? strtoull(e, NULL, 16) : 0; }
+        if (fw == ~0ull) { const char *e = getenv("NABBIT_FORCE_WMASK"); fw = e ? strtoull(e, NULL, 16) : 0; }
         if (fw && st.program->stages[1].code_addr == fw && k.ncolor) k.write_mask[0] = 0xF;
     }
     k.a2c = st.ms[0xC] != 0;
@@ -4763,7 +4758,7 @@ static void draw(CmdRec *r, bool indexed) {
             n += snprintf(dump_draw_info + n, sizeof dump_draw_info - n, " [%d:%s%ux%u f%#x lv%u @%p]", i,
                           tx && tx == st.rt.color[0] ? "SELF " : "", tx ? tx->width : 0, tx ? tx->height : 0, tx ? tx->format : 0,
                           tx ? tx->levels : 0, (void *)tx);
-            if (tx && tx->backend && getenv("MHGU_DUMP_VERBOSE")) {  // image mip count, sampler filter / LOD clamp
+            if (tx && tx->backend && getenv("NABBIT_DUMP_VERBOSE")) {  // image mip count, sampler filter / LOD clamp
                 ShaderTexture *stx = &pr->fi->tex[i];
                 int slot = ((int)stx->handle_offset - 0x20) / 8;
                 uint64_t h = (slot >= 0 && slot < 32) ? st.tex[1][slot] : 0;
@@ -4775,7 +4770,7 @@ static void draw(CmdRec *r, bool indexed) {
                               sd ? sd->border[1] : 0, sd ? sd->border[2] : 0, sd ? sd->border[3] : 0);
             }
         }
-        if (getenv("MHGU_DUMP_VERBOSE") && n < 3600) {
+        if (getenv("NABBIT_DUMP_VERBOSE") && n < 3600) {
             n += snprintf(dump_draw_info + n, sizeof dump_draw_info - n,
                           "\n    rt @%p wmask %x blend %x mode %u count %u cull %u a0 fmt %d off %u stride %u",
                           (void *)st.rt.color[0], k.write_mask[0], k.blend_on, mode, count, k.cull, k.attr_fmt[0],
@@ -4809,12 +4804,12 @@ static void draw(CmdRec *r, bool indexed) {
                 }
         }
     }
-    if (g_dump_active && getenv("MHGU_DUMP_DRAWS"))  // (debug) every draw's program and depth / stencil use
+    if (g_dump_active && getenv("NABBIT_DUMP_DRAWS"))  // (debug) every draw's program and depth / stencil use
         LOG("[dump]   cdraw vs %llx fs %llx (code hash %016llx) count %u inst %u mode %u | z test %d write %d op %d stencil %d blend %x | %.700s\n",
             (unsigned long long)st.program->stages[0].code_addr, (unsigned long long)st.program->stages[1].code_addr,
             (unsigned long long)prog_fs_hash(pr), count, inst, mode, k.depth_test, k.depth_write, k.depth_op, k.stencil_test,
             k.blend_on, dump_draw_info);
-    if (g_dump_active && !st.rt.ncolor && getenv("MHGU_DUMP_VERBOSE")) {  // (debug) depth-only passes: every draw
+    if (g_dump_active && !st.rt.ncolor && getenv("NABBIT_DUMP_VERBOSE")) {  // (debug) depth-only passes: every draw
         Range v0 = st.vbuf[k.attr_bind[0] < 16 ? k.attr_bind[0] : 0];
         LOG("[dump]   draw vs %llx vp %.0f,%.0f %.0fx%.0f sc %d,%d %dx%d count %u inst %u vb %llx clamp %d\n",
             (unsigned long long)st.program->stages[0].code_addr, vp[0], vp[1], vp[2], vp[3], st.scissor[0][0], st.scissor[0][1],
@@ -4822,7 +4817,7 @@ static void draw(CmdRec *r, bool indexed) {
     }
     {  // (debug) MHGU_CB_WATCH=<fragment code address>: that shader's first fragment uniform buffer, logged every 30 draws
         static uint64_t watch = ~0ull, nwatch;
-        if (watch == ~0ull) { const char *e = getenv("MHGU_CB_WATCH"); watch = e ? strtoull(e, NULL, 16) : 0; }
+        if (watch == ~0ull) { const char *e = getenv("NABBIT_CB_WATCH"); watch = e ? strtoull(e, NULL, 16) : 0; }
         if (watch && st.program->stages[1].code_addr == watch && nwatch++ % 30 == 0) {
             Range ub = st.ubuf[1][0];
             if (ub.addr && guest_range_ok(ub.addr, 32)) {
@@ -4937,7 +4932,7 @@ static void copy_buffer_to_texture(uint64_t src, const TexRef *dst) {
     uint64_t row = 0, img = 0;
     copy_region_dims(t, dst, &fi, rg, &level, &row, &img);
     if (!fi || !fi->bpb) return;
-    if (getenv("MHGU_TEX_LOG")) {
+    if (getenv("NABBIT_TEX_LOG")) {
         static int nlog;
         if (nlog++ < 40) LOG("[copy] buffer %llx -> tex fmt %#x %ux%u region %d,%d %dx%d lv %d row %llu img %llu (strides set %llu/%llu)\n",
                              (unsigned long long)src, t->format, t->width, t->height, rg[0], rg[1], rg[3], rg[4], level,
@@ -5321,7 +5316,7 @@ static void exec_list(uint64_t handle, int depth) {
         case CMD_SET_DEPTH_CLAMP:
             st.depth_clamp = r->x[0] != 0;
             static int dump_verbose = -1;  // (once: getenv here, for each of these commands, was 6% of the render thread)
-            if (dump_verbose < 0) dump_verbose = getenv("MHGU_DUMP_VERBOSE") != NULL;
+            if (dump_verbose < 0) dump_verbose = getenv("NABBIT_DUMP_VERBOSE") != NULL;
             if (dump_verbose) {
                 static int n, last = -1;
                 if (st.depth_clamp != last && n++ < 20) LOG("[vk] depth clamp -> %d\n", st.depth_clamp);
@@ -5420,7 +5415,7 @@ void backend_execute(uint64_t handle) {
     renderer_submit();
     vk_unlock();
     static int stats = -1;
-    if (stats < 0) stats = getenv("MHGU_VK_STATS") != NULL;
+    if (stats < 0) stats = getenv("NABBIT_VK_STATS") != NULL;
     static uint64_t last, frame, frame_t;
     uint64_t now = plat_now_ns();
     if (vk_frame_counter() != frame) {  // (the first submission of each frame: the longest gap is a stutter)

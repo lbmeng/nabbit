@@ -1,0 +1,29 @@
+include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
+
+set(GAME_GRAPHICS_SOURCES)
+foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwell/translate.c
+    vulkan/device.c vulkan/exec.c vulkan/textures.c vulkan/shaders.c vulkan/vma.cpp)
+  list(APPEND GAME_GRAPHICS_SOURCES "${GAME_BACKEND}/runtime/nvn/${name}")
+endforeach()
+add_library(nabbit-game-graphics OBJECT src/game/graphics/host.c src/game/graphics/display.c
+  src/game/host_calls.c ${GAME_GRAPHICS_SOURCES})
+target_include_directories(nabbit-game-graphics PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}"
+  "${NABBIT_VULKAN_INCLUDE_DIR}" "${NABBIT_SHADERC_INCLUDE}" "${GAME_BACKEND}/third_party/vk_mem_alloc")
+target_compile_definitions(nabbit-game-graphics PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(nabbit-game-graphics PRIVATE -O2 -fno-strict-aliasing -ffp-contract=off)
+target_link_libraries(nabbit-game-graphics PRIVATE SDL3::SDL3-static)
+add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)
+target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
+target_link_libraries(nabbit-game PRIVATE "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
+  "${GAME_VULKAN_IMPORT}")
+set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
+add_custom_command(TARGET nabbit-game POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_DEPS_DIR}/licenses"
+    "$<TARGET_FILE_DIR:nabbit-game>/licenses"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"
+    "$<TARGET_FILE_DIR:nabbit-game>/licenses/VulkanMemoryAllocator.txt" VERBATIM)
+
+if(BUILD_TESTING)
+  include("${CMAKE_CURRENT_LIST_DIR}/GameGraphicsTests.cmake")
+endif()

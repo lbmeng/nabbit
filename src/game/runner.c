@@ -92,6 +92,8 @@ void rt_dispatch(Cpu *cpu)
 {
     if (!cpu->pc)
         return;
+    if (nabbit_host_call(cpu))
+        return;
     if (cpu->pc == 0x03000000 || cpu->pc == 0x03000010) {
         size_t index = cpu->pc == 0x03000000 ? 1 : 0;
         fprintf(stderr, "Initializing %s\n", game_modules[index].name);
@@ -169,10 +171,12 @@ int runner_main(int argc, char **argv)
     if (!GAME_STACK_SIZE || GAME_STACK_SIZE > 64 * 1024 * 1024 || GAME_STACK_SIZE % GUEST_PAGE_SIZE)
         runner_fail("unsupported main stack size");
     kernel_init();
+    nabbit_ui_init();
     KThread *thread = kernel_create_main_thread(GAME_START, GAME_STACK_SIZE, GAME_THREAD_PRIORITY);
     fprintf(stderr, "Starting SDK at %08x with %u main and %u SDK static functions\n", GAME_START,
             main_fn_count, sdk_fn_count);
     kernel_run_main(thread, thread->handle, 0, 0x03000000, 0x03000010);
+    nabbit_ui_run();
     pthread_join(thread->host, NULL);
     fprintf(stderr, "Guest main thread returned\n");
     return 0;

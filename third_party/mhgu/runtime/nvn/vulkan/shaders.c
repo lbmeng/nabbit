@@ -45,7 +45,7 @@ static uint32_t *cache_load(uint64_t h, size_t *nwords) {
 
 static void cache_store(uint64_t h, const uint32_t *spv, size_t nwords) {
     static int made;
-    if (!made) { made = 1; mkdir("cache", 0755); mkdir("cache/spirv", 0755); }
+    if (!made) { made = 1; mkdir("cache"); mkdir("cache/spirv"); }
     char path[64], tmp[80];
     snprintf(path, sizeof path, "cache/spirv/%016llx.spv", (unsigned long long)h);
     snprintf(tmp, sizeof tmp, "%s.%llx", path, (unsigned long long)(uintptr_t)&made ^ (unsigned long long)(uintptr_t)spv);
@@ -141,7 +141,7 @@ static uint32_t *glsl_compile(const char *src, size_t srclen, int stage, const c
             for (const char *p = defs[i]; ; p++) { h ^= (uint8_t)*p; h *= 0x100000001B3ull; if (!*p) break; }
     }
     static int nocache = -1;
-    if (nocache < 0) nocache = getenv("MHGU_VK_NO_SPIRV_CACHE") != NULL;
+    if (nocache < 0) nocache = getenv("NABBIT_VK_NO_SPIRV_CACHE") != NULL;
     uint32_t *out = nocache ? NULL : cache_load(h, nwords);
     if (out) return out;
     static __thread shaderc_compiler_t comp;
@@ -149,7 +149,7 @@ static uint32_t *glsl_compile(const char *src, size_t srclen, int stage, const c
     shaderc_compile_options_t o = shaderc_compile_options_initialize();
     shaderc_compile_options_set_target_env(o, shaderc_target_env_vulkan, g_vk.api11 ? shaderc_env_version_vulkan_1_1 : shaderc_env_version_vulkan_1_2);
     shaderc_compile_options_set_optimization_level(o, ndefs || inc ? opt ? shaderc_optimization_level_size : shaderc_optimization_level_zero
-                                                   : getenv("MHGU_VK_OPT") ? shaderc_optimization_level_performance
+                                                   : getenv("NABBIT_VK_OPT") ? shaderc_optimization_level_performance
                                                                            : shaderc_optimization_level_zero);
     for (int i = 0; i < ndefs; i++) {
         const char *eq = strchr(defs[i], '=');

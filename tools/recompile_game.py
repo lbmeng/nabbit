@@ -76,6 +76,8 @@ def main():
         args.backend / "tools" / name for name in ("gen.py", "lifter.py", "neon.py", "nso.py")
     ]
     inputs += [Path(__file__)]
+    host_symbols = Path(__file__).resolve().parents[1] / "src/game/hle_symbols.txt"
+    inputs.append(host_symbols)
     fingerprint = [hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs]
     manifest = args.output / "recompile.json"
     if manifest.exists():
@@ -141,6 +143,8 @@ def main():
                 str(exefs / name),
                 hex(base),
                 str(args.output / name),
+                "--hle",
+                str(host_symbols),
                 "--stats",
             ],
             check=True,
@@ -175,8 +179,12 @@ def main():
     if len(control) < 0x3070:
         raise FormatError("control metadata has no display version field")
     version = control[0x3060:0x3070].split(b"\0", 1)[0].decode("ascii")
+    attach_event = symbols[
+        "_ZN2nn2os33AttachReadableHandleToSystemEventEPNS0_15SystemEventTypeEjbNS0_14EventClearModeE"
+    ][0]
     lines += [
         "};",
+        f"#define GAME_ATTACH_READABLE_EVENT 0x{attach_event:x}u",
         f"#define GAME_START 0x{start[0]:x}u",
         f"#define GAME_STACK_SIZE 0x{struct.unpack_from('<I', npdm, 0x1C)[0]:x}u",
         f"#define GAME_THREAD_PRIORITY {npdm[0xE]}",

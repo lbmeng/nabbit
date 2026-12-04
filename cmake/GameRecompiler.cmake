@@ -22,6 +22,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${NABBIT_GAME_DIR}/exefs/main" "${NABBIT_GAME_DIR}/exefs/sdk"
   "${NABBIT_GAME_DIR}/exefs/main.npdm" tools/recompile_game.py)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NABBIT_GAME_DIR}/control.nacp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/game/hle_symbols.txt)
 file(GLOB GAME_SOURCES "${GAME_GENERATED}/main/*.c" "${GAME_GENERATED}/sdk/*.c")
 file(GLOB_RECURSE GAME_RESOURCE_FILES CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE "${NABBIT_GAME_DIR}/romfs/*")
 add_custom_command(OUTPUT "${GAME_GENERATED}/romfs.bin"
@@ -37,8 +38,9 @@ target_include_directories(nabbit-game PRIVATE src/common src/game "${GAME_BACKE
 target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off
   -fno-math-errno -Wno-parentheses-equality -Wno-unused-value)
 target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_options(nabbit-game PRIVATE "-Wl,--stack,268435456")
-target_link_libraries(nabbit-game PRIVATE bcrypt -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+target_link_options(nabbit-game PRIVATE -static "-Wl,--stack,268435456")
+target_link_libraries(nabbit-game PRIVATE bcrypt winpthread)
+include("${CMAKE_SOURCE_DIR}/cmake/GameGraphics.cmake")
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${GAME_BACKEND}/LICENSE"
     "$<TARGET_FILE_DIR:nabbit-game>/MHGURecomp-LICENSE.txt" VERBATIM)

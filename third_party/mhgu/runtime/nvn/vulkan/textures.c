@@ -19,7 +19,7 @@ typedef struct { VkFormat vf; uint8_t expand_rgb, alpha_one; } VkFmt;
 static VkFormat depth24_stencil8(void) {
     static VkFormat f;
     if (!f) {
-        const char *e = getenv("MHGU_VK_D24");
+        const char *e = getenv("NABBIT_VK_D24");
         VkFormatProperties p;
         vkGetPhysicalDeviceFormatProperties(g_vk.phys, VK_FORMAT_D24_UNORM_S8_UINT, &p);
         VkFormatFeatureFlags want = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
@@ -276,7 +276,7 @@ static void create_image(NvnTexture *t, TexBackend *b) {
         if (!th) th = 1;
         b->sx = (float)tw / (float)t->width, b->sy = (float)th / (float)t->height;
         static int nlog;
-        if (nlog++ < 24 || getenv("MHGU_TEX_LOG"))
+        if (nlog++ < 24 || getenv("NABBIT_TEX_LOG"))
             LOG("[vk] render target %ux%u (format %#x) made %ux%u (resolution scaling)\n", t->width, t->height, t->format, tw, th);
     }
     VkImageType type = VK_IMAGE_TYPE_2D;
@@ -573,7 +573,7 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     // MHGU_WW_VERIFY=1 (tests of the page write tracking): every texture hashed in full, and one the tracking calls
     // unchanged whose data changed anyway is logged as a missed write (and uploaded)
     static int verify = -1;
-    if (verify < 0) verify = getenv("MHGU_WW_VERIFY") != NULL;
+    if (verify < 0) verify = getenv("NABBIT_WW_VERIFY") != NULL;
     static uint64_t vf_t0, vf_missed, vf_checked;
     if (verify) {
         uint64_t tn = plat_now_ns();
@@ -611,7 +611,6 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     if (b->uploaded && h == b->data_hash) return;
     // (hle/prompts.c: the button glyphs' textures, by their data - a backend is reused for a quest's textures, so not
     // only its first upload)
-    { void prompts_texture_seen(uint32_t, const uint8_t *, uint64_t); prompts_texture_seen((uint32_t)t->addr, mem, total); }
     if (b->uploaded && h != b->data_hash) b->dynamic = true;
     b->data_hash = h;
     b->uploaded = true;
@@ -678,7 +677,7 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
     else if (!b->gpu_owned) {
         // (timed for MHGU_VK_STATS only: this runs for every texture of every draw)
         static int stats = -1;
-        if (stats < 0) stats = getenv("MHGU_VK_STATS") != NULL;
+        if (stats < 0) stats = getenv("NABBIT_VK_STATS") != NULL;
         extern uint64_t stat_upload_ns;
         uint64_t t0 = stats ? plat_now_ns() : 0;
         upload_texture(t, b);
@@ -972,7 +971,7 @@ static VkSampler create_sampler(const NvnSamplerDesc *d, float aniso) {
     if (si.maxLod < si.minLod) si.maxLod = si.minLod;
     si.mipLodBias = d->lod_bias;
     if (mf > 1) si.mipLodBias += g_fsr_lod_bias;  // (FSR: textures as sharp as at the output size; config.c)
-    const char *force = getenv("MHGU_TEX_LOD");  // (debug) mipmapped samplers: only this level (shows mip contents)
+    const char *force = getenv("NABBIT_TEX_LOD");  // (debug) mipmapped samplers: only this level (shows mip contents)
     if (force && mf > 1) { si.minLod = si.maxLod = (float)atof(force); si.mipLodBias = 0; }
     if (aniso > 1) { si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = aniso; }
     if (d->compare_mode) { si.compareEnable = VK_TRUE; si.compareOp = compare_op(d->compare_func); }
@@ -994,7 +993,7 @@ static VkSampler create_sampler(const NvnSamplerDesc *d, float aniso) {
     }
     VkSampler s;
     VK_CHECK(vkCreateSampler(g_vk.dev, &si, NULL, &s));
-    if (getenv("MHGU_SAMPLER_LOG"))
+    if (getenv("NABBIT_SAMPLER_LOG"))
         LOG("[sampler] min %u mag %u wrap %u,%u,%u lod %g..%g bias %g aniso %g (used %g) compare %u\n", mf, d->mag_filter,
             d->wrap[0], d->wrap[1], d->wrap[2], d->lod_min, d->lod_max, d->lod_bias, d->max_aniso, aniso, d->compare_mode);
     return s;
