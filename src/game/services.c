@@ -127,3 +127,50 @@ SERVICE("aoc:u", add_on_content)
         unsupported(s, req);
     }
 }
+
+SERVICE("set", settings)
+{
+    static const char languages[][8] = {"ja",    "en-US", "fr",     "de",      "it",      "es",
+                                        "zh-CN", "ko",    "nl",     "pt",      "ru",      "zh-TW",
+                                        "en-GB", "fr-CA", "es-419", "zh-Hans", "zh-Hant", "pt-BR"};
+    switch (req->cmd) {
+    case 0:
+        memcpy(resp->data, languages[1], 8);
+        resp_size(resp, 8);
+        break;
+    case 1:
+    case 5: {
+        IpcBuf *buffer = out_buf(req, 0);
+        if (!buffer)
+            FATAL("missing language list buffer\n");
+        uint64_t count = buffer->size / 8;
+        if (count > sizeof languages / 8)
+            count = sizeof languages / 8;
+        memcpy(BUFP(buffer), languages, count * 8);
+        OUT(uint32_t, 0) = (uint32_t)count;
+        resp_size(resp, 4);
+        break;
+    }
+    case 2:
+        if (req->data_size < 4 || IN(uint32_t, 0) >= sizeof languages / 8)
+            FATAL("invalid language index\n");
+        memcpy(resp->data, languages[IN(uint32_t, 0)], 8);
+        resp_size(resp, 8);
+        break;
+    case 3:
+    case 6:
+        OUT(uint32_t, 0) = sizeof languages / 8;
+        resp_size(resp, 4);
+        break;
+    case 4:
+        OUT(uint32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    case 8:
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+        break;
+    default:
+        unsupported(s, req);
+    }
+}

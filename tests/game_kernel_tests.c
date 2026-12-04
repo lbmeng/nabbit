@@ -138,6 +138,19 @@ static void check_application_services(Cpu *cpu)
     CHECK(*(uint32_t *)response.data == configuration[1]);
 }
 
+static void check_language_list(Cpu *cpu)
+{
+    Service *settings = service_lookup("set");
+    IpcReq request = {.cmd = 5, .nb = 1};
+    request.b[0] = (IpcBuf){cpu->tpidruro + 0x100, 17};
+    memset(G2H(cpu->tpidruro + 0x100), 0xa5, 32);
+    IpcResp response = {0};
+    settings->handler(settings, &request, &response);
+    CHECK(*(uint32_t *)response.data == 2);
+    CHECK(!memcmp(G2H(cpu->tpidruro + 0x108), "en-US\0\0", 8));
+    CHECK(*(uint8_t *)G2H(cpu->tpidruro + 0x110) == 0xa5);
+}
+
 void guest_call(Cpu *cpu, uint32_t address)
 {
     if (address == 2) {
@@ -150,6 +163,7 @@ void guest_call(Cpu *cpu, uint32_t address)
     CHECK(kernel_current_thread() != NULL);
     check_ipc(cpu);
     check_application_services(cpu);
+    check_language_list(cpu);
     cpu->r[0] = 0;
     cpu->r[1] = 4;
     cpu->r[2] = 0xffff8001;
