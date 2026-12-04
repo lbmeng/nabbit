@@ -33,6 +33,7 @@ add_custom_target(nabbit-game-resources DEPENDS "${GAME_GENERATED}/romfs.bin")
 include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
 add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
   "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
+target_link_libraries(nabbit-game PRIVATE nabbit-host-files)
 add_dependencies(nabbit-game nabbit-game-resources)
 target_include_directories(nabbit-game PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off

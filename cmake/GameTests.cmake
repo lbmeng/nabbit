@@ -1,4 +1,10 @@
 if(BUILD_TESTING)
+  add_executable(nabbit-save-tests tests/game_save_tests.c src/game/save.c src/game/save_${NABBIT_PLATFORM}.c)
+  target_include_directories(nabbit-save-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+  target_link_libraries(nabbit-save-tests PRIVATE nabbit-host-files -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+  add_test(NAME game-save-transactions COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_game_save.py" "$<TARGET_FILE:nabbit-save-tests>")
+  set_tests_properties(game-save-transactions PROPERTIES TIMEOUT 30)
   add_executable(nabbit-kernel-tests tests/game_kernel_tests.c src/game/applet.c src/game/services.c src/game/input.c
     "${GAME_BACKEND}/runtime/kernel.c"
     "${GAME_BACKEND}/runtime/ipc.c")

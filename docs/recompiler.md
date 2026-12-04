@@ -68,16 +68,17 @@ references are [libnx applet](https://github.com/switchbrew/libnx/blob/master/nx
 and [libnx apm](https://github.com/switchbrew/libnx/blob/master/nx/source/services/apm.c).
 
 The build packs imported `romfs/` into `generated/romfs.bin` for the statically
-translated SDK's RomFS reader. The image needs roughly as much extra disk
-space as the resource directory and preserves names, hierarchy, and contents.
-`fsp-srv` provides read-only storage at this revision. Save filesystems are
-not yet implemented. The image and generated code are local game content
-and must not be committed or publicly distributed.
+translated SDK. It needs roughly as much extra disk space as the resource
+directory and preserves names, hierarchy, and contents. `fsp-srv` provides
+read-only resource storage and local account save mounts. Images and
+generated code are local game content and must not be committed or published.
 
 `set` supplies Horizon language codes and fixed `en-US`. Account services
 reuse the launch UID for a local profile named `Player`, with no linked
 network account. User lists and profiles are virtual runtime state and
 do not access Nintendo accounts.
+
+See [save generations](saves.md#save-generations) for how the host commits local account saves.
 
 ## NVN and Vulkan
 

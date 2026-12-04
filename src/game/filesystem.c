@@ -8,6 +8,7 @@ static const uint8_t *romfs;
 static uint64_t romfs_length;
 static pthread_mutex_t romfs_lock = PTHREAD_MUTEX_INITIALIZER;
 extern const char *nabbit_image_directory;
+Service *nabbit_open_save(IpcReq *req);
 
 static void open_romfs(void)
 {
@@ -60,6 +61,9 @@ SERVICE("fsp-srv", filesystem)
     (void)s;
     switch (req->cmd) {
     case 1:
+        break;
+    case 51:
+        ipc_return_object(resp, nabbit_open_save(req));
         break;
     case 200:
     case 203:
