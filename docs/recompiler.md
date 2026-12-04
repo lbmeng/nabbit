@@ -67,6 +67,13 @@ fail. Display versions come from local Control NACP metadata. Interface
 references are [libnx applet](https://github.com/switchbrew/libnx/blob/master/nx/source/services/applet.c)
 and [libnx apm](https://github.com/switchbrew/libnx/blob/master/nx/source/services/apm.c).
 
+The build packs imported `romfs/` into `generated/romfs.bin` for the statically
+translated SDK's RomFS reader. The image needs roughly as much extra disk
+space as the resource directory and preserves names, hierarchy, and contents.
+`fsp-srv` provides read-only storage at this revision. Save filesystems are
+not yet implemented. The image and generated code are local game content
+and must not be committed or publicly distributed.
+
 ## Offline module inspection
 
 Use `tools/survey.py` to inspect decrypted NSO modules without running them.

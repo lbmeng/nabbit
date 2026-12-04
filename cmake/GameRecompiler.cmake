@@ -23,9 +23,16 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${NABBIT_GAME_DIR}/exefs/main.npdm" tools/recompile_game.py)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NABBIT_GAME_DIR}/control.nacp")
 file(GLOB GAME_SOURCES "${GAME_GENERATED}/main/*.c" "${GAME_GENERATED}/sdk/*.c")
+file(GLOB_RECURSE GAME_RESOURCE_FILES CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE "${NABBIT_GAME_DIR}/romfs/*")
+add_custom_command(OUTPUT "${GAME_GENERATED}/romfs.bin"
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/pack_romfs.py"
+    "${NABBIT_GAME_DIR}/romfs" "${GAME_GENERATED}/romfs.bin"
+  DEPENDS tools/pack_romfs.py ${GAME_RESOURCE_FILES} VERBATIM)
+add_custom_target(nabbit-game-resources DEPENDS "${GAME_GENERATED}/romfs.bin")
 include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
 add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
   "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
+add_dependencies(nabbit-game nabbit-game-resources)
 target_include_directories(nabbit-game PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off
   -fno-math-errno -Wno-parentheses-equality -Wno-unused-value)

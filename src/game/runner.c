@@ -14,6 +14,7 @@ extern const uint32_t main_fn_addrs[], main_fn_count, sdk_fn_addrs[], sdk_fn_cou
 extern const GuestFn main_fn_ptrs[], sdk_fn_ptrs[];
 
 _Thread_local RunnerTrace runner_trace;
+const char *nabbit_image_directory;
 
 _Noreturn void runner_fail(const char *message)
 {
@@ -160,6 +161,7 @@ int runner_main(int argc, char **argv)
     }
     if (argc != 2)
         runner_fail("supply the generated image directory, or --help");
+    nabbit_image_directory = argv[1];
     if (!plat_reserve_guest())
         runner_fail("cannot reserve the guest address window");
     runner_install_fault_handler();

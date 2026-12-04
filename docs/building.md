@@ -159,6 +159,7 @@ See [testing](testing.md) for coverage and additional checks.
 Use the [import commands](importing.md#usage) to populate `build/import`
 or substitute an existing import in `NABBIT_GAME_DIR`.
 Include `control.nacp` from the game's Control content.
+Allow space for a copy of `romfs/` in `build/game/generated/romfs.bin`.
 
 ### Windows
 
