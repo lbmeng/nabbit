@@ -174,3 +174,95 @@ SERVICE("set", settings)
         unsupported(s, req);
     }
 }
+
+extern const uint8_t nabbit_user_id[16];
+
+static void user_profile(Service *service, IpcReq *req, IpcResp *resp)
+{
+    switch (req->cmd) {
+    case 0:
+    case 1:
+        memset(resp->data, 0, 0x38);
+        memcpy(resp->data, nabbit_user_id, 16);
+        memcpy(resp->data + 24, "Player", 7);
+        resp_size(resp, 0x38);
+        if (req->cmd == 0) {
+            IpcBuf *buffer = out_buf(req, 0);
+            if (buffer)
+                memset(BUFP(buffer), 0, buffer->size);
+        }
+        break;
+    case 10:
+    case 11:
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    default:
+        unsupported(service, req);
+    }
+}
+
+static void local_account_manager(Service *service, IpcReq *req, IpcResp *resp)
+{
+    if (req->cmd == 0) {
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+    } else if (req->cmd == 1) {
+        OUT(uint64_t, 0) = 0;
+        resp_size(resp, 8);
+    } else
+        unsupported(service, req);
+}
+
+SERVICE("acc:u0", account)
+{
+    switch (req->cmd) {
+    case 100:
+    case 140:
+        // A standalone process owns the one local profile
+        break;
+    case 0:
+        OUT(uint32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    case 1:
+        if (req->data_size < 16)
+            FATAL("missing account UID\n");
+        OUT(uint8_t, 0) = memcmp(req->data, nabbit_user_id, 16) == 0;
+        resp_size(resp, 1);
+        break;
+    case 2:
+    case 3:
+    case 141: {
+        IpcBuf *buffer = out_buf(req, 0);
+        if (!buffer || buffer->size < 16)
+            FATAL("short account list buffer\n");
+        memset(BUFP(buffer), 0, buffer->size);
+        memcpy(BUFP(buffer), nabbit_user_id, 16);
+        break;
+    }
+    case 4:
+    case 51:
+        memcpy(resp->data, nabbit_user_id, 16);
+        resp_size(resp, 16);
+        break;
+    case 5:
+        if (req->data_size < 16 || memcmp(req->data, nabbit_user_id, 16))
+            FATAL("unknown local account profile\n");
+        ipc_return_object(resp, service_new("acc:IProfile", user_profile, NULL));
+        break;
+    case 101:
+        if (req->data_size < 16 || memcmp(req->data, nabbit_user_id, 16))
+            FATAL("unknown account manager UID\n");
+        ipc_return_object(resp,
+                          service_new("acc:IManagerForApplication", local_account_manager, NULL));
+        break;
+    case 50:
+    case 150:
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+        break;
+    default:
+        unsupported(s, req);
+    }
+}

@@ -74,6 +74,11 @@ space as the resource directory and preserves names, hierarchy, and contents.
 not yet implemented. The image and generated code are local game content
 and must not be committed or publicly distributed.
 
+`set` supplies Horizon language codes and fixed `en-US`. Account services
+reuse the launch UID for a local profile named `Player`, with no linked
+network account. User lists and profiles are virtual runtime state and
+do not access Nintendo accounts.
+
 ## NVN and Vulkan
 
 `src/game/hle_symbols.txt` replaces SDK NVN exports by name. Unknown host
