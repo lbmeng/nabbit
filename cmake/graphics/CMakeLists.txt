@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.25)
+project(nabbit-graphics-dependencies LANGUAGES C CXX)
+include(../GraphicsDependencies.cmake)
+file(WRITE "${CMAKE_BINARY_DIR}/GraphicsPaths.cmake"
+  "set(NABBIT_SHADERC_INCLUDE \"${nabbit_shaderc_SOURCE_DIR}/libshaderc/include\")\n")
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/licenses")
+configure_file("${nabbit_sdl_SOURCE_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/SDL3.txt" COPYONLY)
+configure_file("${nabbit_shaderc_SOURCE_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/shaderc.txt" COPYONLY)
+configure_file("${nabbit_glslang_SOURCE_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/glslang.txt" COPYONLY)
+configure_file("${nabbit_spirv_tools_SOURCE_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/SPIRV-Tools.txt" COPYONLY)
+configure_file("${nabbit_spirv_headers_SOURCE_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/SPIRV-Headers.txt" COPYONLY)

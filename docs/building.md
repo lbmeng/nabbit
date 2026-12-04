@@ -16,7 +16,7 @@ for the optional target that uses an imported directory.
 ## Prerequisites
 
 Install Git, CMake 3.24 or later, Ninja, Python 3.10 or later and a toolchain
-with C++20 support.
+with C++20 support. The Windows graphics subproject requires CMake 3.25 or later.
 
 ### Windows
 
@@ -180,6 +180,14 @@ See [module startup](recompiler.md#module-startup) for how the runner uses these
 ```powershell
 .\build\game\nabbit-game.exe "$PWD/build/game/generated"
 ```
+
+## Graphics dependencies
+
+### Windows
+
+The [graphics subproject](../cmake/graphics/CMakeLists.txt) builds
+static SDL3 and shaderc libraries from pinned, verified sources. Allow
+extra time for the first build.
 
 ## Cross-compiling for Windows
 

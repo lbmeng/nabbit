@@ -19,6 +19,15 @@ used unchanged for another game. Its ARM translator does not support Thumb.
 Code mods may enter an interpreter or JIT. Upstream playability reports do
 not establish compatibility with NSMBU Deluxe.
 
+## Graphics build dependencies
+
+The Windows graphics build downloads source archives and checks their
+SHA-256 digests. [GraphicsDependencies.cmake](../cmake/GraphicsDependencies.cmake)
+pins SDL3 3.4.18, shaderc v2026.4, glslang 16.6.0, SPIRV-Tools and
+SPIRV-Headers. Both SPIR-V projects use `vulkan-sdk-1.4.363.0`.
+The [graphics build](../cmake/graphics/CMakeLists.txt) collects the
+licenses alongside the build outputs.
+
 The public Vulkan-Headers dependency is Khronos `v1.3.290`, revision
 `b379292b2ab6df5771ba9870d53cf8b2c9295daf`. It supplies API declarations
 under the license in its `LICENSE.md`. Execution uses the host Vulkan driver.

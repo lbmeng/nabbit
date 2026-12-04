@@ -39,8 +39,9 @@ Thanks to the contributors to these projects.
   [shaderc](https://github.com/google/shaderc),
   [glslang](https://github.com/KhronosGroup/glslang),
   [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), and
-  [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers): window,
-  audio, and graphics compilation dependencies. Each retains its own license.
+  [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) provide
+  windowing, audio and graphics dependencies. Each retains its license.
+  The [build files](cmake/) pin versions and archive digests.
 
 The two source directories contain `UPSTREAM.json` files recording archive
 revisions, hashes, import scope, and file hashes. Pristine imports only add
