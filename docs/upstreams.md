@@ -28,9 +28,10 @@ SPIRV-Headers. Both SPIR-V projects use `vulkan-sdk-1.4.363.0`.
 The [graphics build](../cmake/graphics/CMakeLists.txt) collects the
 licenses alongside the build outputs.
 
-The public Vulkan-Headers dependency is Khronos `v1.3.290`, revision
-`b379292b2ab6df5771ba9870d53cf8b2c9295daf`. It supplies API declarations
-under the license in its `LICENSE.md`. Execution uses the host Vulkan driver.
+For Windows, [VulkanHeaders.cmake](../cmake/VulkanHeaders.cmake) can
+fetch Khronos Vulkan-Headers `v1.3.290` at revision
+`b379292b2ab6df5771ba9870d53cf8b2c9295daf`. The headers supply API
+declarations under their `LICENSE.md`. Execution uses the host driver.
 
 ## Import backend
 

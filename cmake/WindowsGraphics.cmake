@@ -1,0 +1,31 @@
+option(NABBIT_FETCH_VULKAN_HEADERS "Download pinned Khronos headers into the build tree" OFF)
+include("${CMAKE_SOURCE_DIR}/cmake/VulkanHeaders.cmake")
+set(NABBIT_GRAPHICS_DEPS_DIR "${CMAKE_BINARY_DIR}/graphics-deps" CACHE PATH "Graphics dependency build directory")
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_SOURCE_DIR}/cmake/graphics"
+  -B "${NABBIT_GRAPHICS_DEPS_DIR}" -G Ninja
+  "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+  "-DLLVM_MINGW_ROOT=${LLVM_MINGW_ROOT}" "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+  "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}"
+  OUTPUT_FILE "${CMAKE_BINARY_DIR}/graphics-configure.log"
+  ERROR_FILE "${CMAKE_BINARY_DIR}/graphics-configure-errors.log"
+  COMMAND_ERROR_IS_FATAL ANY)
+include("${NABBIT_GRAPHICS_DEPS_DIR}/GraphicsPaths.cmake")
+find_package(SDL3 CONFIG REQUIRED PATHS "${NABBIT_GRAPHICS_DEPS_DIR}/sdl" NO_DEFAULT_PATH)
+set(SHADERC_LIBRARY "${NABBIT_GRAPHICS_DEPS_DIR}/shaderc/libshaderc/libshaderc_combined.a")
+add_custom_command(OUTPUT "${SHADERC_LIBRARY}" "${NABBIT_GRAPHICS_DEPS_DIR}/sdl/libSDL3.a"
+  COMMAND "${CMAKE_COMMAND}" --build "${NABBIT_GRAPHICS_DEPS_DIR}"
+    --target SDL3-static shaderc_combined --parallel 6
+  VERBATIM)
+add_custom_target(nabbit-graphics-dependencies
+  DEPENDS "${SHADERC_LIBRARY}" "${NABBIT_GRAPHICS_DEPS_DIR}/sdl/libSDL3.a")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  cmake/GraphicsDependencies.cmake
+  cmake/graphics/CMakeLists.txt)
+set(GAME_VULKAN_IMPORT "${CMAKE_BINARY_DIR}/libvulkan-1.a")
+add_custom_command(OUTPUT "${GAME_VULKAN_IMPORT}"
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/vulkan_import_library.py"
+    --loader "$ENV{WINDIR}/System32/vulkan-1.dll"
+    --readobj "${LLVM_MINGW_ROOT}/bin/llvm-readobj${LLVM_MINGW_HOST_SUFFIX}"
+    --dlltool "${LLVM_MINGW_ROOT}/bin/llvm-dlltool${LLVM_MINGW_HOST_SUFFIX}" --output "${GAME_VULKAN_IMPORT}"
+  DEPENDS tools/vulkan_import_library.py VERBATIM)
+add_custom_target(nabbit-game-vulkan-import DEPENDS "${GAME_VULKAN_IMPORT}")

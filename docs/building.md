@@ -187,7 +187,9 @@ See [module startup](recompiler.md#module-startup) for how the runner uses these
 
 The [graphics subproject](../cmake/graphics/CMakeLists.txt) builds
 static SDL3 and shaderc libraries from pinned, verified sources. Allow
-extra time for the first build.
+extra time for the first build. Set
+`NABBIT_FETCH_VULKAN_HEADERS=ON` to download the pinned headers or pass
+`NABBIT_VULKAN_INCLUDE_DIR` pointing to an existing include directory.
 
 ## Cross-compiling for Windows
 
