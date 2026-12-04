@@ -53,5 +53,6 @@ if(BUILD_TESTING)
 endif()
 
 if(NABBIT_GAME_DIR)
+  include(cmake/HostFiles.cmake)
   include(cmake/GameRecompiler.cmake)
 endif()
