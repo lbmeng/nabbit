@@ -753,6 +753,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
     case 0x26:  // Break(reason, info, size)
         if (r[0] & 0x80000000u) { LOG("[kernel] Break notification %x\n", r[0]); r[0] = R_OK_; break; }
 
+        kernel_log_guest_stack("[break]", c);
         FATAL("svcBreak(reason=%x, info=%x, size=%x) at %x\n", r[0], r[1], r[2], pc);
     case 0x27: debug_string(r[0], r[1]); r[0] = R_OK_; break;
     case 0x29: {  // GetInfo(id1 lo r0, id0 r1, handle r2, id1 hi r3) -> r1:r2

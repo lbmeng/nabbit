@@ -91,7 +91,7 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     int nx = (msg[0] >> 16) & 0xF, na = (msg[0] >> 20) & 0xF, nb = (msg[0] >> 24) & 0xF;
     uint32_t raw_words = msg[1] & 0x3FF;
     uint32_t cflags = (msg[1] >> 10) & 0xF;
-    if (nx > 8 || na > 8 || nb > 8 || (msg[0] >> 28)) return 0xF001;
+    if (nx > 8 || na > 8 || nb > 8 || (msg[0] >> 28)) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
     uint32_t *limit = msg + 0x40;
     uint32_t *p = msg + 2;
     if (msg[1] & 0x80000000u) {
@@ -99,11 +99,11 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         if (hd & 1) { req.pid = p[0] | ((uint64_t)p[1] << 32); p += 2; }
         req.ncopy = (hd >> 1) & 0xF;
         req.nmove = (hd >> 5) & 0xF;
-        if (req.ncopy > 8 || req.nmove > 8 || req.ncopy + req.nmove > limit - p) return 0xF001;
+        if (req.ncopy > 8 || req.nmove > 8 || req.ncopy + req.nmove > limit - p) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
         for (int i = 0; i < req.ncopy; i++) req.copy_handles[i] = *p++;
         for (int i = 0; i < req.nmove; i++) req.move_handles[i] = *p++;
     }
-    if (nx * 2 + (na + nb) * 3 > limit - p) return 0xF001;
+    if (nx * 2 + (na + nb) * 3 > limit - p) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
     for (int i = 0; i < nx; i++, p += 2) {
         req.x[i].addr = p[1] | ((uint64_t)((p[0] >> 12) & 0xF) << 32) | ((uint64_t)((p[0] >> 6) & 0x7) << 36);
         req.x[i].size = p[0] >> 16;
@@ -119,14 +119,14 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         req.b[i].addr = buf_addr(p);
     }
     req.nb = nb;
-    if (raw_words > (uint32_t)(limit - p)) return 0xF001;
+    if (raw_words > (uint32_t)(limit - p)) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
     uint32_t *raw = p;
     // raw data is aligned to 16 bytes relative to the message start
     uint32_t *aligned = (uint32_t *)(((uintptr_t)raw + 15) & ~(uintptr_t)15);
     if (cflags >= 2) {
         uint32_t *cdesc = raw + raw_words;
         int ncd = cflags == 2 ? 1 : (int)cflags - 2;
-        if (ncd > 8 || ncd * 2 > limit - cdesc) return 0xF001;
+        if (ncd > 8 || ncd * 2 > limit - cdesc) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
         for (int i = 0; i < ncd; i++) {
             req.c[i].addr = cdesc[2 * i] | ((uint64_t)(cdesc[2 * i + 1] & 0xFFFF) << 32);
             req.c[i].size = cdesc[2 * i + 1] >> 16;
@@ -139,7 +139,11 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         for (int i = 0; i < counts[group]; ++i) {
             IpcBuf *buffer = &groups[group][i];
             if (buffer->size && (buffer->addr > UINT32_MAX || buffer->size > UINT32_MAX
-                    || !kernel_mapped(buffer->addr, (uint32_t)buffer->size))) return 0xF001;
+                    || !kernel_mapped(buffer->addr, (uint32_t)buffer->size))) {
+                LOG("[ipc] unmapped buffer group %d index %d address %llx size %llx\n",
+                    group, i, (unsigned long long)buffer->addr, (unsigned long long)buffer->size);
+                { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
+            }
         }
     }
     // Back output buffers before host code writes them
@@ -153,7 +157,7 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     }
     uint8_t *payload = (uint8_t *)aligned;
     uint8_t *raw_end = (uint8_t *)(raw + raw_words);
-    if (payload + 16 > raw_end) return 0xF001;
+    if (payload + 16 > raw_end) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
     bool dom = false;
     if (req.type == 4 || req.type == 6) {
         if (sess->domain) {
@@ -170,12 +174,12 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
                 }
                 goto write_response;
             }
-            if (nin > 8 || payload + 16 + dsize + 4 * nin > raw_end) return 0xF001;
+            if (nin > 8 || payload + 16 + dsize + 4 * nin > raw_end) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
             req.ndomain_in = nin;
             for (int i = 0; i < nin; i++) req.domain_in_objs[i] = *(uint32_t *)(payload + 16 + dsize + 4 * i);
             payload += 16;
         }
-        if (payload + 16 > raw_end || memcmp(payload, "SFCI", 4)) return 0xF001;
+        if (payload + 16 > raw_end || memcmp(payload, "SFCI", 4)) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
         req.cmd = *(uint32_t *)(payload + 8);
         req.data = payload + 16;
         req.data_size = (uint32_t)(raw_end - (payload + 16));
