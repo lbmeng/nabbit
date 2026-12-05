@@ -3,10 +3,10 @@ if(NOT WIN32 OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 enable_language(C)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
-execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import lz4.block"
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import lz4.block, capstone"
   RESULT_VARIABLE HAVE_RECOMPILER_LZ4 OUTPUT_QUIET ERROR_QUIET)
 if(NOT HAVE_RECOMPILER_LZ4 EQUAL 0)
-  message(FATAL_ERROR "The game recompiler needs Python lz4 in Python3_EXECUTABLE")
+  message(FATAL_ERROR "The game recompiler needs Python lz4 and capstone in Python3_EXECUTABLE")
 endif()
 
 set(GAME_BACKEND "${CMAKE_SOURCE_DIR}/third_party/mhgu")

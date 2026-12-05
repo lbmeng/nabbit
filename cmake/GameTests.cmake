@@ -5,6 +5,7 @@ if(BUILD_TESTING)
   add_test(NAME game-save-transactions COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_game_save.py" "$<TARGET_FILE:nabbit-save-tests>")
   set_tests_properties(game-save-transactions PROPERTIES TIMEOUT 30)
+  add_test(NAME game-callback-discovery COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_a32_callbacks.py")
   add_executable(nabbit-kernel-tests tests/game_kernel_tests.c src/game/applet.c src/game/services.c src/game/input.c
     "${GAME_BACKEND}/runtime/kernel.c"
     "${GAME_BACKEND}/runtime/ipc.c")

@@ -73,7 +73,8 @@ def main():
     inputs = [exefs / name for name in ("main", "sdk", "main.npdm")]
     inputs.append(args.game.resolve() / "control.nacp")
     inputs += [
-        args.backend / "tools" / name for name in ("gen.py", "lifter.py", "neon.py", "nso.py")
+        args.backend / "tools" / name
+        for name in ("gen.py", "lifter.py", "neon.py", "nso.py", "a32_callbacks.py")
     ]
     inputs += [Path(__file__)]
     host_symbols = Path(__file__).resolve().parents[1] / "src/game/hle_symbols.txt"

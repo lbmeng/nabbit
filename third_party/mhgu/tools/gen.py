@@ -15,6 +15,7 @@ import struct
 import sys
 import time
 from collections import Counter
+from a32_callbacks import AddressTakenFunctions
 
 from lifter import Insn, Lifter, Unsupported, bits, bit, hx, sext
 from nso import Nso, R_ARM_RELATIVE, R_ARM_ABS32, STT_FUNC
@@ -44,6 +45,7 @@ class Module:
         self.words = struct.unpack(f'<{n.text[1] // 4}I', bytes(n.image[n.text[0]:n.text[0] + (n.text[1] & ~3)]))
         self.lifter = Lifter(n.image, base, self.lo, self.hi)
         self.cache = {}
+        self.addresses = AddressTakenFunctions(n.image, base, self.lo, self.hi)
         self.stats = Counter()
         self.unsupported = Counter()
         self.undetected = []  # add pc, rX, rY jumps that weren't understood as tables (written to undetected_tables.txt)
@@ -292,6 +294,9 @@ class Module:
             while entry <= a < end and a not in code and a not in self.data:
                 code.add(a)
                 ins = self.lift(a)
+                taken = self.addresses.target(a, entry)
+                if taken is not None:
+                    ext.add(taken)
                 for d in ins.reads_pc_table or ():
                     self.data.add(d)
                 k = ins.kind

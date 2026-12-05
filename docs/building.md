@@ -33,7 +33,7 @@ for the following examples.
 $env:LLVM_MINGW_ROOT = "E:/tools/llvm-mingw-20261117-ucrt-x86_64"
 python -m venv .venv
 $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
-python -m pip install lz4==4.4.5 `
+python -m pip install capstone==5.0.9 lz4==4.4.5 `
   cryptography==46.0.5
 ```
 
