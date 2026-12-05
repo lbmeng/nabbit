@@ -161,6 +161,30 @@ static void check_input_services(Cpu *cpu)
     CHECK(LD64(latest) == 40 && LD64(latest + 8) == 40);
     CHECK(LD64(latest + 16) == 0x8027 && LD32(latest + 40) == 3);
     CHECK(!memcmp(G2H(latest + 24), sticks, sizeof sticks));
+    uint32_t motion = pad + 0x1758;
+    CHECK(LD64(motion + 24) == 0);
+    call_service(hid, 66, NULL, 0);
+    nabbit_input_update(0, sticks);
+    CHECK(LD64(motion + 24) == 1);
+    for (unsigned i = 0; i < 39; ++i)
+        nabbit_input_update(0, sticks);
+    latest = motion + 0x20 + (uint32_t)LD64(motion + 16) * 0x68;
+    CHECK(LD64(motion + 8) == 17 && LD64(motion + 24) == 16);
+    CHECK(LD64(latest) == 40 && LD64(latest + 16) == 40);
+    CHECK(LD64(latest + 8) == 8000000 && LDF(latest + 32) == -1.0f);
+    CHECK(LDF(latest + 60) == 1.0f && LDF(latest + 76) == 1.0f && LDF(latest + 92) == 1.0f);
+    CHECK(LD32(latest + 96) == 1);
+    for (unsigned i = 0; i < 3; ++i)
+        CHECK(LDF(latest + 36 + i * 4) == 0.0f);
+    call_service(hid, 67, NULL, 0);
+    nabbit_input_update(0, sticks);
+    CHECK(LD64(latest) == 40);
+    uint8_t fusion = 1;
+    call_service(hid, 69, &fusion, sizeof fusion);
+    response = call_service(hid, 68, NULL, 0);
+    CHECK(response.data_size == 1 && response.data[0] == 1);
+    response = call_service(hid, 82, NULL, 0);
+    CHECK(response.data_size == 1 && response.data[0] == 1);
     call_service(hid, 104, NULL, 0);
     nabbit_input_update(0, sticks);
     CHECK(LD32(pad) == 0);

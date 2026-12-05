@@ -8,8 +8,8 @@ static KSharedMem *shared_memory;
 static uint32_t shared_handle, mapped_address, supported_styles = 0x1f;
 static uint32_t style_handles[10];
 static KEvent *style_events[10];
-static bool active, player_one = true;
-static uint64_t sample, hold_type;
+static bool active, player_one = true, motion_active, fusion_enabled;
+static uint64_t sample, motion_sample, hold_type;
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void publish_pad(uint32_t ring, uint64_t buttons, const int32_t sticks[4])
@@ -28,6 +28,25 @@ static void publish_pad(uint32_t ring, uint64_t buttons, const int32_t sticks[4]
     __atomic_store_n((uint64_t *)G2H(ring + 24), sample < 16 ? sample : 16, __ATOMIC_RELEASE);
 }
 
+static void publish_motion(uint32_t ring)
+{
+    uint64_t number = ++motion_sample;
+    uint64_t tail = (number - 1) % 17;
+    uint32_t entry = ring + 0x20 + (uint32_t)tail * 0x68;
+    memset(G2H(entry), 0, 0x68);
+    ST64(entry + 8, 8000000);
+    ST64(entry + 16, number);
+    STF(entry + 32, -1.0f);
+    STF(entry + 60, 1.0f);
+    STF(entry + 76, 1.0f);
+    STF(entry + 92, 1.0f);
+    ST32(entry + 96, 1);
+    __atomic_store_n((uint64_t *)G2H(entry), number, __ATOMIC_RELEASE);
+    ST64(ring + 8, 17);
+    __atomic_store_n((uint64_t *)G2H(ring + 16), tail, __ATOMIC_RELEASE);
+    __atomic_store_n((uint64_t *)G2H(ring + 24), number < 16 ? number : 16, __ATOMIC_RELEASE);
+}
+
 void nabbit_input_update(uint64_t buttons, const int32_t sticks[4])
 {
     KEvent *changed = NULL;
@@ -42,6 +61,8 @@ void nabbit_input_update(uint64_t buttons, const int32_t sticks[4])
             ++sample;
             publish_pad(pad + 0x28, buttons, sticks);
             publish_pad(pad + 0x28 + 6 * PAD_RING, buttons, sticks);
+            if (motion_active)
+                publish_motion(pad + 0x1758);
         }
     }
     pthread_mutex_unlock(&input_lock);
@@ -91,6 +112,29 @@ SERVICE("hid", hid)
         break;
     case 11:
         // The desktop provides no touch contacts
+        break;
+    case 66:
+    case 67:
+        pthread_mutex_lock(&input_lock);
+        motion_active = req->cmd == 66;
+        pthread_mutex_unlock(&input_lock);
+        break;
+    case 68:
+        pthread_mutex_lock(&input_lock);
+        OUT(uint8_t, 0) = fusion_enabled;
+        pthread_mutex_unlock(&input_lock);
+        resp_size(resp, 1);
+        break;
+    case 69:
+        if (!req->data_size)
+            FATAL("missing sensor fusion setting\n");
+        pthread_mutex_lock(&input_lock);
+        fusion_enabled = req->data[0] != 0;
+        pthread_mutex_unlock(&input_lock);
+        break;
+    case 82:
+        OUT(uint8_t, 0) = 1;
+        resp_size(resp, 1);
         break;
     case 100:
         if (req->data_size < 4)

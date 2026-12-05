@@ -102,6 +102,10 @@ The host publishes controller state to HID shared memory. The guest SDK
 reads it through its normal input path. See the [default controls](settings.md#default-controls)
 for keyboard and mouse bindings.
 
+Six-axis samples report gravity, zero angular velocity and identity
+orientation. The host handles start, stop, fusion and at-rest queries
+for a stationary sensor.
+
 ## Offline module inspection
 
 Use `tools/survey.py` to inspect decrypted NSO modules without running them.
