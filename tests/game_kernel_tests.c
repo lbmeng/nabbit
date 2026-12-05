@@ -238,6 +238,31 @@ void guest_call(Cpu *cpu, uint32_t address)
     rt_svc(cpu, 0x01, 0);
     CHECK(cpu->r[0] == 0xd001 && kernel_heap_size() == 0x200000);
 
+    cpu->r[1] = 0x10000;
+    cpu->r[2] = 0x1000;
+    cpu->r[3] = 0;
+    rt_svc(cpu, 0x15, 0);
+    CHECK(cpu->r[0] != 0);
+    cpu->r[1] = HEAP_BASE + 1;
+    cpu->r[2] = 0x1000;
+    cpu->r[3] = 0;
+    rt_svc(cpu, 0x15, 0);
+    CHECK(cpu->r[0] != 0);
+    cpu->r[1] = HEAP_BASE;
+    cpu->r[2] = 0x1000;
+    cpu->r[3] = 2;
+    rt_svc(cpu, 0x15, 0);
+    CHECK(cpu->r[0] != 0);
+    cpu->r[1] = HEAP_BASE;
+    cpu->r[2] = 0x1000;
+    cpu->r[3] = 0;
+    rt_svc(cpu, 0x15, 0);
+    CHECK(cpu->r[0] == 0);
+    KTransferMem *transfer = (KTransferMem *)handle_get(cpu->r[1]);
+    CHECK(transfer && transfer->addr == HEAP_BASE && transfer->size == 0x1000);
+    cpu->r[0] = cpu->r[1];
+    rt_svc(cpu, 0x16, 0);
+
     rt_svc(cpu, 0x45, 0);
     CHECK(cpu->r[0] == 0);
     uint32_t writable = cpu->r[1], readable = cpu->r[2];

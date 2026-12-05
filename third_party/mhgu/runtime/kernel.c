@@ -685,6 +685,11 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
     }
     case 0x14: region_remove(r[1]); r[0] = R_OK_; break;  // UnmapSharedMemory
     case 0x15: {  // CreateTransferMemory(_, addr r1, size r2, perm r3) -> r1 handle
+        if (!r[2] || (r[1] & 0xfff) || (r[2] & 0xfff) || !kernel_mapped(r[1], r[2])) {
+            r[0] = R_INVALID_ADDRESS;
+            break;
+        }
+        if (r[3] != 0 && r[3] != 1 && r[3] != 3) { r[0] = R_INVALID_ENUM; break; }
         KTransferMem *t = calloc(1, sizeof *t);
         t->obj.type = KOBJ_TMEM;
         t->addr = r[1];
