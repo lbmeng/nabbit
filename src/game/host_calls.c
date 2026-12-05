@@ -87,7 +87,8 @@ bool nabbit_host_call(Cpu *cpu)
     if (!function)
         FATAL("unimplemented NVN procedure %s\n", name);
     if (ENV("NABBIT_TRACE_NVN"))
-        LOG("[nvn] %s\n", name);
+        LOG("[nvn] %s r0=%08x r1=%08x r2=%08x r3=%08x lr=%08x\n", name, cpu->r[0], cpu->r[1],
+            cpu->r[2], cpu->r[3], cpu->r[14]);
     function(cpu);
     return true;
 }
