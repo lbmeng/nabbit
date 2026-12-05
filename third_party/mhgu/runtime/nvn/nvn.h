@@ -48,6 +48,7 @@ void nvn_args(Cpu *c, const char *sig, NvnArgs *a);
 typedef struct NvnPool {
     uint64_t storage, size;  // guest address (== GPU address) and size
     uint32_t flags;
+    struct NvnCommandEntry *commands;
 } NvnPool;
 
 typedef struct NvnTexture {
@@ -117,7 +118,7 @@ typedef struct NvnSync {
     volatile uint64_t seq;  // GPU submission this fence belongs to (renderer_fence_seq), 0 = none
 } NvnSync;
 
-// ---- command recording (stored in guest command memory)
+// ---- command recording (guest tokens reference pool-owned host payloads)
 typedef struct {
     uint64_t mem;    // current command memory chunk (guest address)
     uint64_t size;   // chunk size
@@ -125,6 +126,7 @@ typedef struct {
     uint64_t start;  // first record of the list being recorded
     uint64_t callback, callback_data;
     bool recording;
+    NvnPool *pool;
     uint64_t guest;  // the guest NVNcommandBuffer*
 } NvnCmdBuf;
 
@@ -135,6 +137,10 @@ typedef struct {
     float f[4];
     uint8_t extra[];
 } CmdRec;
+
+CmdRec *nvn_command_write(NvnPool *pool, uint64_t address, uint32_t op, uint32_t size);
+CmdRec *nvn_command_read(uint64_t address);
+void nvn_commands_release(NvnPool *pool);
 
 enum {
     CMD_END = 0, CMD_JUMP, CMD_CALL,

@@ -6,7 +6,7 @@ foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwel
   list(APPEND GAME_GRAPHICS_SOURCES "${GAME_BACKEND}/runtime/nvn/${name}")
 endforeach()
 add_library(nabbit-game-graphics OBJECT src/game/graphics/host.c src/game/graphics/display.c
-  src/game/host_calls.c ${GAME_GRAPHICS_SOURCES})
+  src/game/graphics/commands.c src/game/host_calls.c ${GAME_GRAPHICS_SOURCES})
 target_include_directories(nabbit-game-graphics PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}"
   "${NABBIT_VULKAN_INCLUDE_DIR}" "${NABBIT_SHADERC_INCLUDE}" "${GAME_BACKEND}/third_party/vk_mem_alloc")
 target_compile_definitions(nabbit-game-graphics PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

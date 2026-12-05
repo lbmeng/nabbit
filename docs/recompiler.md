@@ -90,6 +90,12 @@ removed. HDR, upscaling, and extra anti-aliasing are disabled. The game keeps
 its drawing commands; SDL3 supplies the window and display events run at
 60 Hz without modifying guest frame-rate variables.
 
+Guest command memory holds eight-byte tokens. The memory pool owns the
+expanded host parameters. Commands remain executable after the recording
+object is finalized. Reusing an offset replaces its record. Releasing the
+pool releases the host data. Native tests cover bounded growth callbacks,
+chunk links, copied arguments, reuse, and adjacent-memory guards.
+
 `game-graphics-abi` checks AAPCS/VFP argument layouts with handwritten
 register/stack fixtures. `NABBIT_TRACE_NVN=1` logs calls,
 `NABBIT_SYNC_SHADERS=1` builds shaders synchronously, and

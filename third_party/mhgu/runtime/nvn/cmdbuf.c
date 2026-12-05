@@ -1,13 +1,11 @@
-// NVN command buffers: commands are recorded into the guest-provided command memory as CmdRec records, so the
-// game's own memory management and out-of-memory callbacks work as designed. A command handle is the guest address of
-// a list's first record. Port of LAS Recomp's runtime/nvn/cmdbuf.c: records hold the call's arguments as the adapter
-// (nvn.h) hands them over, so the executor reads them the same way on 32- and 64-bit games.
+// Guest command memory holds compact tokens while each pool owns its host records
+// Handles remain valid after the recording object is finalized, until pool memory is reused
 #include <stdlib.h>
 #include <string.h>
 
 #include "nvn.h"
 
-#define JUMP_RESERVE (sizeof(CmdRec) + 8)
+#define JUMP_RESERVE 8
 
 static NvnCmdBuf *cb_of(uint64_t guest) { return HOST(NvnCmdBuf, guest); }
 
@@ -20,21 +18,21 @@ NVN(nvnCommandBufferInitialize) {
 NVN(nvnCommandBufferFinalize) { free(cb_of(A(0))); SET_HOST(A(0), 0); }
 NVN(nvnCommandBufferSetDebugLabel) { (void)c; NVN_NOOP(); }
 
-static CmdRec *raw_rec(uint64_t at, uint32_t op, uint32_t size) {
-    CmdRec *r = (CmdRec *)G2H((uint32_t)at);
-    memset(r, 0, sizeof *r);
-    r->op = op;
-    r->size = size;
-    return r;
+static CmdRec *raw_rec(NvnCmdBuf *cb, uint64_t at, uint32_t op, uint32_t size) {
+    return nvn_command_write(cb->pool, at, op, size);
 }
 
 NVN(nvnCommandBufferAddCommandMemory) {  // (cmd, pool, ptrdiff_t offset, size_t size)
     NvnCmdBuf *cb = cb_of(A(0));
-    uint64_t mem = HOST(NvnPool, A(1))->storage + A(2), size = A(3);
+    NvnPool *pool = HOST(NvnPool, A(1));
+    uint64_t mem = pool->storage + A(2), size = A(3);
+    if (A(2) > pool->size || size > pool->size - A(2) || size < 16)
+        FATAL("invalid command memory range\n");
     if (cb->recording && cb->mem) {  // chain the list being recorded into the new chunk
-        CmdRec *j = raw_rec(cb->mem + cb->used, CMD_JUMP, sizeof(CmdRec));
+        CmdRec *j = raw_rec(cb, cb->mem + cb->used, CMD_JUMP, sizeof(CmdRec));
         j->x[0] = mem;
     }
+    cb->pool = pool;
     cb->mem = mem;
     cb->size = size;
     cb->used = 0;
@@ -58,20 +56,20 @@ NVN(nvnCommandBufferSetCommandMemoryCallbackEnabled) { (void)c; NVN_NOOP(); }
 // Reserve a record. May call back into the guest for more memory, so callers snapshot their arguments first.
 static CmdRec *rec(Cpu *c, NvnCmdBuf *cb, uint32_t op, uint32_t extra) {
     uint32_t size = (uint32_t)((sizeof(CmdRec) + extra + 7) & ~7u);
-    for (int tries = 0; !cb->mem || cb->used + size + JUMP_RESERVE > cb->size; tries++) {
-        if (!cb->callback || tries == 2) FATAL("nvn: out of command memory (need %u)\n", size);
+    for (int tries = 0; !cb->mem || cb->used + 8 + JUMP_RESERVE > cb->size; tries++) {
+        if (!cb->callback || tries == 2) FATAL("nvn: out of command memory (op %u, need %u, used %llu, capacity %llu, guest %llx)\n", op, size, (unsigned long long)cb->used, (unsigned long long)cb->size, (unsigned long long)cb->guest);
         uint32_t saved[16];
         memcpy(saved, c->r, sizeof saved);
         // callback(NVNcommandBuffer *, NVNcommandBufferMemoryEvent, size_t minSize, void *data)
         c->r[0] = (uint32_t)cb->guest;
         c->r[1] = 0;  // NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_COMMAND_MEMORY
-        c->r[2] = size + (uint32_t)JUMP_RESERVE;
+        c->r[2] = 8 + JUMP_RESERVE;
         c->r[3] = (uint32_t)cb->callback_data;
         guest_call(c, (uint32_t)cb->callback);
         memcpy(c->r, saved, sizeof saved);
     }
-    CmdRec *r = raw_rec(cb->mem + cb->used, op, size);
-    cb->used += size;
+    CmdRec *r = raw_rec(cb, cb->mem + cb->used, op, size);
+    cb->used += 8;
     return r;
 }
 
@@ -79,7 +77,7 @@ NVN(nvnCommandBufferBeginRecording) {
     NvnCmdBuf *cb = cb_of(A(0));
     cb->recording = true;
     rec(c, cb, CMD_BARRIER, 0);  // makes sure memory exists; the list starts here
-    cb->start = cb->mem + cb->used - sizeof(CmdRec);
+    cb->start = cb->mem + cb->used - 8;
 }
 NVN(nvnCommandBufferEndRecording) {
     NvnCmdBuf *cb = cb_of(A(0));
