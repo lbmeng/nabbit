@@ -28,3 +28,9 @@ const uint8_t *map_storage_image(const char *path, const char *name, bool option
     *length = (uint64_t)size.QuadPart;
     return data;
 }
+
+void unmap_storage_image(const uint8_t *data, uint64_t length)
+{
+    (void)length;
+    UnmapViewOfFile(data);
+}

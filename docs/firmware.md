@@ -37,10 +37,17 @@ python3 -B tools/import_system_data.py /path/to/firmware.zip \
 Output and work directories must be new. Existing outputs are never
 overwritten. MiiModel is selected by default. Repeat `--data-id` with
 hexadecimal IDs for other resources. Output contains `<data-id>.bin` and
-source hashes in `import.json`.
+source hashes in `import.json`. The runtime opens `system/<data-id>.bin`
+relative to the selected image directory, with independent read-only
+mappings per storage object. Missing resources return target-not-found.
 
 ROMs, imports, and generated images remain ignored local data and must not
-be committed or distributed with the code.
+be committed or distributed with the code. Running the EXE needs the
+generated resource images, not the keys or firmware ZIP.
 
-The optional `system-data-import` test exercises synthetic input directories
-and archives when `NABBIT_NSTOOL_EXECUTABLE` is set.
+Tests cover synthetic encrypted PublicData NCA directory/ZIP imports,
+header/content hash failures, duplicate/missing IDs, unsafe ZIP paths,
+concurrent game/system storage, bounds, independent closure, and corrupt
+images. `system-data-import` uses real NSTool when
+`NABBIT_NSTOOL_EXECUTABLE` is set. The `game-system-storage` test uses no
+firmware.
