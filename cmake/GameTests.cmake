@@ -1,4 +1,6 @@
 if(BUILD_TESTING)
+  add_test(NAME game-lifter-register-pairs COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_lifter_register_pairs.py" "${GAME_BACKEND}")
   add_executable(nabbit-save-tests tests/game_save_tests.c src/game/save.c src/game/save_${NABBIT_PLATFORM}.c)
   target_include_directories(nabbit-save-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
   target_link_libraries(nabbit-save-tests PRIVATE nabbit-host-files -Wl,-Bstatic winpthread -Wl,-Bdynamic)

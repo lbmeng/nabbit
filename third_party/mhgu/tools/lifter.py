@@ -371,6 +371,10 @@ class Lifter:
             if L:
                 return Insn('op', W(rt, f'LDA({T[0]}, {T[1]}, {a})'))
             return Insn('op', f'STL({T[0]}, {T[1]}, {a}, {R(rt2, pc)});')
+        if sz == 1:
+            pair = rt if L else rt2
+            if pair & 1 or pair >= 14:
+                raise Unsupported('invalid exclusive register pair')
         # exclusive (kind 3: LDREX/STREX, kind 2: LDAEX/STLEX: same with acquire/release, our helpers are seq_cst)
         if L:
             if sz == 1:  # LDREXD rt, rt+1
@@ -440,6 +444,8 @@ class Lifter:
         P, U, I, Wb, L = bit(w, 24), bit(w, 23), bit(w, 22), bit(w, 21), bit(w, 20)
         rn, rt = bits(w, 16, 4), bits(w, 12, 4)
         op2 = bits(w, 5, 2)
+        if not L and op2 >= 2 and (rt & 1 or rt >= 14):
+            raise Unsupported('invalid doubleword register pair')
         if I:
             imm = (bits(w, 8, 4) << 4) | bits(w, 0, 4)
             off = hx(imm) if imm else '0u'
