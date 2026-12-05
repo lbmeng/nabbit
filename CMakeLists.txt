@@ -47,7 +47,8 @@ if(BUILD_TESTING)
       message(FATAL_ERROR "Encrypted import tests require Python cryptography (tested with 46.0.5)")
     endif()
     add_test(NAME encrypted-game-import COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_encrypted_import.py")
-    set_tests_properties(encrypted-game-import PROPERTIES TIMEOUT 120 LABELS integration
+    add_test(NAME system-data-import COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_system_data.py")
+    set_tests_properties(encrypted-game-import system-data-import PROPERTIES TIMEOUT 120 LABELS integration
       ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1;NABBIT_TEST_NSTOOL=${NABBIT_NSTOOL_EXECUTABLE}")
   endif()
 endif()

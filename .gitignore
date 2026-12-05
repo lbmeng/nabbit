@@ -24,6 +24,7 @@
 /game/
 /generated/
 /out/
+/rom/
 /romfs/
 __pycache__/
 CMakeUserPresets.json
