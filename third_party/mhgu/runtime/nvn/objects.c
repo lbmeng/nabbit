@@ -8,6 +8,29 @@
 #include "nvn.h"
 
 static uint64_t next_debug_id = 1;
+static pthread_mutex_t texture_lifetime_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static bool texture_equal(const NvnTexture *a, const NvnTexture *b) {
+    if (a == b) return true;
+    if (!a || !b) return false;
+    // The builder initializes this value range, including padding, to zero
+    return !memcmp(&a->layout, &b->layout,
+        offsetof(NvnTexture, backend) - offsetof(NvnTexture, layout));
+}
+
+static void release_pool_textures(NvnPool *pool) {
+    if (pool->textures) renderer_sync();
+    pthread_mutex_lock(&texture_lifetime_lock);
+    NvnTexture *texture = pool->textures;
+    pool->textures = NULL;
+    pthread_mutex_unlock(&texture_lifetime_lock);
+    while (texture) {
+        NvnTexture *next = texture->pool_next;
+        backend_texture_destroyed(texture);
+        free(texture);
+        texture = next;
+    }
+}
 
 // ================================================================== device
 static uint32_t device_integer(uint32_t which) {
@@ -181,7 +204,7 @@ NVN(nvnMemoryPoolInitialize) {
     SET_HOST(A(0), p);
     RET(1);
 }
-NVN(nvnMemoryPoolFinalize) { nvn_commands_release(HOST(NvnPool, A(0))); free(HOST(NvnPool, A(0))); SET_HOST(A(0), 0); }
+NVN(nvnMemoryPoolFinalize) { release_pool_textures(HOST(NvnPool, A(0))); nvn_commands_release(HOST(NvnPool, A(0))); free(HOST(NvnPool, A(0))); SET_HOST(A(0), 0); }
 NVN(nvnMemoryPoolSetDebugLabel) { (void)c; }
 NVN(nvnMemoryPoolMap) { RET(HOST(NvnPool, A(0))->storage); }
 NVN(nvnMemoryPoolGetBufferAddress) { RET64(HOST(NvnPool, A(0))->storage); }  // GPU address == guest address
@@ -337,6 +360,17 @@ static NvnTexture *texture_from_builder(uint64_t b) {
     t->addr = t->pool ? t->pool->storage + t->pool_offset : 0;
     builder_layout(b, &t->layout);
     t->debug_id = next_debug_id++;
+    if (!t->pool) FATAL("texture has no backing memory pool\n");
+    pthread_mutex_lock(&texture_lifetime_lock);
+    for (NvnTexture *existing = t->pool->textures; existing; existing = existing->pool_next) {
+        if (!texture_equal(existing, t)) continue;
+        pthread_mutex_unlock(&texture_lifetime_lock);
+        free(t);
+        return existing;
+    }
+    t->pool_next = t->pool->textures;
+    t->pool->textures = t;
+    pthread_mutex_unlock(&texture_lifetime_lock);
     return t;
 }
 
@@ -354,7 +388,8 @@ NVN(nvnTextureInitialize) {
 }
 NVN(nvnTextureFinalize) {
     NvnTexture *t = HOST(NvnTexture, A(0));
-    if (t) { backend_texture_destroyed(t); free(t); }
+    // Guest copies and registered descriptors retain the pool-owned image
+    (void)t;
     SET_HOST(A(0), 0);
 }
 NVN(nvnTextureSetDebugLabel) {
@@ -383,7 +418,7 @@ NVN(nvnTextureGetStorageClass) { RET(0); }
 NVN(nvnTextureGetRawStorageClass) { RET(0); }
 NVN(nvnTextureGetSparseTileLayout) { RET(0); }
 NVN(nvnTextureGetZCullStorageSize) { RET(0); }
-NVN(nvnTextureCompare) { RET(A(0) == A(1)); }
+NVN(nvnTextureCompare) { RET(texture_equal(HOST(NvnTexture, A(0)), HOST(NvnTexture, A(1)))); }
 NVN(nvnTextureFlushTexels) { (void)c; }
 NVN(nvnTextureInvalidateTexels) { (void)c; }
 

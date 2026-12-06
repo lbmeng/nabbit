@@ -49,9 +49,11 @@ typedef struct NvnPool {
     uint64_t storage, size;  // guest address (== GPU address) and size
     uint32_t flags;
     struct NvnCommandEntry *commands;
+    struct NvnTexture *textures;
 } NvnPool;
 
 typedef struct NvnTexture {
+    struct NvnTexture *pool_next;
     TexLayout layout;
     uint32_t target, format, flags, width, height, depth, levels, samples, ds_mode;
     uint8_t swizzle[4];

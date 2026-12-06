@@ -2,6 +2,12 @@ add_executable(nabbit-controls-tests tests/game_controls_tests.c)
 target_include_directories(nabbit-controls-tests PRIVATE src/game)
 target_link_libraries(nabbit-controls-tests PRIVATE SDL3::SDL3-static)
 add_test(NAME game-default-controls COMMAND nabbit-controls-tests)
+add_executable(nabbit-textures-tests tests/game_texture_lifetime_tests.c
+  "${GAME_BACKEND}/runtime/nvn/nvn_args.c" "${GAME_BACKEND}/runtime/nvn/tegra.c"
+  "${GAME_BACKEND}/runtime/nvn/formats.c")
+target_include_directories(nabbit-textures-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+target_link_libraries(nabbit-textures-tests PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+add_test(NAME game-texture-lifetime COMMAND nabbit-textures-tests)
 add_executable(nabbit-samplers-tests tests/game_samplers_tests.c "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
 target_include_directories(nabbit-samplers-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-samplers-tests PRIVATE -ffunction-sections -fdata-sections)
