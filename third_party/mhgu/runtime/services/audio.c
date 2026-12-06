@@ -9,8 +9,7 @@
 
 #include "../hle.h"
 #include "../ipc.h"
-#include "../config.h"
-#include "../pause.h"
+#include "audio_validation.h"
 
 // ------------------------------------------------------------------ audren: a CPU mixer modelled on
 // Ryujinx's AudioRenderer (VoiceState / DataSourceHelper / StateUpdater, copies in notes/ryujinx_audio).
@@ -19,6 +18,9 @@
 // down to stereo or play as 5.1 ([Audio] Output) through an SDL audio stream. Splitters route voices / sub mixes to several destinations (MHGU
 // sends every voice through one). Effects: buffer mixer (1), Aux (2: send / return rings through which the game runs
 // its own CPU-side effects), reverb (4) and I3DL2 reverb (5), the types MHGU uses; others are ignored.
+#include <stdatomic.h>
+static _Atomic float device_volume = 1.0f;
+
 #define WB_COUNT 4
 #define MIXBUF_MAX 24
 #define HIST 4
@@ -151,7 +153,7 @@ static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ?
 
 static int audio_trace(void) {
     static int level = -1;
-    if (level < 0) level = getenv("MHGU_AUDIO_TRACE") ? atoi(getenv("MHGU_AUDIO_TRACE")) : 0;
+    if (level < 0) level = getenv("NABBIT_AUDIO_TRACE") ? atoi(getenv("NABBIT_AUDIO_TRACE")) : 0;
     return level;
 }
 
@@ -159,7 +161,7 @@ static int audio_trace(void) {
 // voice, hundreds of times a second (1% of the game's audio thread)
 static int audio_log(void) {
     static int on = -1;
-    if (on < 0) on = getenv("MHGU_AUDIO_LOG") ? 1 : 0;
+    if (on < 0) on = getenv("NABBIT_AUDIO_LOG") ? 1 : 0;
     return on;
 }
 
@@ -994,9 +996,9 @@ static void fx_order(Renderer *r) {
 static void apply_effects(Renderer *r, int32_t mix_id, Mix *m) {
     uint32_t N = r->sample_count;
     static int no_aux = -1, no_reverb = -1, toggle = -1;
-    if (no_aux < 0) no_aux = getenv("MHGU_NO_AUX") ? 1 : 0;
-    if (no_reverb < 0) no_reverb = getenv("MHGU_NO_REVERB") ? 1 : 0;
-    if (toggle < 0) toggle = getenv("MHGU_REVERB_TOGGLE") ? atoi(getenv("MHGU_REVERB_TOGGLE")) : 0;
+    if (no_aux < 0) no_aux = getenv("NABBIT_NO_AUX") ? 1 : 0;
+    if (no_reverb < 0) no_reverb = getenv("NABBIT_NO_REVERB") ? 1 : 0;
+    if (toggle < 0) toggle = getenv("NABBIT_REVERB_TOGGLE") ? atoi(getenv("NABBIT_REVERB_TOGGLE")) : 0;
     for (uint32_t q = 0; q < r->nseq; q++) {
         if (r->fx_seq_mix[q] != mix_id) continue;
         {
@@ -1041,7 +1043,7 @@ static double hf[1024];
 // One frame of the device sink's six channels (FL FR FC LFE BL BR, as SDL's 5.1), interleaved, 1.0 = full scale
 // (not clamped: to_device does that after the stereo fold)
 static void render_frame(Renderer *r, float *sink) {
-    if (hf_log < 0) hf_log = getenv("MHGU_AUDIO_HF") ? 1 : 0;
+    if (hf_log < 0) hf_log = getenv("NABBIT_AUDIO_HF") ? 1 : 0;
     uint32_t N = r->sample_count;
     if (r->fx_dirty) fx_order(r), r->fx_dirty = false;
     for (uint32_t m = 0; m < r->nmix; m++)
@@ -1123,7 +1125,7 @@ static void render_frame(Renderer *r, float *sink) {
             }
             if (vtr && !routed) vtr->unrouted += got;
             if (!dst) continue;
-            if (solo == -2) solo = getenv("MHGU_AUDIO_SOLO") ? atoi(getenv("MHGU_AUDIO_SOLO")) : -1;
+            if (solo == -2) solo = getenv("NABBIT_AUDIO_SOLO") ? atoi(getenv("NABBIT_AUDIO_SOLO")) : -1;
             if (solo >= 0 && (int)vi != solo) continue;
             for (uint32_t b = 0; b < dst->bufs && b < MIXBUF_MAX; b++) {
                 float g0 = v->prev_volume * cr->prev[b], g1 = v->volume * cr->mix[b];
@@ -1219,7 +1221,7 @@ static void to_device(const float *sink, float *out, uint32_t n, int channels) {
     }
 }
 
-static int output_channels(void) { return config_audio_output() == AUDIO_OUT_51 ? 6 : 2; }
+static int output_channels(void) { return 2; }
 static void apply_gain(SDL_AudioStream *st);
 
 // SDL's audio, started (both services call this). Android: SDL opens AAudio with 20 ms periods unless told otherwise,
@@ -1240,7 +1242,7 @@ static bool audio_start(void) {
 // is plugged in, 0 while it isn't (no fallback to another device: sound comes back when it does). A device plugged
 // in again gets a new id, which is how the polling threads notice it.
 static SDL_AudioDeviceID wanted_device(char *name, size_t size) {
-    config_audio_device(name, size);
+    if (size) name[0] = 0;
     if (!*name || !SDL_strcasecmp(name, "Default")) return SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
     int n = 0;
     SDL_AudioDeviceID *ids = SDL_GetAudioPlaybackDevices(&n), id = 0;  // (not the unplugged ones)
@@ -1301,8 +1303,8 @@ static Pacing pacing(Renderer *r, uint32_t N) {
 // Output gain: menu volume times MHGU_AUDIO_GAIN (applied live).
 static void apply_gain(SDL_AudioStream *st) {
     static double env = -1;
-    if (env < 0) env = getenv("MHGU_AUDIO_GAIN") ? atof(getenv("MHGU_AUDIO_GAIN")) : 1.0;
-    float g = (float)env * config_audio_gain();
+    if (env < 0) env = getenv("NABBIT_AUDIO_GAIN") ? atof(getenv("NABBIT_AUDIO_GAIN")) : 1.0;
+    float g = (float)env * (atomic_load(&device_volume) * nabbit_applet_audio_gain());
     if (st && SDL_GetAudioStreamGain(st) != g) SDL_SetAudioStreamGain(st, g);
 }
 
@@ -1335,11 +1337,11 @@ static void *renderer_tick(void *arg) {
     while (!r->quit) {
         uint64_t t = plat_now_ns();
         if (r->output) {  // [Audio] Output or Device changed in the settings menu, or the chosen device (un)plugged
-            char name[sizeof g_config.audio_device];
+            char name[256];
             SDL_AudioDeviceID dev = r->dev;
             if (t >= dev_poll) dev = wanted_device(name, sizeof name), dev_poll = t + DEVICE_POLL_NS;
             if (output_channels() != r->out_ch || dev != r->dev) {
-                if (dev == r->dev) config_audio_device(name, sizeof name);
+                if (dev == r->dev) name[0] = 0;
                 open_stream(r, output_channels(), dev, name);
                 p = pacing(r, N);
                 primed = !r->stream, next = 0;
@@ -1362,7 +1364,7 @@ static void *renderer_tick(void *arg) {
         }
         int64_t queued = r->stream && r->vt ? queued_frames(r) : -1;
         pthread_mutex_lock(&r->lock);
-        bool held = pause_held();  // (Pause/Suspend: silence, every voice where it is until the game runs again)
+        bool held = false;  // (Pause/Suspend: silence, every voice where it is until the game runs again)
         if (r->state == 0 && !held) {
             double t0 = r->vt ? now_ms() : 0;
             render_frame(r, sink);
@@ -1493,7 +1495,7 @@ static void update_voice(Renderer *r, Voice *v, const uint8_t *p, uint8_t *out) 
             wb->sent = 0;
             if (r->vt) vt_open(r, vi, v, wb);
             static int dumped;
-            if (getenv("MHGU_AUDIO_DUMPWB") && !dumped && wb->size > 0x100000 && v->fmt == 6 && v->ds_addr) {
+            if (getenv("NABBIT_AUDIO_DUMPWB") && !dumped && wb->size > 0x100000 && v->fmt == 6 && v->ds_addr) {
                 dumped = 1;
                 FILE *f = fopen("build/wb_dump.bin", "wb");
                 if (f) {
@@ -1558,7 +1560,9 @@ static void update_mix(Renderer *r, const uint8_t *p, int id) {
 // RequestUpdate: input is an UpdateDataHeader + sections; write a matching output.
 static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
     IpcBuf *in = in_buf(req, 0), *out = out_buf(req, 0);
-    if (!in || !out || !in->size || !out->size) return;
+    if (!in || !out || !nabbit_audio_update(BUFP(in), in->size, out->size,
+            r->revision, r->voices, r->effects, r->nmix, r->sinks))
+        FATAL("invalid audio renderer update\n");
     const uint8_t *ip = (const uint8_t *)G2H((uint32_t)in->addr);
     uint8_t *op = (uint8_t *)G2H((uint32_t)out->addr);
     const uint32_t *h = (const uint32_t *)ip;
@@ -1567,7 +1571,7 @@ static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
     {
         static int dump_n = -1;
         static long count;
-        if (dump_n < 0) dump_n = getenv("MHGU_AUDIO_DUMP") ? 1 : 0;
+        if (dump_n < 0) dump_n = getenv("NABBIT_AUDIO_DUMP") ? 1 : 0;
         count++;
         if (dump_n && (count == 300 || count == 2000 || count == 6000 || count == 12000)) {
             char path[64];
@@ -1660,7 +1664,8 @@ static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
             if (*(const uint32_t *)q != 0x49444E53) break;  // 'SNDI'
             int32_t id = *(const int32_t *)(q + 4);
             uint32_t n = *(const uint32_t *)(q + 12);
-            if (n > 256) n = 256;
+            if (n > 256 || (uint64_t)(end - q) < 28 + (uint64_t)n * 4)
+                FATAL("invalid audio splitter destinations\n");
             if (id >= 0 && (uint32_t)id < r->splitters) {
                 SplitInfo *s = &r->spl[id];
                 s->dest = realloc(s->dest, (n ? n : 1) * sizeof *s->dest);
@@ -1732,19 +1737,19 @@ static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
 }
 
 static void renderer_open_output(Renderer *r) {
-    if (getenv("MHGU_AUDIO_WAV")) {
-        r->wav = fopen(getenv("MHGU_AUDIO_WAV"), "wb");
+    if (getenv("NABBIT_AUDIO_WAV")) {
+        r->wav = fopen(getenv("NABBIT_AUDIO_WAV"), "wb");
         r->wav_ch = output_channels();
         if (r->wav) wav_header(r->wav, 0, r->wav_ch);
     }
-    if (getenv("MHGU_NO_AUDIO") && strcmp(getenv("MHGU_NO_AUDIO"), "0")) return;
+    if (getenv("NABBIT_NO_AUDIO") && strcmp(getenv("NABBIT_NO_AUDIO"), "0")) return;
     if (!audio_start()) { LOG("[audren] SDL audio init failed: %s\n", SDL_GetError()); return; }
     r->output = true;
     int n = 0;
     SDL_AudioDeviceID *ids = SDL_GetAudioPlaybackDevices(&n);
     for (int i = 0; ids && i < n; i++) LOG("[audren] playback device %d: %s\n", i + 1, SDL_GetAudioDeviceName(ids[i]));
     SDL_free(ids);
-    char name[sizeof g_config.audio_device];
+    char name[256];
     SDL_AudioDeviceID dev = wanted_device(name, sizeof name);
     open_stream(r, output_channels(), dev, name);
 }
@@ -1762,7 +1767,7 @@ static void audio_renderer(Service *s, IpcReq *req, IpcResp *resp) {
     case 7: resp->copy_handles[resp->ncopy++] = r->event_r; break;
     case 8: break;
     case 9: OUT(uint32_t, 0) = 100; resp_size(resp, 4); break;
-    default: LOG("[audren] IAudioRenderer cmd %u (ok)\n", req->cmd);
+    default: FATAL("unimplemented audio renderer command %u\n", req->cmd);
     }
 }
 
@@ -1789,8 +1794,16 @@ static void audio_device(Service *s, IpcReq *req, IpcResp *resp) {
     }
     case 4: case 11: case 12: resp->copy_handles[resp->ncopy++] = new_event_handle(); break;
     case 5: OUT(uint32_t, 0) = 2; resp_size(resp, 4); break;  // GetActiveChannelCount
-    case 8: OUT(float, 0) = 1.0f; resp_size(resp, 4); break;
-    default: break;
+    case 1: case 7: {
+        if (req->data_size < 4) FATAL("missing audio device volume\n");
+        float volume = IN(float, 0);
+        if (!isfinite(volume) || volume < 0.0f)
+            FATAL("invalid audio device volume %g (%08x), payload %u bytes\n", volume, IN(uint32_t, 0), req->data_size);
+        atomic_store(&device_volume, volume);
+        break;
+    }
+    case 2: case 8: OUT(float, 0) = atomic_load(&device_volume); resp_size(resp, 4); break;
+    default: FATAL("unimplemented audio device command %u\n", req->cmd);
     }
 }
 
@@ -1801,7 +1814,10 @@ SERVICE("audren:u", audren_u) {
     (void)s;
     switch (req->cmd) {
     case 0: {  // OpenAudioRenderer(params, work size, aruid, pid, transfer mem, process)
+        if (!nabbit_audio_parameters(req->data, req->data_size))
+            FATAL("unsupported audio renderer configuration\n");
         Renderer *r = calloc(1, sizeof *r);
+        if (!r) FATAL("cannot allocate audio renderer\n");
         const uint32_t *p = (const uint32_t *)req->data;
         r->sample_rate = p[0]; r->sample_count = p[1]; r->mix_buffers = p[2]; r->submixes = p[3];
         r->voices = p[4]; r->sinks = p[5]; r->effects = p[6]; r->perf_frames = p[7];
@@ -1833,9 +1849,13 @@ SERVICE("audren:u", audren_u) {
         ipc_return_object(resp, service_new("IAudioRenderer", audio_renderer, r));
         break;
     }
-    case 1: OUT(uint64_t, 0) = 0x1000000; resp_size(resp, 8); break;  // GetWorkBufferSize: 16 MB
+    case 1:
+        // Mixing state lives on the host; retain one transfer-memory page for the ABI
+        if (!nabbit_audio_parameters(req->data, req->data_size))
+            FATAL("unsupported audio work-buffer configuration\n");
+        OUT(uint64_t, 0) = 0x1000; resp_size(resp, 8); break;
     case 2: case 4: ipc_return_object(resp, service_new("IAudioDevice", audio_device, NULL)); break;
-    default: LOG("[audren] cmd %u (ok)\n", req->cmd);
+    default: FATAL("unimplemented audio manager command %u\n", req->cmd);
     }
 }
 
@@ -1938,7 +1958,7 @@ static void *audout_thread(void *arg) {
     uint64_t dev_poll = plat_now_ns() + DEVICE_POLL_NS;
     while (!a->quit) {
         if (a->output && plat_now_ns() >= dev_poll) {  // [Audio] Device changed, or the chosen device (un)plugged
-            char name[sizeof g_config.audio_device];
+            char name[256];
             SDL_AudioDeviceID dev = wanted_device(name, sizeof name);
             if (dev != a->dev) audout_open(a, dev, name);
             dev_poll = plat_now_ns() + DEVICE_POLL_NS;
@@ -2032,7 +2052,7 @@ static void audio_out(Service *s, IpcReq *req, IpcResp *resp) {
     case 11: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;
     case 12: break;
     case 13: OUT(float, 0) = 1.0f; resp_size(resp, 4); break;
-    default: LOG("[audout] IAudioOut cmd %u (ok)\n", req->cmd);
+    default: FATAL("unimplemented audio output command %u\n", req->cmd);
     }
 }
 
@@ -2054,9 +2074,9 @@ SERVICE("audout:u", audout_u) {
         a->state = 1;
         pthread_mutex_init(&a->lock, NULL);
         a->event = kernel_create_event_pair(&a->ev_w, &a->ev_r);
-        if (getenv("MHGU_AUDOUT_WAV")) a->wav = fopen(getenv("MHGU_AUDOUT_WAV"), "wb");
-        if (!(getenv("MHGU_NO_AUDIO") && strcmp(getenv("MHGU_NO_AUDIO"), "0")) && audio_start()) {
-            char name[sizeof g_config.audio_device];
+        if (getenv("NABBIT_AUDOUT_WAV")) a->wav = fopen(getenv("NABBIT_AUDOUT_WAV"), "wb");
+        if (!(getenv("NABBIT_NO_AUDIO") && strcmp(getenv("NABBIT_NO_AUDIO"), "0")) && audio_start()) {
+            char name[256];
             SDL_AudioDeviceID dev = wanted_device(name, sizeof name);
             audout_open(a, dev, name);
             a->output = true;
@@ -2076,6 +2096,6 @@ SERVICE("audout:u", audout_u) {
         LOG("[audout] opened %u Hz, %u ch\n", a->rate, a->channels);
         break;
     }
-    default: LOG("[audout] cmd %u (ok)\n", req->cmd);
+    default: FATAL("unimplemented audio output manager command %u\n", req->cmd);
     }
 }

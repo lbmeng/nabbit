@@ -42,6 +42,7 @@ target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_options(nabbit-game PRIVATE -static "-Wl,--stack,268435456")
 target_link_libraries(nabbit-game PRIVATE bcrypt winpthread)
 include("${CMAKE_SOURCE_DIR}/cmake/GameGraphics.cmake")
+nabbit_add_game_audio()
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${GAME_BACKEND}/LICENSE"
     "$<TARGET_FILE_DIR:nabbit-game>/MHGURecomp-LICENSE.txt" VERBATIM)

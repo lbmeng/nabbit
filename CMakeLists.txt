@@ -19,6 +19,7 @@ find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 string(TOLOWER "${CMAKE_SYSTEM_NAME}" NABBIT_PLATFORM)
 
 include(CTest)
+include(cmake/GameAudio.cmake)
 if(BUILD_TESTING)
   add_executable(nabbit-rbit-tests tests/arm_rbit_tests.c)
   target_include_directories(nabbit-rbit-tests PRIVATE third_party/mhgu/runtime)
