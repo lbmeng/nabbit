@@ -35,7 +35,9 @@ void nabbit_ui_run(void)
     for (;;) {
         while (SDL_PollEvent(&event))
             if (event.type == SDL_EVENT_QUIT)
-                rt_exit(0);
+                nabbit_applet_request_exit();
+        if (nabbit_applet_exit_ready())
+            rt_exit(0);
         uint64_t buttons = 0;
         int32_t sticks[4] = {0};
         buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL), SDL_GetMouseState(NULL, NULL),

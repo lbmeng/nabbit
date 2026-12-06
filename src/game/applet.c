@@ -9,6 +9,8 @@ const uint8_t nabbit_user_id[16] = {'N', 'S', 'M', 'B', 'U', 'D', 'P', 'C', 1, 0
 static KEvent *focus_event;
 static uint32_t focus_handle;
 static bool pending_focus = true;
+static bool exit_requested, pending_exit;
+static unsigned exit_locks;
 static uint32_t performance_configuration[2] = {0x92220008, 0x92220008};
 static uint32_t self_settings[128];
 static _Atomic float main_volume = 1.0f, library_volume = 1.0f;
@@ -16,6 +18,25 @@ static _Atomic float main_volume = 1.0f, library_volume = 1.0f;
 float nabbit_applet_audio_gain(void)
 {
     return atomic_load(&main_volume);
+}
+
+void nabbit_applet_request_exit(void)
+{
+    pthread_mutex_lock(&g_klock);
+    if (!exit_requested) {
+        exit_requested = pending_exit = true;
+        if (focus_event)
+            kernel_signal(focus_event);
+    }
+    pthread_mutex_unlock(&g_klock);
+}
+
+bool nabbit_applet_exit_ready(void)
+{
+    pthread_mutex_lock(&g_klock);
+    bool ready = exit_requested && !exit_locks;
+    pthread_mutex_unlock(&g_klock);
+    return ready;
 }
 
 static void unknown(Service *service, IpcReq *request)
@@ -75,7 +96,12 @@ static void common_state(Service *service, IpcReq *req, IpcResp *resp)
         break;
     case 1:
         pthread_mutex_lock(&g_klock);
-        if (pending_focus) {
+        if (pending_exit) {
+            OUT(uint32_t, 0) = 4;
+            resp_size(resp, 4);
+            pending_exit = false;
+            focus_event->signaled = pending_focus;
+        } else if (pending_focus) {
             OUT(uint32_t, 0) = 15;
             resp_size(resp, 4);
             pending_focus = false;
@@ -116,6 +142,18 @@ static void self_controller(Service *service, IpcReq *req, IpcResp *resp)
     switch (req->cmd) {
     case 0:
         exit(0);
+    case 1:
+        pthread_mutex_lock(&g_klock);
+        ++exit_locks;
+        pthread_mutex_unlock(&g_klock);
+        break;
+    case 2:
+        pthread_mutex_lock(&g_klock);
+        if (!exit_locks)
+            FATAL("unbalanced applet exit unlock\n");
+        --exit_locks;
+        pthread_mutex_unlock(&g_klock);
+        break;
     case 9:
         resp->copy_handles[resp->ncopy++] = event_handle(true);
         break;

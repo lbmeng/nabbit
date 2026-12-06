@@ -165,6 +165,24 @@ static void check_application_services(Cpu *cpu)
     response = (IpcResp){0};
     reports->handler(reports, &report, &response);
     CHECK(response.result == 0 && LD32(cpu->tpidruro + 0x110) == 0x12345678);
+
+    response = call_service(proxy, 1, NULL, 0);
+    Service *self = response.objects[0];
+    call_service(self, 1, NULL, 0);
+    call_service(self, 1, NULL, 0);
+    nabbit_applet_request_exit();
+    CHECK(!nabbit_applet_exit_ready());
+    response = call_service(common, 0, NULL, 0);
+    CHECK(handle_get(response.copy_handles[0])->signaled);
+    response = call_service(common, 1, NULL, 0);
+    CHECK(response.result == 0 && *(uint32_t *)response.data == 4);
+    call_service(self, 2, NULL, 0);
+    CHECK(!nabbit_applet_exit_ready());
+    call_service(self, 2, NULL, 0);
+    CHECK(nabbit_applet_exit_ready());
+    nabbit_applet_request_exit();
+    response = call_service(common, 1, NULL, 0);
+    CHECK(response.result == (128 | 3 << 9));
 }
 
 static void check_input_services(Cpu *cpu)
