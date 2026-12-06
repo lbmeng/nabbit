@@ -9,6 +9,7 @@ static struct {
     HostFn function;
 } slots[HOST_LIMIT];
 static unsigned count;
+static int trace_nvn = -1;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t heap_next = HLE_HEAP;
 
@@ -81,12 +82,14 @@ bool nabbit_host_call(Cpu *cpu)
     pthread_mutex_lock(&lock);
     if ((cpu->pc - HOST_BASE) % 16 || index >= count)
         FATAL("invalid host procedure address\n");
+    if (trace_nvn < 0)
+        trace_nvn = getenv("NABBIT_TRACE_NVN") != NULL;
     HostFn function = slots[index].function;
     const char *name = slots[index].name;
     pthread_mutex_unlock(&lock);
     if (!function)
         FATAL("unimplemented NVN procedure %s\n", name);
-    if (ENV("NABBIT_TRACE_NVN"))
+    if (trace_nvn)
         LOG("[nvn] %s r0=%08x r1=%08x r2=%08x r3=%08x lr=%08x\n", name, cpu->r[0], cpu->r[1],
             cpu->r[2], cpu->r[3], cpu->r[14]);
     function(cpu);
