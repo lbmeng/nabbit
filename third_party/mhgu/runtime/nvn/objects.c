@@ -498,15 +498,15 @@ NVN(nvnSamplerBuilderGetReductionFilter) { RET(SD->reduction); }
 NVN(nvnSamplerBuilderGetLodSnap) { RETF(0); }
 
 NVN(nvnSamplerInitialize) {
-    NvnSamplerDesc *d = malloc(sizeof *d);
+    _Static_assert(sizeof(NvnSamplerDesc) <= 0x60, "sampler guest storage");
+    NvnSamplerDesc *d = (NvnSamplerDesc *)AP(0);
     *d = *(NvnSamplerDesc *)(AP(1) + 8);
     d->backend = NULL;
-    SET_HOST(A(0), d);
     RET(1);
 }
-NVN(nvnSamplerFinalize) { free(HOST(NvnSamplerDesc, A(0))); SET_HOST(A(0), 0); }
+NVN(nvnSamplerFinalize) { memset(AP(0), 0, sizeof(NvnSamplerDesc)); }
 NVN(nvnSamplerSetDebugLabel) { (void)c; }
-#define SMP HOST(NvnSamplerDesc, A(0))
+#define SMP ((NvnSamplerDesc *)AP(0))
 NVN(nvnSamplerGetMinMagFilter) { *(uint32_t *)AP(1) = SMP->min_filter; *(uint32_t *)AP(2) = SMP->mag_filter; }
 NVN(nvnSamplerGetWrapMode) { for (int i = 0; i < 3; i++) *(uint32_t *)AP(1 + i) = SMP->wrap[i]; }
 NVN(nvnSamplerGetLodClamp) { *(float *)AP(1) = SMP->lod_min; *(float *)AP(2) = SMP->lod_max; }
@@ -518,7 +518,7 @@ NVN(nvnSamplerGetBorderColorui) { memcpy(AP(1), SMP->border, 16); }
 NVN(nvnSamplerGetMaxAnisotropy) { RETF(SMP->max_aniso); }
 NVN(nvnSamplerGetReductionFilter) { RET(SMP->reduction); }
 NVN(nvnSamplerCompare) {
-    RET(memcmp(HOST(NvnSamplerDesc, A(0)), HOST(NvnSamplerDesc, A(1)), offsetof(NvnSamplerDesc, backend)) == 0);
+    RET(memcmp(((NvnSamplerDesc *)AP(0)), ((NvnSamplerDesc *)AP(1)), offsetof(NvnSamplerDesc, backend)) == 0);
 }
 NVN(nvnSamplerGetDebugID) { RET64(A(0)); }
 
@@ -598,7 +598,7 @@ NVN(nvnSamplerPoolGetSize) { RET(G(uint32_t, A(0), 24)); }
 NVN(nvnSamplerPoolRegisterSampler) {
     NvnDescPool *d = HOST(NvnDescPool, A(0));
     int id = (int)A(1);
-    if (id >= 0 && id < d->count) ((NvnSamplerDesc *)d->entries)[id] = *HOST(NvnSamplerDesc, A(2));
+    if (id >= 0 && id < d->count) ((NvnSamplerDesc *)d->entries)[id] = *((NvnSamplerDesc *)AP(2));
 }
 NVN(nvnSamplerPoolRegisterSamplerBuilder) {
     NvnDescPool *d = HOST(NvnDescPool, A(0));
