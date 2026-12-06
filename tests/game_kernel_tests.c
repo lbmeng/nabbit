@@ -144,6 +144,17 @@ static void check_application_services(Cpu *cpu)
     CHECK(*(float *)response.data == 0.5f && nabbit_applet_audio_gain() == 0.5f);
     response = call_service(audio, 2, NULL, 0);
     CHECK(*(float *)response.data == 0.25f);
+
+    response = call_service(service_lookup("mii:e"), 0, NULL, 0);
+    CHECK(response.nobjects == 1);
+    Service *mii = response.objects[0];
+    uint32_t source = 1;
+    response = call_service(mii, 2, &source, sizeof source);
+    CHECK(response.data_size == 4 && *(uint32_t *)response.data == 0);
+    response = call_service(mii, 0, &source, sizeof source);
+    CHECK(response.data_size == 1 && response.data[0] == 0);
+    response = call_service(mii, 1, NULL, 0);
+    CHECK(response.data_size == 1 && response.data[0] == 0);
 }
 
 static void check_input_services(Cpu *cpu)
