@@ -95,6 +95,21 @@ SERVICE("mii:u", mii_user_manager)
     mii_manager(s, req, resp);
 }
 
+SERVICE("prepo:u", play_reports)
+{
+    (void)resp;
+    switch (req->cmd) {
+    case 10101:
+        if (req->data_size < 16 || req->nx != 1 || req->na != 1)
+            FATAL("invalid play report request\n");
+        // The standalone host has no telemetry transport or report persistence
+        LOG("[prepo] discarded local play report\n");
+        break;
+    default:
+        unsupported(s, req);
+    }
+}
+
 static void parental_service(Service *service, IpcReq *req, IpcResp *resp)
 {
     switch (req->cmd) {

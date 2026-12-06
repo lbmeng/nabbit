@@ -155,6 +155,16 @@ static void check_application_services(Cpu *cpu)
     CHECK(response.data_size == 1 && response.data[0] == 0);
     response = call_service(mii, 1, NULL, 0);
     CHECK(response.data_size == 1 && response.data[0] == 0);
+
+    Service *reports = service_lookup("prepo:u");
+    IpcReq report = {
+        .cmd = 10101, .data = (const uint8_t *)&source, .data_size = 16, .nx = 1, .na = 1};
+    report.x[0] = (IpcBuf){cpu->tpidruro + 0x100, 8};
+    report.a[0] = (IpcBuf){cpu->tpidruro + 0x110, 16};
+    ST32(cpu->tpidruro + 0x110, 0x12345678);
+    response = (IpcResp){0};
+    reports->handler(reports, &report, &response);
+    CHECK(response.result == 0 && LD32(cpu->tpidruro + 0x110) == 0x12345678);
 }
 
 static void check_input_services(Cpu *cpu)
