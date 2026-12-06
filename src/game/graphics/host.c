@@ -3,6 +3,7 @@
 
 #include "rt.h"
 #include "controls.h"
+#include "input_replay.h"
 #include "nvn/vulkan/hdr.h"
 
 Config g_config = {.msaa = 1};
@@ -32,17 +33,42 @@ void nabbit_ui_init(void)
 void nabbit_ui_run(void)
 {
     SDL_Event event;
+    InputReplay *replay = NULL;
+    const char *replay_path = getenv("NABBIT_INPUT_REPLAY");
+    if (replay_path) {
+        FILE *stream = fopen(replay_path, "rb");
+        if (!stream)
+            FATAL("cannot open input replay\n");
+        const char *error;
+        replay = input_replay_read(stream, &error);
+        fclose(stream);
+        if (!replay)
+            FATAL("input replay: %s\n", error);
+        LOG("[input] frame-based replay enabled\n");
+    }
+    uint64_t previous_buttons = 0;
     for (;;) {
         while (SDL_PollEvent(&event))
             if (event.type == SDL_EVENT_QUIT)
                 nabbit_applet_request_exit();
-        if (nabbit_applet_exit_ready())
+        if (nabbit_applet_exit_ready()) {
+            input_replay_free(replay);
             rt_exit(0);
+        }
         uint64_t buttons = 0;
         int32_t sticks[4] = {0};
-        buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL), SDL_GetMouseState(NULL, NULL),
-                                       (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0,
-                                       sticks);
+        if (!replay) {
+            buttons = nabbit_controls_read(
+                SDL_GetKeyboardState(NULL), SDL_GetMouseState(NULL, NULL),
+                (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0, sticks);
+        }
+        if (replay) {
+            buttons = input_replay_buttons(replay, g_present_count);
+            if (buttons != previous_buttons)
+                LOG("[input] replay frame %llu buttons %#llx\n",
+                    (unsigned long long)g_present_count, (unsigned long long)buttons);
+            previous_buttons = buttons;
+        }
         nabbit_input_update(buttons, sticks);
         SDL_Delay(8);
     }

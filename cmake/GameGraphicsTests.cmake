@@ -2,6 +2,9 @@ add_executable(nabbit-controls-tests tests/game_controls_tests.c)
 target_include_directories(nabbit-controls-tests PRIVATE src/game)
 target_link_libraries(nabbit-controls-tests PRIVATE SDL3::SDL3-static)
 add_test(NAME game-default-controls COMMAND nabbit-controls-tests)
+add_executable(nabbit-input-replay-tests tests/game_input_replay_tests.c src/game/input_replay.c)
+target_include_directories(nabbit-input-replay-tests PRIVATE src/game)
+add_test(NAME game-input-replay COMMAND nabbit-input-replay-tests)
 add_executable(nabbit-textures-tests tests/game_texture_lifetime_tests.c
   "${GAME_BACKEND}/runtime/nvn/nvn_args.c" "${GAME_BACKEND}/runtime/nvn/tegra.c"
   "${GAME_BACKEND}/runtime/nvn/formats.c")

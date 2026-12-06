@@ -50,10 +50,21 @@ static void publish_motion(uint32_t ring)
 void nabbit_input_update(uint64_t buttons, const int32_t sticks[4])
 {
     KEvent *changed = NULL;
+    static int trace = -1;
+    static uint64_t previous_buttons = UINT64_MAX;
+    static bool previous_connected;
+    if (trace < 0)
+        trace = getenv("NABBIT_TRACE_INPUT") != NULL;
     pthread_mutex_lock(&input_lock);
     if (mapped_address) {
         uint32_t pad = mapped_address + NPAD_OFFSET;
         bool connected = active && player_one && (supported_styles & 1);
+        if (trace && (buttons != previous_buttons || connected != previous_connected)) {
+            LOG("[input] shared %08x connected %u styles %#x buttons %#llx\n", mapped_address,
+                connected, supported_styles, (unsigned long long)buttons);
+            previous_buttons = buttons;
+            previous_connected = connected;
+        }
         if (LD32(pad) != (uint32_t)connected)
             changed = style_events[0];
         ST32(pad, connected ? 1 : 0);

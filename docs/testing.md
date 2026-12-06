@@ -81,3 +81,14 @@ python3 -m pip install unicorn==2.1.4
 python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
   --clang clang-21 --objcopy llvm-objcopy-21
 ```
+
+## Input replay
+
+Set `NABBIT_INPUT_REPLAY` to an absolute local file path for automated input.
+Each line contains `start_frame duration button_mask`. `600 20 0xc0` holds
+L/R for 20 presented frames starting at frame 600. A is `0x1`, right is
+`0x4000`. Blank lines and `#` comments are allowed. Up to 4096 spans must be
+ordered and non-overlapping. Buttons are released outside spans. Replay
+replaces keyboard and mouse input regardless of focus and is disabled by default.
+`NABBIT_TRACE_INPUT=1` logs HID connections and button changes. Presented
+frame counts do not make guest thread scheduling or simulation deterministic.
