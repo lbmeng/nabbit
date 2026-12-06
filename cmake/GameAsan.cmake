@@ -1,0 +1,12 @@
+# Keep the generated game code uninstrumented and let ASan own host faults
+function(nabbit_enable_game_asan executable runner)
+  set_property(SOURCE "${runner}" APPEND PROPERTY COMPILE_DEFINITIONS NABBIT_GAME_ASAN)
+  foreach(target IN LISTS ARGN)
+    target_compile_options("${target}" PRIVATE -fsanitize=address -g -fno-omit-frame-pointer)
+  endforeach()
+  target_link_options("${executable}" PRIVATE -fsanitize=address)
+  if(WIN32)
+    include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsAsan.cmake")
+    nabbit_stage_windows_asan("${executable}")
+  endif()
+endfunction()

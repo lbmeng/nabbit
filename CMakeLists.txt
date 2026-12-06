@@ -24,6 +24,8 @@ if(BUILD_TESTING)
   add_executable(nabbit-rbit-tests tests/arm_rbit_tests.c)
   target_include_directories(nabbit-rbit-tests PRIVATE third_party/mhgu/runtime)
   add_test(NAME arm-rbit COMMAND nabbit-rbit-tests)
+  add_test(NAME windows-asan-runtime COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_windows_asan.py" "${CMAKE_COMMAND}")
   file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp")
   file(CHMOD "${CMAKE_BINARY_DIR}/test-tmp" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
   add_test(NAME nso-inspection COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_nso.py")

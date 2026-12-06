@@ -43,6 +43,12 @@ target_link_options(nabbit-game PRIVATE -static "-Wl,--stack,268435456")
 target_link_libraries(nabbit-game PRIVATE bcrypt winpthread)
 include("${CMAKE_SOURCE_DIR}/cmake/GameGraphics.cmake")
 nabbit_add_game_audio()
+option(NABBIT_GAME_ASAN "Instrument game graphics and audio host code with AddressSanitizer" OFF)
+if(NABBIT_GAME_ASAN)
+  include("${CMAKE_SOURCE_DIR}/cmake/GameAsan.cmake")
+  nabbit_enable_game_asan(nabbit-game src/game/runner_${NABBIT_PLATFORM}.c
+    nabbit-game-graphics nabbit-game-audio)
+endif()
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${GAME_BACKEND}/LICENSE"
     "$<TARGET_FILE_DIR:nabbit-game>/MHGURecomp-LICENSE.txt" VERBATIM)

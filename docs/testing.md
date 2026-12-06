@@ -23,6 +23,7 @@ Selected tests in the tools build include the following.
 
 | CTest name | Coverage |
 | --- | --- |
+| `windows-asan-runtime` | Native and cross-hosted LLVM-MinGW DLL layouts, including incomplete installations |
 | `nso-inspection` | NSO/LZ4/NPDM, malformed inputs, CLI metadata |
 | `package-reading` | NSP/XCI bounds, hashes, names, streaming copies |
 | `content-selection` | CNMT content and base/patch matching |
@@ -40,6 +41,20 @@ requires Git to find tracked C and Python files before running the
 formatters.
 The Windows and Linux tool jobs use Ninja with LLVM-MinGW and Clang 21
 respectively. Both jobs use official NSTool binaries for synthetic imports.
+
+## AddressSanitizer probes
+
+Run the [standalone probe](building.md#addresssanitizer-builds). It
+executes instrumented code and checks poisoned stack redzones. On
+Windows also check all three staged runtime DLLs.
+
+```powershell
+foreach ($dll in 'libclang_rt.asan_dynamic-x86_64.dll', 'libc++.dll', 'libunwind.dll') {
+  if (!(Test-Path -LiteralPath "build/asan/$dll" -PathType Leaf)) {
+    throw "Missing ASan runtime dependency $dll"
+  }
+}
+```
 
 ## NEON differential tests
 

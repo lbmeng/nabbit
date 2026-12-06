@@ -10,6 +10,11 @@ static LONG CALLBACK guest_fault(EXCEPTION_POINTERS *exception)
 {
     if (exception->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
         uint64_t address = exception->ExceptionRecord->ExceptionInformation[1];
+#ifdef NABBIT_GAME_ASAN
+        // Let AddressSanitizer handle its own shadow-memory page faults
+        if (address < GUEST_BASE || address >= GUEST_BASE + GUEST_SPACE)
+            return EXCEPTION_CONTINUE_SEARCH;
+#endif
         if (address >= GUEST_BASE + HEAP_BASE
             && address < GUEST_BASE + HEAP_BASE + kernel_heap_size()) {
             MEMORY_BASIC_INFORMATION info;

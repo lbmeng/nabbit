@@ -12,6 +12,7 @@ for the optional target that uses an imported directory.
 | `build/tools` | Debug build and basic ROM-free tests |
 | `build/nstool` | Import backend and its dependencies |
 | `build/game` | Static game executable and generated images |
+| `build/asan` | Standalone AddressSanitizer probe |
 
 ## Prerequisites
 
@@ -194,6 +195,31 @@ extra time for the first build. The Windows game requires a Vulkan driver.
 The build generates an import library from `vulkan-1.dll`. Set
 `NABBIT_FETCH_VULKAN_HEADERS=ON` to download the pinned headers or pass
 `NABBIT_VULKAN_INCLUDE_DIR` pointing to an existing include directory.
+
+## AddressSanitizer builds
+
+For an imported game, add `"-DNABBIT_GAME_ASAN=ON"` to the game
+configuration and rebuild `nabbit-game`. This instruments host graphics
+and audio code, leaving generated game code uninstrumented. Turn the
+option off and relink before packaging. To test ASan without game
+files, run the standalone probe below.
+
+### Windows
+
+CMake looks for a complete set of LLVM-MinGW ASan, C++ and unwind DLLs
+in `x86_64-w64-mingw32/bin` and then `bin` under `LLVM_MINGW_ROOT`.
+It copies the selected set next to the executable. Set
+`ASAN_SYMBOLIZER_PATH` to the toolchain's `bin/llvm-symbolizer.exe` for
+symbolized stacks. Exceptions outside guest memory pass back to ASan.
+
+```powershell
+cmake -S tests/windows_asan -B build/asan -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Release" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT"
+cmake --build build/asan --parallel 4
+ctest --test-dir build/asan --no-tests=error --output-on-failure
+```
 
 ## Cross-compiling for Windows
 
