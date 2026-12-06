@@ -9,7 +9,7 @@ static uint32_t shared_handle, mapped_address, supported_styles = 0x1f;
 static uint32_t style_handles[10];
 static KEvent *style_events[10];
 static bool active, player_one = true, motion_active, fusion_enabled;
-static uint64_t sample, motion_sample, hold_type;
+static uint64_t sample, motion_sample, hold_type, handheld_mode;
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void publish_pad(uint32_t ring, uint64_t buttons, const int32_t sticks[4])
@@ -198,9 +198,18 @@ SERVICE("hid", hid)
         break;
     case 123:
     case 124:
-    case 128:
-    case 129:
+    case 126:
+    case 127:
         // Joy-Con assignment changes do not affect the single full-size pad
+        break;
+    case 128:
+        if (req->data_size < 16 || IN(uint64_t, 8) > 2)
+            FATAL("invalid handheld activation mode\n");
+        handheld_mode = IN(uint64_t, 8);
+        break;
+    case 129:
+        OUT(uint64_t, 0) = handheld_mode;
+        resp_size(resp, 8);
         break;
     case 200:
         OUT(uint32_t, 0) = 0;

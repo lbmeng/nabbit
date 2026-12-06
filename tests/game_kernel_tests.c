@@ -170,6 +170,12 @@ static void check_application_services(Cpu *cpu)
 static void check_input_services(Cpu *cpu)
 {
     Service *hid = service_lookup("hid");
+    uint64_t mode[] = {0, 2};
+    call_service(hid, 128, mode, sizeof mode);
+    IpcResp mode_response = call_service(hid, 129, NULL, 0);
+    CHECK(mode_response.data_size == 8 && *(uint64_t *)mode_response.data == 2);
+    CHECK(call_service(hid, 126, NULL, 0).result == 0);
+    CHECK(call_service(hid, 127, NULL, 0).result == 0);
     IpcResp response = call_service(hid, 0, NULL, 0);
     response = call_service(response.objects[0], 0, NULL, 0);
     CHECK(response.ncopy == 1);
