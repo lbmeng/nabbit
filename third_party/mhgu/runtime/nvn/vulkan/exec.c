@@ -28,6 +28,7 @@
 #include "hdr.h"
 #include "shaders.h"
 #include "vk.h"
+#include "graphics/storage_buffer.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
 #endif
@@ -2575,7 +2576,7 @@ static bool translate_core(Prog *p, bool quiet) {
     }
     if (!quiet && (p->vi->uses_gmem || p->fi->uses_gmem)) {
         static int n;
-        if (n++ < 10) LOG("[shader] program %llx/%llx reads global memory (not available: zeros)\n",
+        if (n++ < 10) LOG("[shader] program %llx/%llx reads mapped storage buffers\n",
                           (unsigned long long)p->code[0], (unsigned long long)p->code[1]);
     }
     save_glsl(p->vi->msl, p->code[0], "vs");
@@ -3982,6 +3983,26 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
     *out = (VkDescriptorImageInfo){smp, view, VK_IMAGE_LAYOUT_GENERAL};
 }
 
+static void storage_buffers(int stage, VkDescriptorBufferInfo *data, VkDescriptorBufferInfo *table) {
+    _Static_assert(GMAP_MAX == NABBIT_STORAGE_RANGES, "storage table capacity");
+    StorageRange ranges[NABBIT_STORAGE_RANGES];
+    for (unsigned i = 0; i < NABBIT_STORAGE_RANGES; ++i)
+        ranges[i] = (StorageRange){st.sbuf[stage][i].addr, st.sbuf[stage][i].size};
+    StorageMap map;
+    if (!storage_map_build(&map, ranges, HEAP_BASE, HEAP_MAX, g_vk.props.limits.maxStorageBufferRange))
+        FATAL("invalid shader storage buffer range\n");
+    VkSpan bytes = vk_transient(map.size ? map.size : 16, g_vk.props.limits.minStorageBufferOffsetAlignment);
+    memset(bytes.ptr, 0, map.size ? map.size : 16);
+    for (unsigned i = 0; i < map.entries[NABBIT_STORAGE_RANGES][0]; ++i) {
+        uint32_t *entry = map.entries[i];
+        uint32_t address = HEAP_BASE + entry[0];
+        if (!kernel_mapped(address, entry[1])) FATAL("unmapped shader storage buffer\n");
+        memcpy((uint8_t *)bytes.ptr + 4ull * entry[2], G2H(address), entry[1]);
+    }
+    *data = (VkDescriptorBufferInfo){bytes.buf, bytes.off, map.size ? map.size : 16};
+    *table = ubo_span(vk_transient_copy(map.entries, sizeof map.entries, 256), sizeof map.entries);
+}
+
 // Writes the descriptor set of one stage. gx..gz: compute group counts (driver constants).
 static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescriptorSetLayout layout, uint32_t set, int stage,
                                  ShaderInfo *si, uint32_t gx, uint32_t gy, uint32_t gz) {
@@ -3990,6 +4011,11 @@ static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescr
     VkDescriptorBufferInfo bi[MAX_BIND];
     VkDescriptorImageInfo ii[MAX_BIND];
     int n = 0, rs_write = -1;
+    VkDescriptorBufferInfo storage_data = {0}, storage_table = {0};
+    if (si->uses_gmem_map) {
+        if (si->uses_gmem_store) FATAL("shader storage-buffer writes are not implemented\n");
+        storage_buffers(stage, &storage_data, &storage_table);
+    }
     for (int i = 0; i < nbinds; i++) {
         const VkBindingInfo *b = &binds[i];
         if (b->set != set) continue;
@@ -4002,6 +4028,12 @@ static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescr
             w[n].pImageInfo = &ii[n];
         } else if (b->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b->binding < 17) {
             bi[n] = cbuf_info(stage, si, (int)b->binding, gx, gy, gz);
+            w[n].pBufferInfo = &bi[n];
+        } else if (b->binding == GMAP_BUFFER_INDEX && b->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && si->uses_gmem_map) {
+            bi[n] = storage_table;
+            w[n].pBufferInfo = &bi[n];
+        } else if (b->binding == GFAST_BUFFER_INDEX && b->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && si->uses_gmem_map) {
+            bi[n] = storage_data;
             w[n].pBufferInfo = &bi[n];
         } else if (b->binding == FSR_CAP_OUT_BINDING && b->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {  // (FSR capture)
             bi[n] = vk_fsr_cap_buffer();

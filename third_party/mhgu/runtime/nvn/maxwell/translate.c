@@ -1527,31 +1527,26 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
                            R(d == RZ ? RZ : d + k), k, R(d == RZ ? RZ : d + k));
                 }
             }
-        } else if (c->glsl) {  // gmem_.w[]: 32-bit words; sub-word accesses within the containing word
-            static const char *const gl_small[] = {
-                "(gmem_.w[uint(ga >> 2)] >> (uint(ga & 3ul) * 8u)) & 0xFFu",
-                "uint(sx8(gmem_.w[uint(ga >> 2)] >> (uint(ga & 3ul) * 8u)))",
-                "(gmem_.w[uint(ga >> 2)] >> (uint(ga & 2ul) * 8u)) & 0xFFFFu",
-                "uint(sx16(gmem_.w[uint(ga >> 2)] >> (uint(ga & 2ul) * 8u)))"};
-            if (!store) {
-                if (size < 4) {
-                    if (d != RZ) { c->reg_used[d] = 1; sp(&c->body, "      if (ok) r%d = %s; else r%d = 0u;\n", d, gl_small[size], d); }
-                } else {
-                    for (int k = 0; k < nw; k++)
-                        if (d != RZ && d + k < RZ) {
-                            c->reg_used[d + k] = 1;
-                            sp(&c->body, "      if (ok) r%d = gmem_.w[uint(ga >> 2) + %du]; else r%d = 0u;\n", d + k, k, d + k);
-                        }
+        } else if (c->glsl) {
+            if (store) fail(c, "graphics storage-buffer writes");
+            c->info->uses_gmem_map = true;
+            unsigned bytes = size < 2 ? 1 : size < 4 ? 2 : 4 * nw;
+            sp(&c->body, "      uint fw = ok ? gfind_range(uint(ga), %uu) : 0xFFFFFFFFu;\n", bytes);
+            static const char *const small[] = {
+                "(gfast_.w[fw] >> (uint(ga & 3ul) * 8u)) & 0xFFu",
+                "uint(sx8(gfast_.w[fw] >> (uint(ga & 3ul) * 8u)))",
+                "(gfast_.w[fw] >> (uint(ga & 2ul) * 8u)) & 0xFFFFu",
+                "uint(sx16(gfast_.w[fw] >> (uint(ga & 2ul) * 8u)))"};
+            if (size < 4) {
+                if (d != RZ) {
+                    c->reg_used[d] = 1;
+                    sp(&c->body, "      r%d = fw != 0xFFFFFFFFu ? %s : 0u;\n", d, small[size]);
                 }
             } else {
-                c->uses_gmem_store = true;
-                if (size < 4)
-                    sp(&c->body, "      if (ok) { uint wi = uint(ga >> 2); uint sh = uint(ga & %s) * 8u; atomicAnd(gmem_.w[wi], ~(0x%xu << sh)); "
-                       "atomicOr(gmem_.w[wi], (%s & 0x%xu) << sh); }\n", size < 2 ? "3ul" : "2ul", size < 2 ? 0xFFu : 0xFFFFu, R(d),
-                       size < 2 ? 0xFFu : 0xFFFFu);
-                else
-                    for (int k = 0; k < nw; k++)
-                        sp(&c->body, "      if (ok) gmem_.w[uint(ga >> 2) + %du] = %s;\n", k, R(d == RZ ? RZ : d + k));
+                for (int k = 0; k < nw && d != RZ && d + k < RZ; ++k) {
+                    c->reg_used[d + k] = 1;
+                    sp(&c->body, "      r%d = fw != 0xFFFFFFFFu ? gfast_.w[fw + %du] : 0u;\n", d + k, k);
+                }
             }
         } else if (!store) {
             if (size < 4) {
@@ -1881,6 +1876,10 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
         sp(&s, "layout(std140, set = %d, binding = %d) uniform GMap { uvec4 gmap[%d]; };\n", set, GMAP_BUFFER_INDEX, GMAP_MAX + 1);
         sp(&s, "layout(std430, set = %d, binding = %d) %sbuffer GFast { uint w[]; } gfast_;\n", set, GFAST_BUFFER_INDEX,
            c->uses_gmem_store ? "" : "readonly ");
+        sp(&s, "uint gfind_range(uint g, uint bytes) { uint n = min(gmap[%d].x, %du); "
+               "for (uint i = 0u; i < n; i++) { uint o = g - gmap[i].x; "
+               "if (g >= gmap[i].x && o <= gmap[i].y && bytes <= gmap[i].y - o) "
+               "return gmap[i].z + (o >> 2); } return 0xFFFFFFFFu; }\n", GMAP_MAX, GMAP_MAX);
         sp(&s, "uint gfind(uint g) { uint n = gmap[%d].x; for (uint i = 0u; i < n; i++) { uint o = g - gmap[i].x; "
                "if (g >= gmap[i].x && o < gmap[i].y) return gmap[i].z + (o >> 2); } return 0xFFFFFFFFu; }\n", GMAP_MAX);
     }

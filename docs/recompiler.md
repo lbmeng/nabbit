@@ -83,12 +83,15 @@ See [save generations](saves.md#save-generations) for how the host commits local
 ## NVN and Vulkan
 
 `src/game/hle_symbols.txt` replaces SDK NVN exports by name. Unknown host
-calls fail explicitly. `third_party/mhgu/runtime/nvn/` contains the pinned
-NVN objects/commands, Tegra texture layout, Maxwell translation, and Vulkan
-backend with Forge, menus, input prompts, and title-specific frame-rate hooks
-removed. HDR, upscaling, and extra anti-aliasing are disabled. The game keeps
-its drawing commands; SDL3 supplies the window and display events run at
-60 Hz without modifying guest frame-rate variables.
+calls fail. The pinned NVN/Tegra/Maxwell/Vulkan sources in
+`third_party/mhgu/runtime/nvn/` omit Forge, menus, input prompts, and
+title-specific frame-rate hooks. HDR, upscaling, and extra anti-aliasing
+are disabled. Global graphics-shader reads map NVN-bound storage ranges to
+submission-owned host data. Byte, halfword, word, and vector reads are
+supported; unmapped/out-of-range reads return zero. This supplies glyph
+vertex data. GPU storage writeback is unsupported and fails explicitly.
+SDL3 supplies the window; display events run at 60 Hz without modifying
+guest frame-rate variables.
 
 Guest command memory holds eight-byte tokens. The memory pool owns the
 expanded host parameters. Commands remain executable after the recording
