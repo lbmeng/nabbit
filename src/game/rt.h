@@ -42,6 +42,7 @@ uint32_t hle_alloc(uint32_t size);
 void nabbit_ui_init(void);
 void nabbit_ui_run(void);
 void nabbit_input_update(uint64_t buttons, const int32_t sticks[4]);
+float nabbit_applet_audio_gain(void);
 struct SDL_Window *ui_window(void);
 bool ui_window_away(void);
 extern volatile uint64_t g_present_count;

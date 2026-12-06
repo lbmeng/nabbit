@@ -1,5 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
+#include <stdatomic.h>
 
 #include "ipc.h"
 
@@ -9,6 +11,12 @@ static uint32_t focus_handle;
 static bool pending_focus = true;
 static uint32_t performance_configuration[2] = {0x92220008, 0x92220008};
 static uint32_t self_settings[128];
+static _Atomic float main_volume = 1.0f, library_volume = 1.0f;
+
+float nabbit_applet_audio_gain(void)
+{
+    return atomic_load(&main_volume);
+}
 
 static void unknown(Service *service, IpcReq *request)
 {
@@ -19,6 +27,32 @@ static void unknown_object(Service *service, IpcReq *req, IpcResp *resp)
 {
     (void)resp;
     unknown(service, req);
+}
+
+static void audio_controller(Service *service, IpcReq *req, IpcResp *resp)
+{
+    switch (req->cmd) {
+    case 0: {
+        if (req->data_size < 8)
+            FATAL("missing applet master volumes\n");
+        float main = IN(float, 0), library = IN(float, 4);
+        if (!isfinite(main) || main < 0 || !isfinite(library) || library < 0)
+            FATAL("invalid applet master volume\n");
+        atomic_store(&main_volume, main);
+        atomic_store(&library_volume, library);
+        break;
+    }
+    case 1:
+        OUT(float, 0) = atomic_load(&main_volume);
+        resp_size(resp, 4);
+        break;
+    case 2:
+        OUT(float, 0) = atomic_load(&library_volume);
+        resp_size(resp, 4);
+        break;
+    default:
+        unknown(service, req);
+    }
 }
 
 static uint32_t event_handle(bool signaled)
@@ -210,7 +244,7 @@ static void application_proxy(Service *service, IpcReq *req, IpcResp *resp)
         {1, "ISelfController", self_controller},
         {2, "IWindowController", window_controller},
         {20, "IApplicationFunctions", application_functions},
-        {3, "IAudioController", unknown_object},
+        {3, "IAudioController", audio_controller},
         {4, "IDisplayController", unknown_object},
         {10, "IProcessWindingController", unknown_object},
         {11, "ILibraryAppletCreator", unknown_object},

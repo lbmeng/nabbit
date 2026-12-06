@@ -136,6 +136,14 @@ static void check_application_services(Cpu *cpu)
     CHECK(response.result == 0);
     response = call_service(performance, 1, configuration, 4);
     CHECK(*(uint32_t *)response.data == configuration[1]);
+    response = call_service(proxy, 3, NULL, 0);
+    Service *audio = response.objects[0];
+    float volumes[] = {0.5f, 0.25f};
+    call_service(audio, 0, volumes, sizeof volumes);
+    response = call_service(audio, 1, NULL, 0);
+    CHECK(*(float *)response.data == 0.5f && nabbit_applet_audio_gain() == 0.5f);
+    response = call_service(audio, 2, NULL, 0);
+    CHECK(*(float *)response.data == 0.25f);
 }
 
 static void check_input_services(Cpu *cpu)
