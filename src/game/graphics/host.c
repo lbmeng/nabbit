@@ -3,6 +3,7 @@
 
 #include "rt.h"
 #include "controls.h"
+#include "gamepad.h"
 #include "input_replay.h"
 #include "nvn/vulkan/hdr.h"
 
@@ -28,6 +29,8 @@ void nabbit_ui_init(void)
     window = SDL_CreateWindow("Nabbit", 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
     if (!window)
         FATAL("SDL window: %s\n", SDL_GetError());
+    nabbit_gamepad_init();
+    atexit(nabbit_gamepad_quit);
 }
 
 void nabbit_ui_run(void)
@@ -48,9 +51,11 @@ void nabbit_ui_run(void)
     }
     uint64_t previous_buttons = 0;
     for (;;) {
-        while (SDL_PollEvent(&event))
+        while (SDL_PollEvent(&event)) {
+            nabbit_gamepad_event(&event);
             if (event.type == SDL_EVENT_QUIT)
                 nabbit_applet_request_exit();
+        }
         if (nabbit_applet_exit_ready()) {
             input_replay_free(replay);
             rt_exit(0);
@@ -58,9 +63,12 @@ void nabbit_ui_run(void)
         uint64_t buttons = 0;
         int32_t sticks[4] = {0};
         if (!replay) {
-            buttons = nabbit_controls_read(
-                SDL_GetKeyboardState(NULL), SDL_GetMouseState(NULL, NULL),
-                (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0, sticks);
+            bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+            buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL),
+                                           SDL_GetMouseState(NULL, NULL), focused, sticks);
+            int32_t pad_sticks[4];
+            uint64_t pad_buttons = nabbit_gamepad_read(focused, pad_sticks);
+            buttons = nabbit_controls_merge(buttons, sticks, pad_buttons, pad_sticks);
         }
         if (replay) {
             buttons = input_replay_buttons(replay, g_present_count);

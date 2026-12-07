@@ -1,3 +1,8 @@
+add_executable(nabbit-gamepad-tests tests/game_gamepad_tests.c src/game/graphics/gamepad.c)
+target_include_directories(nabbit-gamepad-tests PRIVATE src/game)
+target_link_libraries(nabbit-gamepad-tests PRIVATE SDL3::SDL3-static)
+add_test(NAME game-sdl-gamepad COMMAND nabbit-gamepad-tests)
+set_tests_properties(game-sdl-gamepad PROPERTIES TIMEOUT 15)
 add_executable(nabbit-controls-tests tests/game_controls_tests.c)
 target_include_directories(nabbit-controls-tests PRIVATE src/game)
 target_link_libraries(nabbit-controls-tests PRIVATE SDL3::SDL3-static)

@@ -1,0 +1,187 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "graphics/controls.h"
+#include "graphics/gamepad.h"
+
+#define CHECK(value)                                                                 \
+    do {                                                                             \
+        if (!(value)) {                                                              \
+            fprintf(stderr, "line %d: %s (%s)\n", __LINE__, #value, SDL_GetError()); \
+            exit(1);                                                                 \
+        }                                                                            \
+    } while (0)
+
+static void pump(void)
+{
+    SDL_Event event;
+    while (SDL_PollEvent(&event))
+        nabbit_gamepad_event(&event);
+}
+
+static void clear_pad(SDL_Joystick *joystick)
+{
+    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
+        CHECK(SDL_SetJoystickVirtualButton(joystick, i, false));
+    for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
+        CHECK(SDL_SetJoystickVirtualAxis(joystick, i,
+                                         i >= SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? -32768 : 0));
+    pump();
+}
+
+static SDL_Joystick *attach(const char *name)
+{
+    SDL_VirtualJoystickDesc descriptor;
+    SDL_INIT_INTERFACE(&descriptor);
+    descriptor.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    descriptor.vendor_id = 0xf00d;
+    descriptor.product_id = 0x0001;
+    descriptor.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    descriptor.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    descriptor.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+    descriptor.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+    descriptor.name = name;
+    SDL_JoystickID id = SDL_AttachVirtualJoystick(&descriptor);
+    CHECK(id);
+    SDL_Joystick *joystick = SDL_OpenJoystick(id);
+    CHECK(joystick);
+    clear_pad(joystick);
+    return joystick;
+}
+
+static void detach(SDL_Joystick *joystick)
+{
+    SDL_JoystickID id = SDL_GetJoystickID(joystick);
+    CHECK(SDL_DetachVirtualJoystick(id));
+    SDL_CloseJoystick(joystick);
+    pump();
+}
+
+static uint64_t read_pad(int32_t sticks[4])
+{
+    int32_t gamepad[4];
+    memset(sticks, 0, 4 * sizeof *sticks);
+    uint64_t buttons = nabbit_gamepad_read(true, gamepad);
+    return nabbit_controls_merge(0, sticks, buttons, gamepad);
+}
+
+int main(void)
+{
+    CHECK(SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"));
+    CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD", "Nabbit virtual", true));
+    CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD_POSITIONAL", "1", true));
+    CHECK(SDL_Init(SDL_INIT_GAMEPAD));
+    // A controller already connected must work without another ADDED event
+    SDL_Joystick *first = attach("Nabbit virtual Xbox one");
+    nabbit_gamepad_quit();
+    nabbit_gamepad_init();
+    pump();
+    int32_t sticks[4];
+    CHECK(read_pad(sticks) == 0);
+
+    static const struct {
+        SDL_GamepadButton button;
+        uint64_t mask;
+    } mapping[] = {
+        {SDL_GAMEPAD_BUTTON_SOUTH, 0x2},          {SDL_GAMEPAD_BUTTON_EAST, 0x1},
+        {SDL_GAMEPAD_BUTTON_WEST, 0x8},           {SDL_GAMEPAD_BUTTON_NORTH, 0x4},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 0x40}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 0x80},
+        {SDL_GAMEPAD_BUTTON_START, 0x400},        {SDL_GAMEPAD_BUTTON_BACK, 0x800},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 0x1000},   {SDL_GAMEPAD_BUTTON_DPAD_UP, 0x2000},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 0x4000},  {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 0x8000},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, 0x10},    {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 0x20},
+    };
+    for (unsigned i = 0; i < sizeof mapping / sizeof *mapping; ++i) {
+        CHECK(SDL_SetJoystickVirtualButton(first, mapping[i].button, true));
+        pump();
+        CHECK(read_pad(sticks) == mapping[i].mask);
+        clear_pad(first);
+        CHECK(read_pad(sticks) == 0);
+    }
+    // Xbox triggers are reported by SDL in the nonnegative half-range
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 7000 * 2 - 32768));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 9000 * 2 - 32768));
+    pump();
+    CHECK(read_pad(sticks) == 0x200);
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 32767));
+    pump();
+    CHECK(read_pad(sticks) == 0x300);
+    clear_pad(first);
+
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTX, 2999));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTY, -2999));
+    pump();
+    CHECK(read_pad(sticks) == 0 && !sticks[0] && !sticks[1]);
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTX, 3000));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTY, -16000));
+    pump();
+    CHECK(read_pad(sticks) == 0 && sticks[0] == 3000 && sticks[1] == 16000);
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTX, -32768));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTY, -32768));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_RIGHTX, 32767));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_RIGHTY, 32767));
+    CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    pump();
+    CHECK(read_pad(sticks) == 0xc30002);
+    CHECK(sticks[0] == -32767 && sticks[1] == 32767 && sticks[2] == 32767 && sticks[3] == -32767);
+    CHECK(nabbit_gamepad_read(false, sticks) == 0);
+    CHECK(!sticks[0] && !sticks[1] && !sticks[2] && !sticks[3]);
+
+    // Merge opposed sources before deriving direction bits, retaining action chords
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTX, -23169));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTY, -23169));
+    pump();
+    bool keys[SDL_SCANCODE_COUNT] = {0};
+    keys[SDL_SCANCODE_D] = keys[SDL_SCANCODE_S] = keys[SDL_SCANCODE_Q] = true;
+    uint64_t buttons = nabbit_controls_read(keys, SDL_BUTTON_RMASK, true, sticks);
+    int32_t axes[4];
+    uint64_t pad_buttons = nabbit_gamepad_read(true, axes);
+    CHECK(nabbit_controls_merge(buttons, sticks, pad_buttons, axes) == 0xc00043);
+    CHECK(!sticks[0] && !sticks[1]);
+    // L and J send A and Y alongside the same controller state without a mouse
+    keys[SDL_SCANCODE_L] = keys[SDL_SCANCODE_J] = true;
+    buttons = nabbit_controls_read(keys, 0, true, sticks);
+    CHECK(nabbit_controls_merge(buttons, sticks, pad_buttons, axes) == 0xc0004b);
+    CHECK(!sticks[0] && !sticks[1]);
+    clear_pad(first);
+
+    // Hotplug another pad; a held startup button must not steal player one
+    SDL_Joystick *second = attach("Nabbit virtual Xbox two");
+    CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));
+    pump();
+    CHECK(read_pad(sticks) == 0);
+    clear_pad(second);
+    SDL_Delay(510);
+    CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));
+    pump();
+    CHECK(read_pad(sticks) == 1);
+    CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_NORTH, true));
+    pump();
+    CHECK(read_pad(sticks) == 4);
+    detach(first);
+    CHECK(read_pad(sticks) == 1);
+    detach(second);
+    CHECK(read_pad(sticks) == 0 && !sticks[0] && !sticks[1] && !sticks[2] && !sticks[3]);
+
+    // Filtering and label mode use the same selection rules as upstream
+    nabbit_gamepad_quit();
+    CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD", "No matching controller",
+                                     true));
+    first = attach("Nabbit virtual Xbox one");
+    nabbit_gamepad_init();
+    CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    pump();
+    CHECK(read_pad(sticks) == 0);
+    CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD", "f00d:0001", true));
+    CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD_POSITIONAL", "0", true));
+    nabbit_gamepad_init();
+    pump();
+    CHECK((read_pad(sticks) & 0xf) == 1);
+    detach(first);
+    CHECK(read_pad(sticks) == 0);
+    nabbit_gamepad_quit();
+    SDL_Quit();
+    puts(
+        "SDL gamepad: startup, mappings, axes, keyboard merge, focus, hotplug and selection passed");
+    return 0;
+}

@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Rokk
+// Adapted from MHGURecomp f46132735ffa5d81fd682e2259d3d55672838336
+// Source: runtime/host_input.c; license: third_party/mhgu/LICENSE
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "gamepad.h"
+
+#define MAX_PADS 8
+static SDL_Gamepad *pad;
+static struct {
+    SDL_Gamepad *pad;
+    uint64_t opened_ns;
+} pads[MAX_PADS];
+static unsigned npads;
+static bool positional = true;
+
+static bool pad_matches(SDL_JoystickID id)
+{
+    const char *selection = SDL_getenv("NABBIT_PAD");
+    if (!selection || !*selection)
+        return true;
+    unsigned vendor = 0, product = 0;
+    if (sscanf(selection, "%4x:%4x", &vendor, &product) == 2)
+        return SDL_GetGamepadVendorForID(id) == vendor && SDL_GetGamepadProductForID(id) == product;
+    const char *name = SDL_GetGamepadNameForID(id);
+    return name && SDL_strcasestr(name, selection);
+}
+
+static void log_pad(SDL_JoystickID id, const char *event)
+{
+    const char *name = SDL_GetGamepadNameForID(id);
+    fprintf(stderr, "[input] %s: %s (%04x:%04x)\n", event, name ? name : "?",
+            SDL_GetGamepadVendorForID(id), SDL_GetGamepadProductForID(id));
+}
+
+static int find_pad(SDL_JoystickID id)
+{
+    for (unsigned i = 0; i < npads; ++i)
+        if (SDL_GetGamepadID(pads[i].pad) == id)
+            return (int)i;
+    return -1;
+}
+
+static void open_pad(SDL_JoystickID id)
+{
+    if (find_pad(id) >= 0)
+        return;
+    if (!pad_matches(id)) {
+        log_pad(id, "gamepad skipped (NABBIT_PAD)");
+        return;
+    }
+    if (npads == MAX_PADS) {
+        log_pad(id, "gamepad skipped (too many)");
+        return;
+    }
+    SDL_Gamepad *opened = SDL_OpenGamepad(id);
+    if (!opened) {
+        fprintf(stderr, "[input] gamepad %u failed to open: %s\n", (unsigned)id, SDL_GetError());
+        return;
+    }
+    pads[npads].pad = opened;
+    pads[npads++].opened_ns = SDL_GetTicksNS();
+    if (!pad)
+        pad = opened, log_pad(id, "gamepad in use");
+    else
+        log_pad(id, "gamepad open (press a button to select)");
+}
+
+static void pad_pressed(SDL_JoystickID id)
+{
+    int index = find_pad(id);
+    // Ignore startup button reports from newly opened devices
+    if (index < 0 || pads[index].pad == pad
+        || SDL_GetTicksNS() - pads[index].opened_ns < 500000000ull)
+        return;
+    pad = pads[index].pad;
+    log_pad(id, "gamepad in use (button pressed)");
+}
+
+static void close_pad(SDL_JoystickID id)
+{
+    int index = find_pad(id);
+    if (index < 0)
+        return;
+    bool selected = pads[index].pad == pad;
+    const char *name = SDL_GetGamepadName(pads[index].pad);
+    fprintf(stderr, "[input] gamepad removed%s: %s\n", selected ? " (in use)" : "",
+            name ? name : "?");
+    SDL_CloseGamepad(pads[index].pad);
+    pads[index] = pads[--npads];
+    if (selected) {
+        pad = npads ? pads[0].pad : NULL;
+        if (pad)
+            log_pad(SDL_GetGamepadID(pad), "gamepad in use");
+    }
+}
+
+void nabbit_gamepad_init(void)
+{
+    const char *mode = SDL_getenv("NABBIT_PAD_POSITIONAL");
+    positional = !mode || atoi(mode) != 0;
+    int count = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    for (int i = 0; i < count; ++i)
+        open_pad(ids[i]);
+    SDL_free(ids);
+}
+
+void nabbit_gamepad_event(const SDL_Event *event)
+{
+    switch (event->type) {
+    case SDL_EVENT_GAMEPAD_ADDED:
+        open_pad(event->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        close_pad(event->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        pad_pressed(event->gbutton.which);
+        break;
+    }
+}
+
+uint64_t nabbit_gamepad_read(bool focused, int32_t sticks[4])
+{
+    memset(sticks, 0, 4 * sizeof *sticks);
+    if (!focused || !pad || !SDL_GamepadConnected(pad))
+        return 0;
+
+    // NpadButton bit order, with face buttons at Switch positions by default
+    static const struct {
+        SDL_GamepadButton sdl;
+        unsigned bit;
+    } buttons[] = {
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 6}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 7},
+        {SDL_GAMEPAD_BUTTON_START, 10},        {SDL_GAMEPAD_BUTTON_BACK, 11},
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, 13},      {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 15},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 12},    {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 14},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, 4},    {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 5},
+    };
+    uint64_t held = 0;
+    for (unsigned i = 0; i < sizeof buttons / sizeof *buttons; ++i)
+        if (SDL_GetGamepadButton(pad, buttons[i].sdl))
+            held |= UINT64_C(1) << buttons[i].bit;
+    static const SDL_GamepadButton face[] = {
+        SDL_GAMEPAD_BUTTON_SOUTH,
+        SDL_GAMEPAD_BUTTON_EAST,
+        SDL_GAMEPAD_BUTTON_WEST,
+        SDL_GAMEPAD_BUTTON_NORTH,
+    };
+    static const unsigned switch_at[] = {1, 0, 3, 2}, xbox_at[] = {0, 1, 2, 3};
+    for (unsigned i = 0; i < 4; ++i) {
+        unsigned bit = switch_at[i];
+        if (!positional) {
+            switch (SDL_GetGamepadButtonLabel(pad, face[i])) {
+            case SDL_GAMEPAD_BUTTON_LABEL_A:
+                bit = 0;
+                break;
+            case SDL_GAMEPAD_BUTTON_LABEL_B:
+                bit = 1;
+                break;
+            case SDL_GAMEPAD_BUTTON_LABEL_X:
+                bit = 2;
+                break;
+            case SDL_GAMEPAD_BUTTON_LABEL_Y:
+                bit = 3;
+                break;
+            default:
+                bit = xbox_at[i];
+                break;
+            }
+        }
+        if (SDL_GetGamepadButton(pad, face[i]))
+            held |= UINT64_C(1) << bit;
+    }
+    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000)
+        held |= UINT64_C(1) << 8;
+    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000)
+        held |= UINT64_C(1) << 9;
+    int axes[] = {
+        SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX),
+        -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY),
+        SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX),
+        -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY),
+    };
+    for (unsigned i = 0; i < 4; ++i)
+        sticks[i] = axes[i] > -3000 && axes[i] < 3000 ? 0 : axes[i];
+    return held;
+}
+
+void nabbit_gamepad_quit(void)
+{
+    while (npads)
+        SDL_CloseGamepad(pads[--npads].pad);
+    pad = NULL;
+}
