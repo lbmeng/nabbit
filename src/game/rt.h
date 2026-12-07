@@ -42,6 +42,7 @@ uint32_t hle_alloc(uint32_t size);
 void nabbit_ui_init(void);
 void nabbit_ui_run(void);
 void nabbit_input_update(uint64_t buttons, const int32_t sticks[4]);
+uint32_t nabbit_input_rumble(void);
 float nabbit_applet_audio_gain(void);
 void nabbit_applet_request_exit(void);
 bool nabbit_applet_exit_ready(void);

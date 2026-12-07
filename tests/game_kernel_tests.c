@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdlib.h>
 
 #include "kernel.h"
@@ -186,6 +187,89 @@ static void check_application_services(Cpu *cpu)
     CHECK(response.result == (128 | 3 << 9));
 }
 
+static void check_vibration(Cpu *cpu, Service *hid)
+{
+    uint32_t left = 3, right = 0x10003;
+    IpcResp response = call_service(hid, 200, &left, sizeof left);
+    CHECK(response.data_size == 8 && *(uint32_t *)response.data == 1);
+    CHECK(*(uint32_t *)(response.data + 4) == 1);
+    response = call_service(hid, 200, &right, sizeof right);
+    CHECK(*(uint32_t *)(response.data + 4) == 2);
+    response = call_service(hid, 203, NULL, 0);
+    CHECK(response.nobjects == 1);
+    CHECK(call_service(response.objects[0], 0, &left, sizeof left).result == 0);
+    response = call_service(hid, 205, NULL, 0);
+    CHECK(response.data_size == 1 && response.data[0] == 1);
+
+    struct {
+        uint32_t handle;
+        float value[4];
+        uint32_t pad;
+        uint64_t aruid;
+    } single = {
+        left,
+        {0.5f, 160, 0.25f, 320},
+        0,
+        0,
+    };
+    CHECK(call_service(hid, 201, &single, sizeof single).result == 0);
+    CHECK(nabbit_input_rumble() == 0x7fff3fff);
+    single.handle = right;
+    single.value[0] = 0.25f;
+    single.value[2] = 0.75f;
+    call_service(hid, 201, &single, sizeof single);
+    CHECK(nabbit_input_rumble() == 0x7fffbfff);
+    response = call_service(hid, 202, &right, sizeof right);
+    CHECK(response.data_size == 16 && !memcmp(response.data, single.value, sizeof single.value));
+
+    // Batch IPC retains each hand, clamps invalid amplitudes, and mixes both bands
+    uint32_t handles = cpu->tpidruro + 0x100, values = handles + 0x20;
+    ST32(handles, left);
+    ST32(handles + 4, right);
+    float batch[2][4] = {{1.5f, 160, -0.25f, 320}, {NAN, 160, 0.125f, 320}};
+    memcpy(G2H(values), batch, sizeof batch);
+    IpcReq request = {.cmd = 206, .nx = 2};
+    request.x[0] = (IpcBuf){handles, 8};
+    request.x[1] = (IpcBuf){values, 32};
+    response = (IpcResp){0};
+    hid->handler(hid, &request, &response);
+    CHECK(response.result == 0 && nabbit_input_rumble() == 0xffff1fff);
+    single.value[0] = single.value[2] = 0;
+    call_service(hid, 201, &single, sizeof single);
+    CHECK(nabbit_input_rumble() == 0xffff0000);
+    single.handle = 0x103;
+    single.value[0] = single.value[2] = 1;
+    call_service(hid, 201, &single, sizeof single);
+    CHECK(nabbit_input_rumble() == 0xffff0000);
+
+    request.x[0].size = 7;
+    hid->handler(hid, &request, &response);
+    CHECK(response.result != 0 && nabbit_input_rumble() == 0xffff0000);
+    request.x[0].size = 8;
+    request.x[1].size = 16;
+    response = (IpcResp){0};
+    hid->handler(hid, &request, &response);
+    CHECK(response.result != 0 && nabbit_input_rumble() == 0xffff0000);
+    CHECK(call_service(hid, 201, &single, 19).result != 0);
+
+    uint8_t permitted = 0;
+    call_service(hid, 204, &permitted, sizeof permitted);
+    response = call_service(hid, 205, NULL, 0);
+    CHECK(response.data[0] == 0 && nabbit_input_rumble() == 0);
+    single.handle = left;
+    call_service(hid, 201, &single, sizeof single);
+    CHECK(nabbit_input_rumble() == 0);
+    permitted = 1;
+    call_service(hid, 204, &permitted, sizeof permitted);
+    CHECK(nabbit_input_rumble() == 0);
+    call_service(hid, 201, &single, sizeof single);
+    CHECK(nabbit_input_rumble() == UINT32_MAX);
+    call_service(hid, 104, NULL, 0);
+    CHECK(nabbit_input_rumble() == 0);
+    call_service(hid, 103, NULL, 0);
+    CHECK(nabbit_input_rumble() == 0);
+}
+
 static void check_input_services(Cpu *cpu)
 {
     Service *hid = service_lookup("hid");
@@ -205,6 +289,7 @@ static void check_input_services(Cpu *cpu)
     rt_svc(cpu, 0x13, 0);
     CHECK(cpu->r[0] == 0);
     call_service(hid, 103, NULL, 0);
+    check_vibration(cpu, hid);
     int32_t sticks[] = {-20000, 32767, 100, -200};
     for (unsigned i = 0; i < 40; ++i)
         nabbit_input_update(UINT64_C(0x8000) + i, sticks);

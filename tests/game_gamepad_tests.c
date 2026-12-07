@@ -12,6 +12,19 @@
         }                                                                            \
     } while (0)
 
+typedef struct {
+    unsigned calls;
+    uint32_t strength;
+} Rumble;
+
+static bool SDLCALL rumble(void *userdata, Uint16 low, Uint16 high)
+{
+    Rumble *record = userdata;
+    ++record->calls;
+    record->strength = (uint32_t)low << 16 | high;
+    return true;
+}
+
 static void pump(void)
 {
     SDL_Event event;
@@ -29,7 +42,7 @@ static void clear_pad(SDL_Joystick *joystick)
     pump();
 }
 
-static SDL_Joystick *attach(const char *name)
+static SDL_Joystick *attach(const char *name, Rumble *record)
 {
     SDL_VirtualJoystickDesc descriptor;
     SDL_INIT_INTERFACE(&descriptor);
@@ -41,6 +54,9 @@ static SDL_Joystick *attach(const char *name)
     descriptor.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
     descriptor.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
     descriptor.name = name;
+    descriptor.userdata = record;
+    if (record)
+        descriptor.Rumble = rumble;
     SDL_JoystickID id = SDL_AttachVirtualJoystick(&descriptor);
     CHECK(id);
     SDL_Joystick *joystick = SDL_OpenJoystick(id);
@@ -65,6 +81,34 @@ static uint64_t read_pad(int32_t sticks[4])
     return nabbit_controls_merge(0, sticks, buttons, gamepad);
 }
 
+static void check_rumble(Rumble *record)
+{
+    uint64_t start = UINT64_C(1000000000);
+    unsigned calls = record->calls;
+    nabbit_gamepad_rumble(true, 0x40002000, start);
+    CHECK(record->calls == calls + 1 && record->strength == 0x40002000);
+    nabbit_gamepad_rumble(true, 0x60005000, start + 49000000);
+    CHECK(record->calls == calls + 1);
+    nabbit_gamepad_rumble(true, 0x60005000, start + 50000000);
+    CHECK(record->calls == calls + 2 && record->strength == 0x60005000);
+    nabbit_gamepad_rumble(true, 0x60015001, start + 100000000);
+    CHECK(record->calls == calls + 2);
+    // Renewal keeps the last strength; SDL extends its timeout without a report
+    nabbit_gamepad_rumble(true, 0x60015001, start + 150000000);
+    CHECK(record->calls == calls + 2 && record->strength == 0x60005000);
+    nabbit_gamepad_rumble(true, 0x70007000, start + 151000000);
+    CHECK(record->calls == calls + 2);
+    // Focus loss or replay disables output immediately, without waiting 50 ms
+    nabbit_gamepad_rumble(false, 0x70007000, start + 152000000);
+    CHECK(record->calls == calls + 3 && record->strength == 0);
+    nabbit_gamepad_rumble(false, 0x70007000, start + 153000000);
+    CHECK(record->calls == calls + 3);
+    nabbit_gamepad_rumble(true, 0x40002000, start + 154000000);
+    CHECK(record->calls == calls + 4 && record->strength == 0x40002000);
+    nabbit_gamepad_rumble(true, 0, start + 155000000);
+    CHECK(record->calls == calls + 5 && record->strength == 0);
+}
+
 int main(void)
 {
     CHECK(SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"));
@@ -72,7 +116,8 @@ int main(void)
     CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD_POSITIONAL", "1", true));
     CHECK(SDL_Init(SDL_INIT_GAMEPAD));
     // A controller already connected must work without another ADDED event
-    SDL_Joystick *first = attach("Nabbit virtual Xbox one");
+    Rumble first_rumble = {0}, second_rumble = {0};
+    SDL_Joystick *first = attach("Nabbit virtual Xbox one", &first_rumble);
     nabbit_gamepad_quit();
     nabbit_gamepad_init();
     pump();
@@ -145,29 +190,43 @@ int main(void)
     CHECK(!sticks[0] && !sticks[1]);
     clear_pad(first);
 
+    check_rumble(&first_rumble);
     // Hotplug another pad; a held startup button must not steal player one
-    SDL_Joystick *second = attach("Nabbit virtual Xbox two");
+    SDL_Joystick *second = attach("Nabbit virtual Xbox two", &second_rumble);
     CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));
     pump();
     CHECK(read_pad(sticks) == 0);
     clear_pad(second);
     SDL_Delay(510);
+    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
+    CHECK(first_rumble.strength == 0x40002000);
     CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));
     pump();
     CHECK(read_pad(sticks) == 1);
+    CHECK(first_rumble.strength == 0 && second_rumble.strength == 0);
+    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
+    CHECK(second_rumble.strength == 0x40002000);
     CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_NORTH, true));
     pump();
     CHECK(read_pad(sticks) == 4);
+    CHECK(second_rumble.strength == 0);
+    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
     detach(first);
     CHECK(read_pad(sticks) == 1);
+    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
+    CHECK(second_rumble.strength == 0x40002000);
+    nabbit_gamepad_quit();
+    CHECK(second_rumble.strength == 0);
+    nabbit_gamepad_init();
     detach(second);
     CHECK(read_pad(sticks) == 0 && !sticks[0] && !sticks[1] && !sticks[2] && !sticks[3]);
+    nabbit_gamepad_rumble(true, UINT32_MAX, SDL_GetTicksNS());
 
     // Filtering and label mode use the same selection rules as upstream
     nabbit_gamepad_quit();
     CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD", "No matching controller",
                                      true));
-    first = attach("Nabbit virtual Xbox one");
+    first = attach("Nabbit virtual Xbox one", NULL);
     nabbit_gamepad_init();
     CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_SOUTH, true));
     pump();
@@ -177,11 +236,12 @@ int main(void)
     nabbit_gamepad_init();
     pump();
     CHECK((read_pad(sticks) & 0xf) == 1);
+    nabbit_gamepad_rumble(true, UINT32_MAX, SDL_GetTicksNS());
     detach(first);
     CHECK(read_pad(sticks) == 0);
     nabbit_gamepad_quit();
     SDL_Quit();
     puts(
-        "SDL gamepad: startup, mappings, axes, keyboard merge, focus, hotplug and selection passed");
+        "SDL gamepad: startup, mappings, axes, keyboard merge, focus, hotplug, selection and rumble passed");
     return 0;
 }

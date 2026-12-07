@@ -17,6 +17,19 @@ static struct {
 } pads[MAX_PADS];
 static unsigned npads;
 static bool positional = true;
+static uint32_t rumble_sent;
+static uint64_t rumble_sent_ns;
+static bool rumble_failed;
+
+static void select_pad(SDL_Gamepad *next)
+{
+    if (pad && rumble_sent)
+        SDL_RumbleGamepad(pad, 0, 0, 0);
+    pad = next;
+    rumble_sent = 0;
+    rumble_sent_ns = 0;
+    rumble_failed = false;
+}
 
 static bool pad_matches(SDL_JoystickID id)
 {
@@ -65,7 +78,7 @@ static void open_pad(SDL_JoystickID id)
     pads[npads].pad = opened;
     pads[npads++].opened_ns = SDL_GetTicksNS();
     if (!pad)
-        pad = opened, log_pad(id, "gamepad in use");
+        select_pad(opened), log_pad(id, "gamepad in use");
     else
         log_pad(id, "gamepad open (press a button to select)");
 }
@@ -77,7 +90,7 @@ static void pad_pressed(SDL_JoystickID id)
     if (index < 0 || pads[index].pad == pad
         || SDL_GetTicksNS() - pads[index].opened_ns < 500000000ull)
         return;
-    pad = pads[index].pad;
+    select_pad(pads[index].pad);
     log_pad(id, "gamepad in use (button pressed)");
 }
 
@@ -90,10 +103,12 @@ static void close_pad(SDL_JoystickID id)
     const char *name = SDL_GetGamepadName(pads[index].pad);
     fprintf(stderr, "[input] gamepad removed%s: %s\n", selected ? " (in use)" : "",
             name ? name : "?");
+    if (selected)
+        select_pad(NULL);
     SDL_CloseGamepad(pads[index].pad);
     pads[index] = pads[--npads];
     if (selected) {
-        pad = npads ? pads[0].pad : NULL;
+        select_pad(npads ? pads[0].pad : NULL);
         if (pad)
             log_pad(SDL_GetGamepadID(pad), "gamepad in use");
     }
@@ -192,9 +207,41 @@ uint64_t nabbit_gamepad_read(bool focused, int32_t sticks[4])
     return held;
 }
 
+void nabbit_gamepad_rumble(bool enabled, uint32_t strength, uint64_t now_ns)
+{
+    if (!pad || !SDL_GamepadConnected(pad)
+        || !SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad),
+                                   SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false))
+        return;
+    if (!enabled)
+        strength = 0;
+    bool wireless = SDL_GetGamepadConnectionState(pad) == SDL_JOYSTICK_CONNECTION_WIRELESS;
+    bool change;
+    if (!strength || !rumble_sent) {
+        change = strength != rumble_sent;
+    } else {
+        int low = abs((int)(strength >> 16) - (int)(rumble_sent >> 16));
+        int high = abs((int)(strength & 0xffff) - (int)(rumble_sent & 0xffff));
+        change = (low >= 0x0c00 || high >= 0x0c00)
+                 && now_ns - rumble_sent_ns >= (wireless ? 100000000ull : 50000000ull);
+    }
+    // Renew the last strength without sending a new wireless output report
+    bool renew = strength && now_ns - rumble_sent_ns >= 100000000ull;
+    if (!change && !renew)
+        return;
+    uint32_t output = change ? strength : rumble_sent;
+    if (!SDL_RumbleGamepad(pad, (Uint16)(output >> 16), (Uint16)output, output ? 200 : 0)
+        && !rumble_failed) {
+        fprintf(stderr, "[input] rumble not sent: %s\n", SDL_GetError());
+        rumble_failed = true;
+    }
+    rumble_sent = output;
+    rumble_sent_ns = now_ns;
+}
+
 void nabbit_gamepad_quit(void)
 {
+    select_pad(NULL);
     while (npads)
         SDL_CloseGamepad(pads[--npads].pad);
-    pad = NULL;
 }

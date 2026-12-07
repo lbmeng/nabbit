@@ -62,8 +62,8 @@ void nabbit_ui_run(void)
         }
         uint64_t buttons = 0;
         int32_t sticks[4] = {0};
+        bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
         if (!replay) {
-            bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
             buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL),
                                            SDL_GetMouseState(NULL, NULL), focused, sticks);
             int32_t pad_sticks[4];
@@ -78,6 +78,7 @@ void nabbit_ui_run(void)
             previous_buttons = buttons;
         }
         nabbit_input_update(buttons, sticks);
+        nabbit_gamepad_rumble(focused && !replay, nabbit_input_rumble(), SDL_GetTicksNS());
         SDL_Delay(8);
     }
 }

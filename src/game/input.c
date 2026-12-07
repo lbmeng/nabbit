@@ -3,6 +3,8 @@
 
 #include "ipc.h"
 
+// Vibration mixing adapted from MHGURecomp runtime/services/misc.c and hle/input.c
+// Copyright (c) 2026 Rokk; MIT license: third_party/mhgu/LICENSE
 enum { HID_SIZE = 0x40000, NPAD_OFFSET = 0x9a00, NPAD_STRIDE = 0x5000, PAD_RING = 0x350 };
 static KSharedMem *shared_memory;
 static uint32_t shared_handle, mapped_address, supported_styles = 0x1f;
@@ -11,6 +13,53 @@ static KEvent *style_events[10];
 static bool active, player_one = true, motion_active, fusion_enabled;
 static uint64_t sample, motion_sample, hold_type, handheld_mode;
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
+static float vibration[2][4] = {{0, 160, 0, 320}, {0, 160, 0, 320}};
+static bool vibration_permitted = true;
+static uint32_t rumble;
+
+uint32_t nabbit_input_rumble(void)
+{
+    return __atomic_load_n(&rumble, __ATOMIC_RELAXED);
+}
+
+static int vibration_index(uint32_t handle)
+{
+    // FullKey style (3), player one (0), left or right device (0 or 1)
+    return handle == 3 ? 0 : handle == 0x10003 ? 1 : -1;
+}
+
+static float amplitude(float value)
+{
+    return !(value > 0) ? 0 : value > 1 ? 1 : value;
+}
+
+static void publish_rumble(void)
+{
+    uint32_t strength = 0;
+    if (active && player_one && (supported_styles & 1) && vibration_permitted) {
+        float low = vibration[0][0] > vibration[1][0] ? vibration[0][0] : vibration[1][0];
+        float high = vibration[0][2] > vibration[1][2] ? vibration[0][2] : vibration[1][2];
+        strength = (uint32_t)(low * 65535.0f) << 16 | (uint32_t)(high * 65535.0f);
+    }
+    __atomic_store_n(&rumble, strength, __ATOMIC_RELAXED);
+}
+
+static void stop_rumble(void)
+{
+    for (unsigned i = 0; i < 2; ++i)
+        vibration[i][0] = vibration[i][2] = 0;
+    publish_rumble();
+}
+
+static void set_vibration(uint32_t handle, const void *value)
+{
+    int index = vibration_index(handle);
+    if (index < 0)
+        return;
+    memcpy(vibration[index], value, sizeof vibration[index]);
+    vibration[index][0] = vibration_permitted ? amplitude(vibration[index][0]) : 0;
+    vibration[index][2] = vibration_permitted ? amplitude(vibration[index][2]) : 0;
+}
 
 static void publish_pad(uint32_t ring, uint64_t buttons, const int32_t sticks[4])
 {
@@ -152,6 +201,7 @@ SERVICE("hid", hid)
             FATAL("missing supported controller styles\n");
         pthread_mutex_lock(&input_lock);
         supported_styles = IN(uint32_t, 0);
+        publish_rumble();
         pthread_mutex_unlock(&input_lock);
         break;
     case 101:
@@ -168,6 +218,7 @@ SERVICE("hid", hid)
                 found = true;
         pthread_mutex_lock(&input_lock);
         player_one = found;
+        publish_rumble();
         pthread_mutex_unlock(&input_lock);
         break;
     }
@@ -176,6 +227,10 @@ SERVICE("hid", hid)
     case 109:
         pthread_mutex_lock(&input_lock);
         active = req->cmd != 104;
+        if (!active)
+            stop_rumble();
+        else
+            publish_rumble();
         pthread_mutex_unlock(&input_lock);
         break;
     case 106: {
@@ -222,23 +277,75 @@ SERVICE("hid", hid)
         OUT(uint64_t, 0) = handheld_mode;
         resp_size(resp, 8);
         break;
-    case 200:
-        OUT(uint32_t, 0) = 0;
-        OUT(uint32_t, 4) = 0;
+    case 200: {
+        if (req->data_size < 4) {
+            resp->result = 0xf001;
+            break;
+        }
+        int index = vibration_index(IN(uint32_t, 0));
+        OUT(uint32_t, 0) = index < 0 ? 0 : 1;
+        OUT(uint32_t, 4) = index < 0 ? 0 : (uint32_t)index + 1;
         resp_size(resp, 8);
         break;
+    }
     case 201:
-    case 206:
-        // Keyboard input has no vibration actuator
+        if (req->data_size < 20) {
+            resp->result = 0xf001;
+            break;
+        }
+        pthread_mutex_lock(&input_lock);
+        set_vibration(IN(uint32_t, 0), req->data + 4);
+        publish_rumble();
+        pthread_mutex_unlock(&input_lock);
         break;
+    case 202: {
+        if (req->data_size < 4) {
+            resp->result = 0xf001;
+            break;
+        }
+        int index = vibration_index(IN(uint32_t, 0));
+        pthread_mutex_lock(&input_lock);
+        if (index >= 0)
+            memcpy(resp->data, vibration[index], sizeof vibration[index]);
+        pthread_mutex_unlock(&input_lock);
+        resp_size(resp, 16);
+        break;
+    }
     case 203:
         ipc_return_object(resp,
                           service_new("hid:IActiveVibrationDeviceList", vibration_devices, NULL));
         break;
+    case 204:
+        if (!req->data_size) {
+            resp->result = 0xf001;
+            break;
+        }
+        pthread_mutex_lock(&input_lock);
+        vibration_permitted = (req->data[0] & 1) != 0;
+        if (!vibration_permitted)
+            stop_rumble();
+        pthread_mutex_unlock(&input_lock);
+        break;
     case 205:
-        OUT(uint8_t, 0) = 0;
+        pthread_mutex_lock(&input_lock);
+        OUT(uint8_t, 0) = vibration_permitted;
+        pthread_mutex_unlock(&input_lock);
         resp_size(resp, 1);
         break;
+    case 206: {
+        IpcBuf *handles = in_buf(req, 0), *values = in_buf(req, 1);
+        if (!handles || !values || handles->size % 4 || handles->size > 8 * 4
+            || values->size != handles->size / 4 * 16) {
+            resp->result = 0xf001;
+            break;
+        }
+        pthread_mutex_lock(&input_lock);
+        for (unsigned i = 0; i < handles->size / 4; ++i)
+            set_vibration(LD32((uint32_t)handles->addr + 4 * i), BUFP(values) + 16 * i);
+        publish_rumble();
+        pthread_mutex_unlock(&input_lock);
+        break;
+    }
     default:
         FATAL("unimplemented IPC service %s command %u\n", s->name, req->cmd);
     }
