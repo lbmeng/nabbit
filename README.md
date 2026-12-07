@@ -2,23 +2,41 @@
 
 A static recompilation project for New Super Mario Bros. U Deluxe on Windows x64 and Vulkan.
 
-The project uses the pinned MHGURecomp AArch32 generator and native runtime
-sources. Game code is translated and compiled at build time; game inputs,
-generated code, keys, firmware, saves, and build outputs remain local.
-The repository does not distribute game code or Nintendo resources.
+The repository contains no Nintendo game code, assets, console keys, or
+firmware. Automated tests use synthetic data. Game code is compiled
+statically at build time and runs with user-imported resources.
 
-See [upstream references](docs/upstreams.md) for source revisions and licenses.
+| Component | Current scope |
+| --- | --- |
+| Windows game runner | `nabbit-game.exe`: NVN/Vulkan, SDL audio, keyboard input, local saves |
+| Build-time A32 translation | Static main/sdk functions, VFP/NEON; unknown paths fail; no interpreter/JIT |
+| Horizon services | Memory, threads, synchronization, IPC, filesystems, required application interfaces; no firmware boot |
+| NSO/NPDM inspection | Segments, hashes, architecture, A32 dynamic symbols/relocations, entry hints |
+| XCI/NSP import | Base 1.0.0 and update 1.0.2 imported; the update lacks equivalent gameplay validation |
+| CTest | ROM-free instruction, format, kernel, input, save, and graphics-adapter tests |
 
-Use [the import tools](docs/importing.md) to validate package boundaries,
-select base/update content, and extract user-supplied resources through
-NSTool. [Module inspection](docs/recompiler.md#offline-module-inspection) checks NSO/NPDM metadata without
-executing a game. Successful import alone does not establish compatibility.
+After importing game/system resources and building, launch the EXE directly.
+It reads images from adjacent `generated/` by default; one positional argument
+selects another image directory.
 
-MOD0/ELF32 inspection reports symbols, relocations, and entry hints.
-See [building and tests](docs/building.md) for setup instructions.
+Press `Q` + `E` at the title. Move with WASD or the arrow keys, hold `J` to
+run, press `K` or Space to jump or go back, and press `L` to confirm.
+Enter opens the game's pause menu. See the
+[default controls](docs/settings.md#default-controls) for the other
+keys and mouse alternatives.
+The default Windows data directory is `%LOCALAPPDATA%/Nabbit`.
+Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
+to use an existing data directory or copy the files with the game closed.
 
-Original project code is MIT-licensed. Third-party code retains its own
-license. The project license does not grant rights to game code or assets.
+- [Windows builds and cross-compilation](docs/building.md)
+- [Static recompilation and runtime architecture](docs/recompiler.md)
+- [Required firmware resources](docs/firmware.md)
+- [Offline module inspection](docs/recompiler.md#offline-module-inspection)
+- [XCI/NSP import commands and supported inputs](docs/importing.md)
+- [Pinned upstream references and licenses](docs/upstreams.md)
+
+Original Nabbit code is MIT-licensed. Vendored code retains its own licenses.
+The project license does not grant rights to game code or assets.
 
 ## Credits
 

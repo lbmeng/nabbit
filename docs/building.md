@@ -175,7 +175,9 @@ cmake -S . -B build/game -G Ninja `
 cmake --build build/game --target nabbit-game --parallel 8
 ```
 
-See [module startup](recompiler.md#module-startup) for how the runner uses these files.
+For the full set of tests, build all targets in this directory before
+[running CTest](testing.md). See [static recompilation](recompiler.md#module-startup)
+for the generated files and startup checks.
 
 ## Running the game
 
@@ -269,3 +271,6 @@ CPLUS_INCLUDE_PATH="$PWD/build/windows-cross/header-alias" \
   `CMakeCache.txt` and use that interpreter to install the dependencies.
 - If a Windows graphics configure fails, inspect `graphics-configure.log`
   and `graphics-configure-errors.log` in the selected build directory.
+- Set `NABBIT_VK_VALIDATION=1` to request Vulkan validation with a
+  suitable layer installed. Check the [testing guide](testing.md) for
+  graphics and gameplay checks.

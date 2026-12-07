@@ -33,7 +33,7 @@ At startup the runner checks the sizes and SHA-256 digests of module
 images. Missing calls, untranslated instructions and unknown static
 functions terminate execution with a diagnostic.
 
-Rendering is still incomplete. Successful initialization alone does not establish playability.
+See [gameplay checks](testing.md#compatibility-boundaries) for the tested paths and limitations.
 
 CMake reuses generated output when the input fingerprints match and
 all outputs exist. The generator preserves timestamps on unchanged files
@@ -45,14 +45,17 @@ ignored build directories and out of distributed packages.
 
 ## Horizon kernel and services
 
-The kernel adapts the same pinned thread, handle, and synchronization code
-with this game's title ID and host clock/diagnostic interfaces. Windows
-commits guest heap pages on demand. Unmapped non-heap accesses fail. NPDM
-supplies the main-thread priority and stack size. `NABBIT_TRACE_SVC=1` logs
-system calls. `NABBIT_DUMP_THREADS=10` reports thread state after ten seconds.
-`game-kernel` uses handwritten native functions to check memory queries,
-heap limits, event waits/timeouts, and thread creation/exit/wait without
-executing game functions.
+The kernel adapts pinned thread, handle, and synchronization code with the
+game title ID and host clock/diagnostics. Windows commits guest heap pages
+on demand. Unmapped non-heap accesses fail. NPDM supplies main-thread priority and stack size. `NABBIT_TRACE_SVC=1` logs system calls.
+`NABBIT_DUMP_THREADS=10` reports threads after ten seconds. `game-kernel`
+checks memory, heap limits, event waits/timeouts, and thread lifecycle using
+handwritten native functions. Guest threads retain ideal, allowed, and active
+virtual cores for affinity queries and updates. These IDs drive per-core
+completion events independently of Windows processor IDs. Semantics follow
+the [open-source Horizon kernel](https://github.com/Atmosphere-NX/Atmosphere/blob/master/libraries/libmesosphere/source/svc/kern_svc_thread.cpp).
+Argument handling is independently implemented and tests require two child
+threads to observe distinct virtual cores.
 
 IPC implements service management, ordinary sessions, domain objects, and
 control commands with message/guest-buffer bounds checks. Unknown services
@@ -83,15 +86,16 @@ See [save generations](saves.md#save-generations) for how the host commits local
 ## NVN and Vulkan
 
 `src/game/hle_symbols.txt` replaces SDK NVN exports by name. Unknown host
-calls fail. The pinned NVN/Tegra/Maxwell/Vulkan sources in
-`third_party/mhgu/runtime/nvn/` omit Forge, menus, input prompts, and
-title-specific frame-rate hooks. HDR, upscaling, and extra anti-aliasing
-are disabled. Global graphics-shader reads map NVN-bound storage ranges to
-submission-owned host data. Byte, halfword, word, and vector reads are
-supported; unmapped/out-of-range reads return zero. This supplies glyph
-vertex data. GPU storage writeback is unsupported and fails explicitly.
-SDL3 supplies the window; display events run at 60 Hz without modifying
-guest frame-rate variables.
+calls fail. The pinned NVN/Tegra/Maxwell/Vulkan sources omit Forge, menus,
+input prompts, and title-specific frame-rate hooks. HDR, upscaling, and extra
+anti-aliasing remain disabled.
+Global shader reads map NVN-bound storage to submission-owned host data
+with byte, halfword, word and vector loads. Unmapped or
+out-of-range loads return zero. Glyph vertices use this path. Unsupported
+GPU storage writeback fails explicitly. SDL3 supplies the window and display
+events run at 60 Hz. NVN presentation intervals also pace the host. An interval of 1 means
+60 Hz, 2 means 30 Hz, and 0 is uncapped. Long loads and interval changes reset
+the clock without modifying guest frame-rate variables.
 
 Guest command memory holds eight-byte tokens. The memory pool owns the
 expanded host parameters. Commands remain executable after the recording

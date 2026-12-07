@@ -1,10 +1,14 @@
 # Upstream references
 
-Source review date: 2026-12-01. These revisions identify the reviewed source,
-not independently reproduced gameplay results. MHGURecomp and libpietendo
-were imported in separate commits; `third_party/` records provenance,
-licenses, and file hashes. Other projects below are references only.
-Later commits enable and adapt the imported runtime incrementally.
+Source review date: 2026-12-01.
+
+## Code and format references
+
+The tree includes MHGURecomp's generator, kernel, IPC, NVN/Vulkan and
+audio sources with local adaptations. Nabbit retains the upstream licenses.
+The other projects in the table are interface or format references.
+A revision identifies the source reviewed for each project. Its gameplay
+results do not establish compatibility here.
 
 | Source | Pinned revision | Reference area | Main license |
 | --- | --- | --- | --- |

@@ -82,6 +82,17 @@ python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
   --clang clang-21 --objcopy llvm-objcopy-21
 ```
 
+## Game build checks
+
+Configure [the game](building.md#building-the-game) with `NABBIT_GAME_DIR`
+on Windows. Build all targets to include the test programs.
+Run the following commands from the checkout.
+
+```sh
+cmake --build build/game --parallel 8
+ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
+```
+
 ## Input replay
 
 Set `NABBIT_INPUT_REPLAY` to an absolute local file path for automated input.
@@ -92,3 +103,12 @@ ordered and non-overlapping. Buttons are released outside spans. Replay
 replaces keyboard and mouse input regardless of focus and is disabled by default.
 `NABBIT_TRACE_INPUT=1` logs HID connections and button changes. Presented
 frame counts do not make guest thread scheduling or simulation deterministic.
+
+## Compatibility boundaries
+
+Windows checks on base 1.0.0 covered the title, menus, character selection,
+save commits, intro and map scenes, movement, jumping, coins, collisions
+and returning to the map after a death in Acorn Plains-1. Full level
+completion had not been verified at this revision.
+
+GPU storage-buffer writeback and the audio Delay effect remain unsupported.
