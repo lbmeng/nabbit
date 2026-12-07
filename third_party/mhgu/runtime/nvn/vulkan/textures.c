@@ -673,8 +673,9 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
 TexBackend *vk_tex(NvnTexture *t, bool for_render) {
     TexBackend *b = tex_backend(t);
     if (b->pending_rgba) upload_pending(b);
-    if (for_render) b->gpu_owned = true;
-    else if (!b->gpu_owned) {
+    // Partial GPU updates must preserve the texture's initial CPU contents
+    // Upload them before GPU ownership suppresses later CPU uploads
+    if (!b->gpu_owned && b->samples == 1) {
         // (timed for MHGU_VK_STATS only: this runs for every texture of every draw)
         static int stats = -1;
         if (stats < 0) stats = getenv("NABBIT_VK_STATS") != NULL;
@@ -683,6 +684,7 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
         upload_texture(t, b);
         if (stats) stat_upload_ns += plat_now_ns() - t0;
     }
+    if (for_render) b->gpu_owned = true;
     return b;
 }
 
@@ -690,7 +692,7 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
 // RGBA8 (SmoothGradients turned off, or it turns out to be FSR's input), its contents blitted over.
 void vk_rt_widen(NvnTexture *t, int on) {
     if (t->format != 0x25 || t->target != 1) return;
-    TexBackend *b = tex_backend(t);
+    TexBackend *b = vk_tex(t, false);
     if (b->wide == on || b->format != vk_wide_format(b->wide)) return;
     if (b->pending_rgba) upload_pending(b);
     vk_ms_resolve(b);
@@ -719,7 +721,7 @@ void vk_rt_widen(NvnTexture *t, int on) {
             b->wide == WIDE_FLOAT16 ? "RGBA16F (HDR)" : b->wide ? "wide" : "RGBA8");
 }
 
-void renderer_mark_gpu_owned(NvnTexture *t) { tex_backend(t)->gpu_owned = true; }
+void renderer_mark_gpu_owned(NvnTexture *t) { vk_tex(t, true); }
 void renderer_mark_dynamic(NvnTexture *t) { tex_backend(t)->dynamic = true; }
 void backend_pool_written(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
 
