@@ -178,11 +178,14 @@ cmake --build build/game --target nabbit-game --parallel 8
 See [module startup](recompiler.md#module-startup) for how the runner uses these files.
 
 ## Running the game
+
+The runner finds `generated/` beside the executable. An optional positional
+argument selects another image directory.
 To protect existing progress, set `NABBIT_USER_DIR` to a separate
 absolute path before launching the game.
 
 ```powershell
-.\build\game\nabbit-game.exe "$PWD/build/game/generated"
+.\build\game\nabbit-game.exe
 ```
 
 ## Graphics dependencies

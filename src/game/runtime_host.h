@@ -17,3 +17,5 @@ uint64_t plat_write_watch_faults(void);
 uint64_t plat_now_ns(void);
 void plat_sleep_until_ns(uint64_t deadline);
 void plat_commit(uint64_t address, uint64_t size);
+
+extern const char plat_path_separator;

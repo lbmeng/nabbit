@@ -5,6 +5,8 @@
 #include "runtime_host.h"
 #include "rt.h"
 
+const char plat_path_separator = '\\';
+
 bool plat_reserve_guest(void)
 {
     return VirtualAlloc((void *)(uintptr_t)GUEST_BASE, GUEST_SPACE, MEM_RESERVE | MEM_WRITE_WATCH,

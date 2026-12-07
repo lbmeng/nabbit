@@ -157,17 +157,30 @@ const char *loader_symbol_at(uint32_t address, uint32_t *offset)
 int runner_main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--help")) {
-        puts(
-            "nabbit-game <generated-image-directory>\nExperimental static game runner; bring-up is incomplete");
+        puts("nabbit-game [generated-image-directory]\n"
+             "Without an argument, load the generated directory beside the executable");
         return 0;
     }
-    if (argc != 2)
-        runner_fail("supply the generated image directory, or --help");
-    nabbit_image_directory = argv[1];
+    char image_directory[32768];
+    if (argc == 1) {
+        if (!plat_exe_path(image_directory, sizeof image_directory))
+            runner_fail("cannot locate the executable");
+        char *separator = strrchr(image_directory, plat_path_separator);
+        if (!separator
+            || sizeof image_directory - (size_t)(separator + 1 - image_directory)
+                   < sizeof "generated")
+            runner_fail("executable directory is too long");
+        memcpy(separator + 1, "generated", sizeof "generated");
+        nabbit_image_directory = image_directory;
+    } else if (argc == 2) {
+        nabbit_image_directory = argv[1];
+    } else {
+        runner_fail("supply at most one generated image directory, or --help");
+    }
     if (!plat_reserve_guest())
         runner_fail("cannot reserve the guest address window");
     runner_install_fault_handler();
-    load_images(argv[1]);
+    load_images(nabbit_image_directory);
     if (!GAME_STACK_SIZE || GAME_STACK_SIZE > 64 * 1024 * 1024 || GAME_STACK_SIZE % GUEST_PAGE_SIZE)
         runner_fail("unsupported main stack size");
     kernel_init();
