@@ -1,6 +1,7 @@
 # Upstream references
 
-Source review date: 2026-12-01.
+The initial source review took place on 2026-12-01 and the gamepad
+adapter review on 2026-12-03.
 
 ## Code and format references
 
@@ -12,7 +13,7 @@ results do not establish compatibility here.
 
 | Source | Pinned revision | Reference area | Main license |
 | --- | --- | --- | --- |
-| [MHGURecomp](https://github.com/morerokk/MHGURecomp) | `f46132735ffa5d81fd682e2259d3d55672838336` | AArch32, ELF32, SVC32, NVN/Vulkan | MIT |
+| [MHGURecomp](https://github.com/morerokk/MHGURecomp) | `f46132735ffa5d81fd682e2259d3d55672838336` | AArch32, ELF32, SVC32, NVN/Vulkan, SDL gamepad/rumble | MIT |
 | [LASRecomp](https://github.com/peiikai/LASRecomp) | `768503946a9877144ca0e3897f52945a5e68fb67` | NVN/Maxwell, Metal, possible Apple platforms | MIT; third-party components have separate licenses |
 | [nsmbu-recomp](https://github.com/nsmbu-recomp/nsmbu-recomp) | `64850da83221c342fa0f2c060394c8cfde5451da` | Wii U game structure, resources, and debugging | MPL-2.0 |
 | [codedx](https://github.com/RicBent/codedx) | `fa8db7f517b77d6bd39d85f33a70aba9986069c0` | Deluxe AArch32 ABI, actors, and symbols | GPL-3.0 |
@@ -22,6 +23,23 @@ MHGU's `tools/gen.py` contains title-specific address patches and cannot be
 used unchanged for another game. Its ARM translator does not support Thumb.
 Code mods may enter an interpreter or JIT. Upstream playability reports do
 not establish compatibility with NSMBU Deluxe.
+
+The gamepad adapter in `src/game/graphics/gamepad.c` reuses the same pinned
+revision's [runtime/host_input.c](https://github.com/morerokk/MHGURecomp/blob/f46132735ffa5d81fd682e2259d3d55672838336/runtime/host_input.c):
+startup enumeration, hotplug, device filtering and switching, Switch-position
+and label mappings, axes/triggers, and rumble output limiting. Its
+`MHGU_PAD` and `MHGU_PAD_POSITIONAL` options use the `NABBIT_` prefix here.
+MHGU-specific menus, camera actions, plugins, and Android haptics are outside
+this adapter's scope. The copyright notice is retained in the C source.
+`third_party/mhgu/LICENSE` provides the MIT license and is copied beside the EXE.
+
+`src/game/input.c` adapts the amplitude mixing and atomic rumble handoff from
+[runtime/services/misc.c](https://github.com/morerokk/MHGURecomp/blob/f46132735ffa5d81fd682e2259d3d55672838336/runtime/services/misc.c)
+and [runtime/hle/input.c](https://github.com/morerokk/MHGURecomp/blob/f46132735ffa5d81fd682e2259d3d55672838336/runtime/hle/input.c).
+Nabbit keeps the SDK's HID path and handles single/batch updates, per-device
+state, vibration permission, and deactivation in its service implementation.
+The original import manifest describes the vendored files before the
+local adaptations.
 
 ## Graphics build dependencies
 

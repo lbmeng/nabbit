@@ -8,7 +8,7 @@ compiled at build time and runs with user-imported resources.
 
 | Component | Current scope |
 | --- | --- |
-| Windows game runner | `nabbit-game.exe`: NVN/Vulkan, SDL audio, keyboard input, local saves |
+| Windows game runner | `nabbit-game.exe`: NVN/Vulkan, SDL audio, keyboard/mouse and Xbox PC gamepad input, rumble, local saves |
 | Build-time A32 translation | Static main/sdk functions, VFP/NEON; unknown paths fail; no interpreter/JIT |
 | Horizon services | Memory, threads, synchronization, IPC, filesystems, required application interfaces; no firmware boot |
 | NSO/NPDM inspection | Segments, hashes, architecture, A32 dynamic symbols/relocations, entry hints |
@@ -24,6 +24,12 @@ run, press `K` or Space to jump or go back, and press `L` to confirm.
 Enter opens the game's pause menu. See the
 [default controls](docs/settings.md#default-controls) for the other
 keys and mouse alternatives.
+Xbox PC controllers use Switch button positions by default. Press
+LB + RB at the title, move with the left stick or D-pad, use A to jump/back,
+B to confirm, X to run, and Menu to pause. Controllers can be connected
+before or after launch; pressing a button selects the active controller
+for player one. See [controller options](docs/settings.md#xbox-pc-controllers)
+for label-based mapping and device selection.
 The default Windows data directory is `%LOCALAPPDATA%/Nabbit`.
 Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
 to use an existing data directory or copy the files with the game closed.
@@ -44,9 +50,10 @@ The project license does not grant rights to game code or assets.
 Thanks to the contributors to these projects.
 
 - [MHGURecomp](https://github.com/morerokk/MHGURecomp) supplies the AArch32/VFP/NEON
-  generator, Horizon kernel and IPC, NVN/Maxwell/Vulkan, and audio runtime,
+  generator, Horizon kernel and IPC, NVN/Maxwell/Vulkan, audio runtime,
+  and SDL gamepad input and rumble,
   under the MIT license. Pinned sources live in `third_party/mhgu/`.
-  Adaptations are committed directly to those source files.
+  Runtime adaptations live there and in `src/game/`.
 - [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator)
   provides Vulkan memory allocation under the MIT license. Its source and separate
   license are retained with the pinned runtime.

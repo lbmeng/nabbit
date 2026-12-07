@@ -96,6 +96,25 @@ cmake --build build/game --parallel 8
 ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
 ```
 
+### Keyboard and controllers
+
+`game-sdl-gamepad` attaches virtual Xbox-style controllers through SDL3 and
+tests startup enumeration, hotplug, active-device switching, positional and
+label mappings, triggers, both sticks, keyboard/mouse merging, focus loss,
+and disconnect release. Virtual rumble callbacks check motor strengths,
+change limiting, renewal, immediate stop, switching, and shutdown. These
+fixtures restrict device selection to their virtual pads and do not send
+rumble to physical controllers. `game-kernel` covers single and batched HID
+vibration requests, amplitude clamping, per-hand mixing, malformed payloads,
+permission changes, and deactivation.
+
+Physical USB/Bluetooth transport, wireless report timing, and in-game feel
+require separate hardware checks. For an Xbox PC controller, verify the
+default B-to-confirm/A-to-jump mapping, diagonals with run/jump held, both
+triggers, pausing, hotplug during play, and rumble during an effect. Switch
+focus away during a held input/effect and check that both stop. Record the
+controller model, connection type, mapping option, and observed behavior.
+
 `game-default-controls` checks the keyboard and mouse bindings individually
 and together. It exercises both directions of a running jump, stick tilt,
 opposing directions and focus loss. For a keyboard-only check, press
@@ -109,7 +128,8 @@ Each line contains `start_frame duration button_mask`. `600 20 0xc0` holds
 L/R for 20 presented frames starting at frame 600. A is `0x1`, right is
 `0x4000`. Blank lines and `#` comments are allowed. Up to 4096 spans must be
 ordered and non-overlapping. Buttons are released outside spans. Replay
-replaces keyboard and mouse input regardless of focus and is disabled by default.
+replaces keyboard, mouse and gamepad input regardless of focus, suppresses
+rumble, and is disabled by default.
 `NABBIT_TRACE_INPUT=1` logs HID connections and button changes. Presented
 frame counts do not make guest thread scheduling or simulation deterministic.
 
@@ -121,7 +141,7 @@ Keep separate copies of the same initial save snapshot and select each with
 `NABBIT_USER_DIR`. A save directory cannot be opened by two processes at once.
 Keep EXEs, game images, keys, saves, frame captures, and logs out of Git.
 
-For interactive checks, unset `NABBIT_INPUT_REPLAY` so keyboard input is active.
+For interactive checks, unset `NABBIT_INPUT_REPLAY` so live input is active.
 Start `nabbit-game.exe` without arguments from a different working directory
 to verify adjacent-image discovery. Check the following milestones.
 
