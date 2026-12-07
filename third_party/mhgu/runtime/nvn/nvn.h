@@ -1,3 +1,4 @@
+#include "graphics/pacing.h"
 // NVN implemented on the host. Guest NVN objects hold a pointer to a host object at offset 0 (NVN structures are
 // opaque blobs of fixed size to the game, 32- and 64-bit alike); builders and small state objects keep their fields
 // in guest memory in our own layout.
@@ -112,6 +113,7 @@ typedef struct NvnProgram {
 typedef struct NvnWindow {
     uint64_t textures[8];  // guest NVNtexture*
     int num, active, interval, next;
+    PresentClock clock;
     int crop[4];
 } NvnWindow;
 

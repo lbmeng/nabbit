@@ -717,7 +717,7 @@ NVN(nvnWindowInitialize) {
     w->interval = (int)G(uint32_t, A(1), 0x20);
     w->active = G(uint32_t, A(1), 0x24) ? (int)G(uint32_t, A(1), 0x24) : w->num;
     SET_HOST(A(0), w);
-    LOG("[nvn] window with %d textures\n", w->num);
+    LOG("[nvn] window with %d textures, present interval %d\n", w->num, w->interval);
     RET(1);
 }
 NVN(nvnWindowFinalize) { (void)c; }
@@ -749,6 +749,7 @@ NVN(nvnQueuePresentTexture) {
     int i = (int)A(2);
     if (i < 0 || i >= w->num) return;
     NvnTexture *t = HOST(NvnTexture, w->textures[i]);
+    plat_sleep_until_ns(present_deadline(&w->clock, plat_now_ns(), w->interval));
     backend_present(t);
     // Pause/Suspend: the game held here, the picture shown again (not given to the plugins again: they would draw
     // into it once more each time)
