@@ -3,8 +3,8 @@
 A static recompilation project for New Super Mario Bros. U Deluxe on Windows x64 and Vulkan.
 
 The repository contains no Nintendo game code, assets, console keys, or
-firmware. Automated tests use synthetic data. Game code is compiled
-statically at build time and runs with user-imported resources.
+firmware. Automated tests use synthetic data. Game code is statically
+compiled at build time and runs with user-imported resources.
 
 | Component | Current scope |
 | --- | --- |
@@ -31,6 +31,7 @@ to use an existing data directory or copy the files with the game closed.
 - [Windows builds and cross-compilation](docs/building.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)
 - [Required firmware resources](docs/firmware.md)
+- [Testing and gameplay regression](docs/testing.md)
 - [Offline module inspection](docs/recompiler.md#offline-module-inspection)
 - [XCI/NSP import commands and supported inputs](docs/importing.md)
 - [Pinned upstream references and licenses](docs/upstreams.md)

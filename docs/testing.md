@@ -1,5 +1,8 @@
 # Testing Nabbit
 
+Check the tools and host runtime with synthetic inputs first. Compile the
+game and record gameplay results separately with your own resources.
+
 ## Automated checks
 
 Use the [build guide](building.md#rom-free-builds) to configure and build
@@ -93,6 +96,12 @@ cmake --build build/game --parallel 8
 ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
 ```
 
+`game-default-controls` checks the keyboard and mouse bindings individually
+and together. It exercises both directions of a running jump, stick tilt,
+opposing directions and focus loss. For a keyboard-only check, press
+**Q + E** at the title, confirm with **L**, go back with **K**, then hold
+**J** and jump with **K** while moving left and right.
+
 ## Input replay
 
 Set `NABBIT_INPUT_REPLAY` to an absolute local file path for automated input.
@@ -104,11 +113,38 @@ replaces keyboard and mouse input regardless of focus and is disabled by default
 `NABBIT_TRACE_INPUT=1` logs HID connections and button changes. Presented
 frame counts do not make guest thread scheduling or simulation deterministic.
 
+## Gameplay regression
+
+Build both revisions with the same toolchain and the same imported base
+game 1.0.0. Include the same MiiModel system resource in each image directory.
+Keep separate copies of the same initial save snapshot and select each with
+`NABBIT_USER_DIR`. A save directory cannot be opened by two processes at once.
+Keep EXEs, game images, keys, saves, frame captures, and logs out of Git.
+
+For interactive checks, unset `NABBIT_INPUT_REPLAY` so keyboard input is active.
+Start `nabbit-game.exe` without arguments from a different working directory
+to verify adjacent-image discovery. Check the following milestones.
+
+1. Title text, save slots, player count, character selection, and world map
+2. Entry into Acorn Plains-1, movement, jumping, coins, and enemy collisions
+3. Question blocks changing into visible brown used blocks after being hit
+4. Death, return to the map, and re-entry into a level
+5. Completion of the first level and progression into the second
+
+See the [default controls](settings.md#default-controls). Record the tested commit,
+EXE SHA-256, game version, relevant settings, and observed progress. State
+whether evidence comes from automated capture or a person playing.
+
+Frame-based replay can help reproduce inputs, but it does not freeze guest
+thread scheduling or simulation timing. Compare functional milestones and
+rendered content rather than requiring every animation pixel to match.
+Wait for pending compilation to finish before comparing frame pacing.
+
 ## Compatibility boundaries
 
 Windows checks on base 1.0.0 covered the title, menus, character selection,
 save commits, intro and map scenes, movement, jumping, coins, collisions
-and returning to the map after a death in Acorn Plains-1. Full level
-completion had not been verified at this revision.
+and returning to the map after a death in Acorn Plains-1. Further checks
+covered used question blocks and progression into Acorn Plains-2.
 
 GPU storage-buffer writeback and the audio Delay effect remain unsupported.
