@@ -14,6 +14,7 @@
     } while (0)
 
 static unsigned child_calls;
+static unsigned child_cores;
 
 void rt_fatal_trace(void)
 {
@@ -258,9 +259,59 @@ static void check_language_and_account(Cpu *cpu)
     CHECK(response.data_size == 16 && !memcmp(response.data, "NSMBUDPC", 8));
 }
 
+static uint32_t set_affinity(Cpu *cpu, uint32_t handle, int ideal, uint64_t mask)
+{
+    cpu->r[0] = handle;
+    cpu->r[1] = (uint32_t)ideal;
+    cpu->r[2] = (uint32_t)mask;
+    cpu->r[3] = (uint32_t)(mask >> 32);
+    rt_svc(cpu, 0x0f, 0);
+    return cpu->r[0];
+}
+
+static void check_affinity(Cpu *cpu)
+{
+    const uint32_t self = 0xffff8000;
+    CHECK(set_affinity(cpu, self, 2, 4) == 0);
+    rt_svc(cpu, 0x10, 0);
+    CHECK(cpu->r[0] == 2);
+    cpu->r[2] = self;
+    rt_svc(cpu, 0x0e, 0);
+    CHECK(cpu->r[0] == 0 && cpu->r[1] == 2 && cpu->r[2] == 4 && cpu->r[3] == 0);
+    CHECK(set_affinity(cpu, self, -3, 6) == 0);
+    CHECK(set_affinity(cpu, self, -3, 2) == 0xe801);
+    CHECK(set_affinity(cpu, self, -1, 2) == 0);
+    rt_svc(cpu, 0x10, 0);
+    CHECK(cpu->r[0] == 1);
+    cpu->r[2] = self;
+    rt_svc(cpu, 0x0e, 0);
+    CHECK(cpu->r[0] == 0 && cpu->r[1] == UINT32_MAX && cpu->r[2] == 2);
+    CHECK(set_affinity(cpu, self, 4, 1) == 0xe201);
+    CHECK(set_affinity(cpu, self, 0, UINT64_C(1) << 32) == 0xe201);
+    CHECK(set_affinity(cpu, self, 0, 0) == 0xe801);
+    CHECK(set_affinity(cpu, self, 0, 2) == 0xe801);
+    CHECK(set_affinity(cpu, 0xabcdef, 0, 1) == 0xe401);
+    rt_svc(cpu, 0x45, 0);
+    CHECK(cpu->r[0] == 0);
+    uint32_t event = cpu->r[1];
+    CHECK(set_affinity(cpu, event, 0, 1) == 0xe401);
+    cpu->r[2] = event;
+    rt_svc(cpu, 0x0e, 0);
+    CHECK(cpu->r[0] == 0xe401);
+    rt_svc(cpu, 0x10, 0);
+    CHECK(cpu->r[0] == 1);
+    CHECK(set_affinity(cpu, self, -2, 0) == 0);
+    rt_svc(cpu, 0x10, 0);
+    CHECK(cpu->r[0] == 0);
+}
+
 void guest_call(Cpu *cpu, uint32_t address)
 {
     if (address == 2) {
+        unsigned expected_core = cpu->r[0];
+        rt_svc(cpu, 0x10, 0);
+        CHECK(cpu->r[0] == expected_core);
+        __atomic_fetch_or(&child_cores, 1u << cpu->r[0], __ATOMIC_SEQ_CST);
         __atomic_fetch_add(&child_calls, 1, __ATOMIC_SEQ_CST);
         rt_svc(cpu, 0x0a, 0);
         abort();
@@ -268,6 +319,7 @@ void guest_call(Cpu *cpu, uint32_t address)
     CHECK(address == 1);
     CHECK(cpu->tpidruro >= TLS_BASE);
     CHECK(kernel_current_thread() != NULL);
+    check_affinity(cpu);
     check_ipc(cpu);
     check_application_services(cpu);
     check_input_services(cpu);
@@ -340,29 +392,33 @@ void guest_call(Cpu *cpu, uint32_t address)
     CHECK(cpu->r[0] == 0xea01);
 
     kernel_map_region(STACK_BASE, 0x10000, 0xb, 3);
-    cpu->r[0] = 44;
-    cpu->r[1] = 2;
-    cpu->r[2] = 0;
-    cpu->r[3] = STACK_BASE + 0x10000;
-    cpu->r[4] = 0;
-    rt_svc(cpu, 0x08, 0);
-    CHECK(cpu->r[0] == 0);
-    uint32_t child = cpu->r[1];
-    cpu->r[0] = child;
-    rt_svc(cpu, 0x09, 0);
-    CHECK(cpu->r[0] == 0);
-    ST32(cpu->r[13] - 0x80, child);
-    cpu->r[0] = 1000000000;
-    cpu->r[1] = cpu->r[13] - 0x80;
-    cpu->r[2] = 1;
-    cpu->r[3] = 0;
-    rt_svc(cpu, 0x18, 0);
-    CHECK(cpu->r[0] == 0 && cpu->r[1] == 0);
-    CHECK(__atomic_load_n(&child_calls, __ATOMIC_SEQ_CST) == 1);
-    CHECK(!pthread_join(((KThread *)handle_get(child))->host, NULL));
-    cpu->r[0] = child;
-    rt_svc(cpu, 0x16, 0);
-    CHECK(cpu->r[0] == 0 && handle_get(child) == NULL);
+    for (unsigned core = 0; core < 2; ++core) {
+        cpu->r[0] = 44;
+        cpu->r[1] = 2;
+        cpu->r[2] = core;
+        cpu->r[3] = STACK_BASE + 0x10000;
+        cpu->r[4] = 0;
+        rt_svc(cpu, 0x08, 0);
+        CHECK(cpu->r[0] == 0);
+        uint32_t child = cpu->r[1];
+        CHECK(set_affinity(cpu, child, (int)core, UINT64_C(1) << core) == 0);
+        cpu->r[0] = child;
+        rt_svc(cpu, 0x09, 0);
+        CHECK(cpu->r[0] == 0);
+        ST32(cpu->r[13] - 0x80, child);
+        cpu->r[0] = 1000000000;
+        cpu->r[1] = cpu->r[13] - 0x80;
+        cpu->r[2] = 1;
+        cpu->r[3] = 0;
+        rt_svc(cpu, 0x18, 0);
+        CHECK(cpu->r[0] == 0 && cpu->r[1] == 0);
+        CHECK(__atomic_load_n(&child_calls, __ATOMIC_SEQ_CST) == core + 1);
+        CHECK(!pthread_join(((KThread *)handle_get(child))->host, NULL));
+        cpu->r[0] = child;
+        rt_svc(cpu, 0x16, 0);
+        CHECK(cpu->r[0] == 0 && handle_get(child) == NULL);
+    }
+    CHECK(__atomic_load_n(&child_cores, __ATOMIC_SEQ_CST) == 3);
 }
 
 int main(void)

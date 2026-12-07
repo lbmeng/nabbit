@@ -22,7 +22,8 @@ struct KThread {
     uint32_t entry, tls;
     uint64_t id;
     uint32_t handle;
-    int prio, core;
+    int prio, core, ideal_core;
+    uint64_t core_mask;
     bool cancel, in_sync_wait;
     uint32_t sync_handles, sync_count;  // (debug dump) what WaitSynchronization waits on
     // wait state (protected by g_klock)

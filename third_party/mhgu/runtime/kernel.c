@@ -14,6 +14,8 @@
 #define R_TIMEOUT 0xEA01
 #define R_CANCELLED 0xEC01
 #define R_INVALID_HANDLE 0xE401
+#define R_INVALID_CORE 0xE201
+#define R_INVALID_COMBINATION 0xE801
 #define R_INVALID_STATE 0xFA01
 #define R_INVALID_ADDRESS 0xCC01
 #define R_NOT_FOUND 0xF201
@@ -201,6 +203,8 @@ static KThread *thread_new(uint32_t entry, uint32_t arg, uint32_t stack_top, int
     t->entry = entry;
     t->prio = prio;
     t->core = core < 0 ? 0 : core;
+    t->ideal_core = t->core;
+    t->core_mask = UINT64_C(1) << t->core;
     t->id = next_thread_id++;
     t->cpu.r[0] = arg;
     t->cpu.r[13] = stack_top & ~7u;
@@ -616,7 +620,9 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
         break;
     case 0x07: kernel_log_guest_stack("ExitProcess (the game quit)", c); exit(0);
     case 0x08: {  // CreateThread(prio r0, entry r1, arg r2, stack_top r3, core r4) -> r1 handle
-        KThread *t = thread_new(r[1], r[2], r[3], (int)r[0], (int)r[4]);
+        int core = (int32_t)r[4];
+        if (core != -2 && (core < 0 || core >= 4)) { r[0] = R_INVALID_CORE; break; }
+        KThread *t = thread_new(r[1], r[2], r[3], (int)r[0], core);
         t->handle = kernel_new_handle(&t->obj);
         LOG("[kernel] CreateThread entry=%x arg=%x stack=%x prio=%d core=%d -> %x\n", r[1], r[2], r[3], (int)r[0],
             (int)r[4], t->handle);
@@ -653,15 +659,51 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
         break;
     }
     case 0x0E: {  // GetThreadCoreMask(_, _, handle r2) -> r1 core, r2:r3 mask
-        KObject *o = handle_get(r[2]);
-        r[0] = o ? R_OK_ : R_INVALID_HANDLE;
-        r[1] = o ? (uint32_t)((KThread *)o)->core : 0;
-        r[2] = 0xF;
-        r[3] = 0;
+        pthread_mutex_lock(&g_klock);
+        KObject *object = handle_get(r[2]);
+        r[0] = R_INVALID_HANDLE;
+        if (object && object->type == KOBJ_THREAD) {
+            KThread *thread = (KThread *)object;
+            r[0] = R_OK_;
+            r[1] = (uint32_t)thread->ideal_core;
+            r[2] = (uint32_t)thread->core_mask;
+            r[3] = (uint32_t)(thread->core_mask >> 32);
+        }
+        pthread_mutex_unlock(&g_klock);
         break;
     }
-    case 0x0F: r[0] = R_OK_; break;  // SetThreadCoreMask
-    case 0x10: r[0] = t_cur ? (uint32_t)t_cur->core : 0; break;  // GetCurrentProcessorNumber
+    case 0x0F: {  // SetThreadCoreMask(handle, ideal core, mask r2:r3)
+        pthread_mutex_lock(&g_klock);
+        KObject *object = handle_get(r[0]);
+        int ideal = (int32_t)r[1];
+        uint64_t mask = ((uint64_t)r[3] << 32) | r[2];
+        uint32_t result = R_INVALID_HANDLE;
+        if (object && object->type == KOBJ_THREAD) {
+            KThread *thread = (KThread *)object;
+            // The process default is virtual core zero, independent of the host CPU
+            if (ideal == -2) { ideal = 0; mask = 1; }
+            if (ideal == -3) ideal = thread->ideal_core;
+            if (ideal < -1 || ideal >= 4 || (mask & ~UINT64_C(0xf))) {
+                result = R_INVALID_CORE;
+            } else if (!mask || (ideal >= 0 && !(mask & (UINT64_C(1) << ideal)))) {
+                result = R_INVALID_COMBINATION;
+            } else {
+                thread->ideal_core = ideal;
+                thread->core_mask = mask;
+                if (!(mask & (UINT64_C(1) << thread->core)))
+                    thread->core = ideal >= 0 ? ideal : __builtin_ctzll(mask);
+                result = R_OK_;
+            }
+        }
+        r[0] = result;
+        pthread_mutex_unlock(&g_klock);
+        break;
+    }
+    case 0x10:  // GetCurrentProcessorNumber
+        pthread_mutex_lock(&g_klock);
+        r[0] = t_cur ? (uint32_t)t_cur->core : 0;
+        pthread_mutex_unlock(&g_klock);
+        break;
     case 0x11: case 0x12: case 0x17: {  // SignalEvent / ClearEvent / ResetSignal
         pthread_mutex_lock(&g_klock);
         KObject *o = handle_get(r[0]);
