@@ -167,6 +167,25 @@ thread scheduling or simulation timing. Compare functional milestones and
 rendered content rather than requiring every animation pixel to match.
 Wait for pending compilation to finish before comparing frame pacing.
 
+## Window lifecycle regression
+
+Use an isolated user directory and capture stderr. Confirm that the window
+is actually minimized after each desktop action. An unsuccessful click is
+not a minimized-window test. Check both normal and maximized window sizes:
+
+1. Start with a visible window and record the acquire-error count
+2. Minimize for at least 10 seconds and check for new acquire errors
+3. Restore for at least 5 seconds and confirm new frames render correctly
+4. Maximize, then repeat minimization and restoration
+
+Count all `[vk] acquire failed:` messages as well as error `-1000001004`
+(`VK_ERROR_OUT_OF_DATE_KHR`). Unavailable surfaces should defer presentation.
+Restoration must resume it. Do not accept quiet logs alone as a passing
+result. Frame counters can advance while presentation is skipped, so use
+new captures or visible animation to verify recovery. This behavior does
+not pause the guest simulation. Keep the same MiiModel resource choice when
+comparing builds, and check firmware-free startup separately.
+
 ## Compatibility boundaries
 
 Windows checks on base 1.0.0 covered the title, menus, character selection,
