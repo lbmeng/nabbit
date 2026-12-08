@@ -20,7 +20,16 @@ char g_shot_request[256], g_burst_name[200];
 int g_burst_left, g_burst_index;
 volatile int g_dump_request, g_hudtrace_request;
 static SDL_Window *window;
+static SDL_AtomicInt window_away = {1};
 static int exit_code = 1;
+
+static SDL_WindowFlags update_window_state(void)
+{
+    SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    // SDL window queries stay on the UI thread; the renderer reads the snapshot
+    SDL_SetAtomicInt(&window_away, (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0);
+    return flags;
+}
 
 void nabbit_ui_init(void)
 {
@@ -29,6 +38,7 @@ void nabbit_ui_init(void)
     window = SDL_CreateWindow("Nabbit", 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
     if (!window)
         FATAL("SDL window: %s\n", SDL_GetError());
+    update_window_state();
     nabbit_gamepad_init();
     atexit(nabbit_gamepad_quit);
 }
@@ -56,13 +66,14 @@ void nabbit_ui_run(void)
             if (event.type == SDL_EVENT_QUIT)
                 nabbit_applet_request_exit();
         }
+        SDL_WindowFlags flags = update_window_state();
         if (nabbit_applet_exit_ready()) {
             input_replay_free(replay);
             rt_exit(0);
         }
         uint64_t buttons = 0;
         int32_t sticks[4] = {0};
-        bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        bool focused = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
         if (!replay) {
             buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL),
                                            SDL_GetMouseState(NULL, NULL), focused, sticks);
@@ -89,7 +100,7 @@ SDL_Window *ui_window(void)
 }
 bool ui_window_away(void)
 {
-    return false;
+    return SDL_GetAtomicInt(&window_away) != 0;
 }
 void rt_blame(int code)
 {
