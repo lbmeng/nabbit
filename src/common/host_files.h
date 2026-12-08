@@ -16,4 +16,6 @@ typedef HANDLE HostFile;
 enum { HOST_PATH_CAP = 2048, HOST_UTF8_PATH_CAP = 4 * HOST_PATH_CAP };
 
 bool host_user_root(HostChar *path, size_t capacity);
+bool host_make_dirs(const HostChar *path);
 HostFile host_lock_file(const HostChar *path);
+void host_close_file(HostFile file);
