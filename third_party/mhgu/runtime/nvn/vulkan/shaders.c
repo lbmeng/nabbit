@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "shaders.h"
+#include "spirv.h"
 
 void vk_shaders_init(void) {  // (compilers are per thread: check shaderc works at all)
     shaderc_compiler_t c = shaderc_compiler_initialize();
@@ -23,6 +24,8 @@ static shaderc_shader_kind kind_of(int stage) {
 // GLSL compile (the driver's pipeline cache only covers the step after this one).
 static uint64_t src_hash(const char *src, size_t len, int stage) {
     uint64_t h = (0xcbf29ce484222325ull ^ (uint64_t)stage) + 3;  // + version of the post-processing (no_contraction)
+    // Devices without termination support must never load modules that require it
+    if (stage == STAGE_FRAGMENT && g_vk.terminate_invocation) h ^= 0x7465726d696e6174ull;
     for (size_t i = 0; i < len; i++) { h ^= (uint8_t)src[i]; h *= 0x100000001B3ull; }
     return h;
 }
@@ -168,7 +171,13 @@ static uint32_t *glsl_compile(const char *src, size_t srclen, int stage, const c
         memcpy(out, shaderc_result_get_bytes(r), n);
         *nwords = n / 4;
         if (stage == STAGE_VERTEX) out = no_contraction(out, nwords);
-        if (!nocache) cache_store(h, out, *nwords);
+        if (stage == STAGE_FRAGMENT && g_vk.terminate_invocation && !vk_spirv_terminate_invocations(&out, nwords)) {
+            LOG("[shader] %s: cannot lower fragment termination\n", name);
+            free(out);
+            out = NULL;
+            *nwords = 0;
+        }
+        if (out && !nocache) cache_store(h, out, *nwords);
     }
     shaderc_result_release(r);
     return out;

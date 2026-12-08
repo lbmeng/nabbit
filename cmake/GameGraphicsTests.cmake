@@ -1,3 +1,6 @@
+add_executable(nabbit-spirv-tests tests/game_spirv_tests.c "${GAME_BACKEND}/runtime/nvn/vulkan/spirv.c")
+target_include_directories(nabbit-spirv-tests PRIVATE "${GAME_BACKEND}/runtime/nvn/vulkan")
+add_test(NAME game-fragment-termination COMMAND nabbit-spirv-tests)
 add_executable(nabbit-gamepad-tests tests/game_gamepad_tests.c src/game/graphics/gamepad.c)
 target_include_directories(nabbit-gamepad-tests PRIVATE src/game)
 target_link_libraries(nabbit-gamepad-tests PRIVATE SDL3::SDL3-static)

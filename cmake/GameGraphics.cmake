@@ -2,7 +2,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
 
 set(GAME_GRAPHICS_SOURCES)
 foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwell/translate.c
-    vulkan/device.c vulkan/exec.c vulkan/textures.c vulkan/shaders.c vulkan/vma.cpp)
+    vulkan/device.c vulkan/exec.c vulkan/textures.c vulkan/shaders.c vulkan/spirv.c vulkan/vma.cpp)
   list(APPEND GAME_GRAPHICS_SOURCES "${GAME_BACKEND}/runtime/nvn/${name}")
 endforeach()
 add_library(nabbit-game-graphics OBJECT src/game/graphics/host.c src/game/graphics/gamepad.c

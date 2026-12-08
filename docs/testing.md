@@ -96,6 +96,13 @@ cmake --build build/game --parallel 8
 ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
 ```
 
+### Graphics and runtime
+
+`game-fragment-termination` checks explicit discard termination in a
+handwritten SPIR-V module, extension placement, repeated lowering,
+unchanged non-discard code, and rejection of malformed instructions.
+GPU timing and visual correctness require a separate Vulkan gameplay check.
+
 `game-run-logging` starts separate native processes to check five-run
 retention, stdout/stderr and native handle output, Unicode paths, default
 and overridden user directories, GUI startup without standard handles,
