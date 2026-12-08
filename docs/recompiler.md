@@ -60,8 +60,9 @@ threads to observe distinct virtual cores.
 IPC implements service management, ordinary sessions, domain objects, and
 control commands with message/guest-buffer bounds checks. Unknown services
 fail at first use. `NABBIT_TRACE_IPC=1` logs interfaces and command IDs. `lm`
-routes guest text logs to stderr. Native tests cover lookup, requests and
-responses, domain conversion, excessive descriptors, and raw-payload bounds.
+routes guest text logs through stderr to the run log. Native tests cover
+lookup, requests and responses, domain conversion, excessive descriptors,
+and raw-payload bounds.
 
 Application services provide one local user's launch parameters, foreground
 docked mode, focus events, performance settings, and content queries with

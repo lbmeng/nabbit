@@ -33,6 +33,11 @@ B to confirm, X to run, and Menu to pause. Controllers can be connected
 before or after launch; pressing a button selects the active controller
 for player one. See [controller options](docs/settings.md#xbox-pc-controllers)
 for label-based mapping and device selection.
+The game writes diagnostics to `%LOCALAPPDATA%/Nabbit/logs/nabbit.log`.
+Each launch rotates the previous logs, keeping the current run plus four
+previous runs (`nabbit.log.1` through `.4`, newest first). With
+`NABBIT_USER_DIR` set, logs go in its `logs/` subdirectory instead.
+
 The default Windows data directory is `%LOCALAPPDATA%/Nabbit`.
 Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
 to use an existing data directory or copy the files with the game closed.

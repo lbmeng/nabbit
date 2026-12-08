@@ -96,6 +96,12 @@ cmake --build build/game --parallel 8
 ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
 ```
 
+`game-run-logging` starts separate native processes to check five-run
+retention, stdout/stderr and native handle output, Unicode paths, default
+and overridden user directories, GUI startup without standard handles,
+concurrent-writer rejection, abrupt termination, and rotation failures.
+It uses isolated directories and does not alter the player's logs.
+
 ### Keyboard and controllers
 
 `game-sdl-gamepad` attaches virtual Xbox-style controllers through SDL3 and
@@ -169,9 +175,9 @@ Wait for pending compilation to finish before comparing frame pacing.
 
 ## Window lifecycle regression
 
-Use an isolated user directory and capture stderr. Confirm that the window
-is actually minimized after each desktop action. An unsuccessful click is
-not a minimized-window test. Check both normal and maximized window sizes:
+Use an isolated user directory and inspect `logs/nabbit.log`, which captures
+standard output and errors. Confirm that each minimize action actually
+hides the window. Test both normal and maximized windows.
 
 1. Start with a visible window and record the acquire-error count
 2. Minimize for at least 10 seconds and check for new acquire errors

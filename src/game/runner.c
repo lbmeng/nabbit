@@ -9,6 +9,7 @@
 #include "runtime_host.h"
 #include "game_layout.h"
 #include "kernel.h"
+#include "log.h"
 
 extern const uint32_t main_fn_addrs[], main_fn_count, sdk_fn_addrs[], sdk_fn_count;
 extern const GuestFn main_fn_ptrs[], sdk_fn_ptrs[];
@@ -156,6 +157,11 @@ const char *loader_symbol_at(uint32_t address, uint32_t *offset)
 
 int runner_main(int argc, char **argv)
 {
+    wchar_t log_error[NABBIT_LOG_ERROR_CAP];
+    if (!nabbit_log_init(log_error)) {
+        runner_log_error(log_error);
+        return 1;
+    }
     if (argc == 2 && !strcmp(argv[1], "--help")) {
         puts("nabbit-game [generated-image-directory]\n"
              "Without an argument, load the generated directory beside the executable");

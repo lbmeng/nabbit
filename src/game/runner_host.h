@@ -19,3 +19,4 @@ extern _Thread_local RunnerTrace runner_trace;
 int runner_main(int argc, char **argv);
 _Noreturn void runner_fail(const char *message);
 void runner_install_fault_handler(void);
+void runner_log_error(const wchar_t *message);

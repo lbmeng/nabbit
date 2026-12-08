@@ -192,6 +192,14 @@ absolute path before launching the game.
 .\build\game\nabbit-game.exe
 ```
 
+The game sends standard output and errors to `logs/nabbit.log` inside
+the user directory. The current log and four earlier runs are retained.
+Each start rotates the files through `nabbit.log.1` to `nabbit.log.4`,
+newest first. Even `--help` and early module errors go to this log.
+Writes are unbuffered. A second instance cannot rotate or share logs
+while another process holds `logs/nabbit.lock` there.
+The default user directory on Windows is `%LOCALAPPDATA%\Nabbit`.
+
 ## Graphics dependencies
 
 ### Windows
