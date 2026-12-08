@@ -11,6 +11,7 @@ endif()
 
 set(GAME_BACKEND "${CMAKE_SOURCE_DIR}/third_party/mhgu")
 set(GAME_GENERATED "${CMAKE_BINARY_DIR}/generated")
+include("${CMAKE_SOURCE_DIR}/cmake/MiiFallback.cmake")
 file(GLOB GAME_GENERATOR_SOURCES CONFIGURE_DEPENDS "${GAME_BACKEND}/tools/*.py")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GAME_GENERATOR_SOURCES})
 
@@ -34,7 +35,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
 add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
   "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
 target_link_libraries(nabbit-game PRIVATE nabbit-host-files)
-add_dependencies(nabbit-game nabbit-game-resources)
+add_dependencies(nabbit-game nabbit-game-resources nabbit-mii-fallback)
 target_include_directories(nabbit-game PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off
   -fno-math-errno -Wno-parentheses-equality -Wno-unused-value)

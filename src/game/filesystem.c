@@ -3,10 +3,12 @@
 
 #include "ipc.h"
 #include "image_mapping.h"
+#include "mii_fallback.h"
 
 typedef struct {
     const uint8_t *data;
     uint64_t length;
+    bool mapped;
 } RomStorage;
 
 extern const char *nabbit_image_directory;
@@ -15,7 +17,8 @@ Service *nabbit_open_save(IpcReq *req);
 static void close_storage(Service *service)
 {
     RomStorage *image = service->state;
-    unmap_storage_image(image->data, image->length);
+    if (image->mapped)
+        unmap_storage_image(image->data, image->length);
     free(image);
 }
 
@@ -65,10 +68,22 @@ static Service *open_romfs(const char *relative, bool optional)
     RomStorage *image = malloc(sizeof *image);
     if (!image)
         FATAL("cannot allocate RomFS storage\n");
-    *image = (RomStorage){data, image_length};
+    *image = (RomStorage){data, image_length, true};
     Service *service = service_new("IStorage(romfs)", storage, image);
     service->on_close = close_storage;
     LOG("Loaded RomFS %s: %llu bytes\n", relative, (unsigned long long)image_length);
+    return service;
+}
+
+static Service *open_mii_fallback(void)
+{
+    RomStorage *image = malloc(sizeof *image);
+    if (!image)
+        FATAL("cannot allocate Mii fallback storage\n");
+    *image = (RomStorage){nabbit_mii_fallback, sizeof nabbit_mii_fallback, false};
+    Service *service = service_new("IStorage(mii-fallback)", storage, image);
+    service->on_close = close_storage;
+    LOG("[fs] using built-in MiiModel fallback (no firmware; Mii heads are invisible)\n");
     return service;
 }
 
@@ -92,6 +107,8 @@ SERVICE("fsp-srv", filesystem)
         uint64_t identifier = IN(uint64_t, 8);
         snprintf(relative, sizeof relative, "system/%016llx.bin", (unsigned long long)identifier);
         Service *archive = IN(uint8_t, 0) == 3 ? open_romfs(relative, true) : NULL;
+        if (!archive && IN(uint8_t, 0) == 3 && identifier == UINT64_C(0x0100000000000802))
+            archive = open_mii_fallback();
         if (archive)
             ipc_return_object(resp, archive);
         else {

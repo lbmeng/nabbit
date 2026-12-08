@@ -46,7 +46,8 @@ static IpcResp call(Service *service, unsigned command, uint64_t first, uint64_t
 
 int main(int argc, char **argv)
 {
-    CHECK(argc == 2);
+    CHECK(argc == 2 || argc == 3);
+    bool fallback = argc == 3;
     nabbit_image_directory = argv[1];
     CHECK(VirtualAlloc(G2H(0), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == G2H(0));
     Service fs = {.handler = filesystem};
@@ -58,8 +59,27 @@ int main(int argc, char **argv)
     Service *system = response.objects[0];
     CHECK(call(game, 4, 0, 0).data_size == 8);
     CHECK(call(game, 0, 80, 1).result == 0 && LD8(0x1000) == 'G');
-    CHECK(call(system, 0, 80, 1).result == 0 && LD8(0x1000) == 'S');
-    CHECK(call(system, 0, 81, 1).result != 0);
+    if (fallback) {
+        response = call(system, 4, 0, 0);
+        CHECK(response.data_size == 8);
+        uint64_t length;
+        memcpy(&length, response.data, sizeof length);
+        CHECK(length > 0x50);
+        CHECK(call(system, 0, 0, 8).result == 0 && LD32(0x1000) == 0x50);
+        CHECK(call(system, 0, length - 1, 1).result == 0);
+        CHECK(call(system, 0, length, 1).result != 0);
+        CHECK(call(system, 0, length, 0).result == 0);
+        response = call(&fs, 202, 3, UINT64_C(0x0100000000000802));
+        CHECK(response.nobjects == 1);
+        Service *other = response.objects[0];
+        system->on_close(system);
+        free(system);
+        system = other;
+        CHECK(call(system, 0, 0, 8).result == 0 && LD32(0x1000) == 0x50);
+    } else {
+        CHECK(call(system, 0, 80, 1).result == 0 && LD8(0x1000) == 'S');
+        CHECK(call(system, 0, 81, 1).result != 0);
+    }
     CHECK(call(system, 0, UINT64_MAX, 2).result != 0);
     CHECK(call(system, 0, 0, 33).result != 0);
     CHECK(call(&fs, 202, 3, UINT64_C(0x0100000000000803)).result == (2 | 1001 << 9));
