@@ -136,7 +136,14 @@ frame counts do not make guest thread scheduling or simulation deterministic.
 ## Gameplay regression
 
 Build both revisions with the same toolchain and the same imported base
-game 1.0.0. Include the same MiiModel system resource in each image directory.
+game 1.0.0. Keep the same MiiModel resource choice in each image directory
+(both imported, or both using the built-in fallback).
+For firmware-free checks, use an image directory containing only `main.bin`,
+`sdk.bin`, and `romfs.bin`. Omit `system/` entirely. Confirm the built-in
+MiiModel fallback message in the runtime log. Check fresh-profile startup
+and a copied save through menus, world map, and movement/jumping in a level.
+This does not validate Mii appearance. The fallback has invisible heads.
+
 Keep separate copies of the same initial save snapshot and select each with
 `NABBIT_USER_DIR`. A save directory cannot be opened by two processes at once.
 Keep EXEs, game images, keys, saves, frame captures, and logs out of Git.

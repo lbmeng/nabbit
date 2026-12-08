@@ -161,6 +161,8 @@ Use the [import commands](importing.md#usage) to populate `build/import`
 or substitute an existing import in `NABBIT_GAME_DIR`.
 Include `control.nacp` from the game's Control content.
 Allow space for a copy of `romfs/` in `build/game/generated/romfs.bin`.
+[Firmware data](firmware.md) is optional. Without MiiModel resources the
+built-in fallback leaves Mii heads invisible.
 
 ### Windows
 

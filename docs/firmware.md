@@ -1,9 +1,32 @@
-# Firmware system resources
+# Optional firmware system resources
 
 Nabbit implements Horizon services on the host without booting a Switch
 firmware kernel or system processes. Games may still read firmware resource
 files. This title requests system data `0100000000000802` (MiiModel), which
 is absent from both the base and update RomFS.
+
+Firmware is no longer required to build or start the game. CMake runs
+`tools/generate_mii_fallback.py` using only the Python standard library and
+embeds the resulting read-only RomFS in the executable. Its six resource
+files have blank texture tiles and zero-area meshes generated from constants.
+The generator reads no firmware, keys, or game data. The existing guest Mii
+loader still reads valid files through `fsp-srv`.
+
+With the fallback, **Mii heads are invisible**. Ordinary game characters use the game's own
+resources. Full Mii appearance and all game modes are not established by
+startup or early-level testing. The format reference is the
+[nxnative MiiModel investigation](https://git.dukantic.fr/dukantic/nxnative_patch/src/commit/1d4b8e82bcbae79fe10164d210779a4060b61605/dm/host/hle_mii.c).
+Nabbit implements its own generator and RomFS storage adapter.
+
+The runtime looks for `system/<data-id>.bin` under the selected image
+directory. For MiiModel, `generated/system/0100000000000802.bin` takes
+precedence in a default build. Only a missing MiiModel image selects
+the embedded fallback. An unreadable image or an invalid RomFS header
+still fails. Other system data IDs can use matching local images and
+return target-not-found when absent. Each open has its own read-only
+storage object. The embedded data requires no extraction or disk writes.
+
+## Importing original resources (optional)
 
 `tools/import_system_data.py` imports selected resources from your firmware
 ZIP or NCA directory. Python `cryptography` reads NCA headers. The tool
@@ -37,15 +60,16 @@ python3 -B tools/import_system_data.py /path/to/firmware.zip \
 Output and work directories must be new. Existing outputs are never
 overwritten. MiiModel is selected by default. Repeat `--data-id` with
 hexadecimal IDs for other resources. Output contains `<data-id>.bin` and
-source hashes in `import.json`. The runtime opens `system/<data-id>.bin`
-relative to the selected image directory, with independent read-only
-mappings per storage object. Missing resources return target-not-found.
+source hashes in `import.json`.
 
 ROMs, imports, and generated images remain ignored local data and must not
 be committed or distributed with the code. Running the EXE needs the
 generated resource images, not the keys or firmware ZIP.
 
-Tests cover synthetic encrypted PublicData NCA directory/ZIP imports,
+Tests cover fallback geometry/texture bounds, independent RomFS extraction,
+embedded-image reads and closure, absence of the entire system directory,
+original-image precedence, corrupt-image rejection, and unknown system IDs.
+Import tests cover synthetic encrypted PublicData NCA directory/ZIP imports,
 header/content hash failures, duplicate/missing IDs, unsafe ZIP paths,
 concurrent game/system storage, bounds, independent closure, and corrupt
 images. `system-data-import` uses real NSTool when

@@ -15,7 +15,10 @@ compiled at build time and runs with user-imported resources.
 | XCI/NSP import | Base 1.0.0 and update 1.0.2 imported; the update lacks equivalent gameplay validation |
 | CTest | ROM-free instruction, format, kernel, input, save, and graphics-adapter tests |
 
-After importing game/system resources and building, launch the EXE directly.
+After importing the game and building, launch the EXE directly.
+Firmware is optional: the EXE includes a generated MiiModel fallback with
+invisible Mii heads. It contains no firmware models or textures. Imported
+MiiModel resources take priority when supplied; see [system resources](docs/firmware.md).
 It reads images from adjacent `generated/` by default; one positional argument
 selects another image directory.
 
@@ -36,7 +39,7 @@ to use an existing data directory or copy the files with the game closed.
 
 - [Windows builds and cross-compilation](docs/building.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)
-- [Required firmware resources](docs/firmware.md)
+- [Optional firmware resources and the built-in fallback](docs/firmware.md)
 - [Testing and gameplay regression](docs/testing.md)
 - [Offline module inspection](docs/recompiler.md#offline-module-inspection)
 - [XCI/NSP import commands and supported inputs](docs/importing.md)
