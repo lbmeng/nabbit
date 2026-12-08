@@ -32,7 +32,7 @@ add_custom_command(OUTPUT "${GAME_GENERATED}/romfs.bin"
   DEPENDS tools/pack_romfs.py ${GAME_RESOURCE_FILES} VERBATIM)
 add_custom_target(nabbit-game-resources DEPENDS "${GAME_GENERATED}/romfs.bin")
 include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
-add_executable(nabbit-game ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
+add_executable(nabbit-game WIN32 ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
   "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
 target_link_libraries(nabbit-game PRIVATE nabbit-host-files)
 add_dependencies(nabbit-game nabbit-game-resources nabbit-mii-fallback)

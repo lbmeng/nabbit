@@ -46,7 +46,11 @@ void runner_log_error(const wchar_t *message)
     MessageBoxW(NULL, message, L"Nabbit - Log initialization failed", MB_OK | MB_ICONERROR);
 }
 
-int main(int argc, char **argv)
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int show)
 {
-    return runner_main(argc, argv);
+    (void)instance;
+    (void)previous;
+    (void)command;
+    (void)show;
+    return runner_main(__argc, __argv);
 }

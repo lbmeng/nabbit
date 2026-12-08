@@ -101,6 +101,10 @@ retention, stdout/stderr and native handle output, Unicode paths, default
 and overridden user directories, GUI startup without standard handles,
 concurrent-writer rejection, abrupt termination, and rotation failures.
 It uses isolated directories and does not alter the player's logs.
+`game-gui-startup` checks the actual game's PE subsystem, detached `--help`
+startup, arguments containing spaces, and logging of early image failures.
+The GUI startup test requires the game build. Neither test needs retail
+images at execution time.
 
 ### Keyboard and controllers
 

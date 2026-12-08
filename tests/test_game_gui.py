@@ -1,0 +1,55 @@
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+def main():
+    executable = Path(sys.argv[1]).resolve()
+    with executable.open("rb") as stream:
+        assert stream.read(2) == b"MZ"
+        stream.seek(0x3C)
+        pe_offset = struct.unpack("<I", stream.read(4))[0]
+        stream.seek(pe_offset)
+        assert stream.read(4) == b"PE\0\0"
+        # Subsystem is at offset 68 in both PE32 and PE32+ optional headers
+        stream.seek(pe_offset + 4 + 20 + 68)
+        assert struct.unpack("<H", stream.read(2))[0] == 2, "expected Windows GUI subsystem"
+    with tempfile.TemporaryDirectory(prefix="nabbit-gui-", dir=executable.parent) as temporary:
+        root = Path(temporary)
+        user = root / "user"
+        env = dict(os.environ, NABBIT_USER_DIR=str(user))
+        subprocess.run(
+            [executable, "--help"],
+            cwd=root,
+            env=env,
+            close_fds=True,
+            creationflags=subprocess.DETACHED_PROCESS,
+            check=True,
+            timeout=10,
+        )
+        log = user / "logs/nabbit.log"
+        content = log.read_text(encoding="utf-8")
+        assert "nabbit-game [generated-image-directory]" in content
+        assert "[log] Nabbit started " in content
+
+        # Quoted arguments and early fatal diagnostics must survive the GUI entry point
+        missing_images = root / "missing images"
+        result = subprocess.run(
+            [executable, missing_images], cwd=root, env=env, capture_output=True, timeout=10
+        )
+        assert result.returncode == 1, result.returncode
+        assert result.stdout == result.stderr == b""
+        content = log.read_text(encoding="utf-8")
+        assert "cannot open a generated module image" in content
+        assert "Recent function entries:" in content
+        assert "nabbit-game [generated-image-directory]" in (log.parent / "nabbit.log.1").read_text(
+            encoding="utf-8"
+        )
+    print("Windows GUI subsystem, detached startup, argument parsing and early diagnostics passed")
+
+
+if __name__ == "__main__":
+    main()

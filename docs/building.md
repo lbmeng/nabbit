@@ -198,6 +198,8 @@ Each start rotates the files through `nabbit.log.1` to `nabbit.log.4`,
 newest first. Even `--help` and early module errors go to this log.
 Writes are unbuffered. A second instance cannot rotate or share logs
 while another process holds `logs/nabbit.lock` there.
+The Windows GUI executable opens no console and reports log initialization
+errors in a dialog.
 The default user directory on Windows is `%LOCALAPPDATA%\Nabbit`.
 
 ## Graphics dependencies
