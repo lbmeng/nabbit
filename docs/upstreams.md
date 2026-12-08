@@ -2,6 +2,11 @@
 
 The initial source review took place on 2026-12-01 and the gamepad
 adapter review on 2026-12-03.
+MiiModel fallback format reviewed 2026-12-03 against
+[nxnative `hle_mii.c`](https://git.dukantic.fr/dukantic/nxnative_patch/src/commit/1d4b8e82bcbae79fe10164d210779a4060b61605/dm/host/hle_mii.c)
+at `1d4b8e82bcbae79fe10164d210779a4060b61605`. Nabbit independently generates
+the six file layouts with empty textures and zero-area geometry. The
+generator uses no upstream code or Nintendo resource bytes.
 
 ## Code and format references
 
