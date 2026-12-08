@@ -567,7 +567,7 @@ static void hdr_send_metadata(bool force) {
 #ifdef __ANDROID__
 static bool surface_lost;
 #define SURFACE_CHECK(x) do { VkResult sr_ = (x); \
-        if (sr_ == VK_ERROR_SURFACE_LOST_KHR || sr_ == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) { surface_lost = true; return; } \
+        if (sr_ == VK_ERROR_SURFACE_LOST_KHR || sr_ == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) { surface_lost = true; return false; } \
         VK_CHECK(sr_); } while (0)
 #else
 #define SURFACE_CHECK(x) VK_CHECK(x)
@@ -602,20 +602,20 @@ static VkRenderPass window_pass(VkFormat fmt, bool clear, VkImageLayout final) {
     return rp;
 }
 
-static void create_swapchain(void) {
+static bool create_swapchain(void) {
     VkSurfaceCapabilitiesKHR caps;
     SURFACE_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_vk.phys, g_vk.surface, &caps));
     int w, h;
     SDL_GetWindowSizeInPixels(ui_window(), &w, &h);
     VkExtent2D ext = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent : (VkExtent2D){(uint32_t)w, (uint32_t)h};
-    if (!ext.width || !ext.height) return;  // minimised
+    if (!ext.width || !ext.height) return false;  // minimised
     uint32_t nf = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(g_vk.phys, g_vk.surface, &nf, NULL);
     VkSurfaceFormatKHR fmts[64];
     if (nf > 64) nf = 64;
     vkGetPhysicalDeviceSurfaceFormatsKHR(g_vk.phys, g_vk.surface, &nf, fmts);
 #ifdef __ANDROID__
-    if (!nf) { surface_lost = true; return; }
+    if (!nf) { surface_lost = true; return false; }
 #endif
     // scanout shows the bytes the game wrote: a UNORM swapchain (sRGB game images are read through UNORM views)
     VkSurfaceFormatKHR sf = fmts[0];
@@ -690,8 +690,7 @@ static void create_swapchain(void) {
     if (out && !compose_make(ext)) {  // (no memory for it: SDR from now on, the swapchain made again)
         LOG("[hdr] could not create the %ux%u composition image: SDR\n", ext.width, ext.height);
         hdr_broken = true;
-        create_swapchain();
-        return;
+        return create_swapchain();
     }
     // (all of them: a capped list leaves images the swapchain can still hand out, with no framebuffer)
     uint32_t n = 0;
@@ -712,12 +711,13 @@ static void create_swapchain(void) {
     if (g_hdr_out) hdr_send_metadata(true);
     LOG("[vk] swapchain %ux%u, %u images (asked for %u), format %d%s, %s\n", ext.width, ext.height, g_vk.sc_count, count,
         sf.format, g_hdr_out == HDR_OUT_PQ ? " (HDR10)" : g_hdr_out == HDR_OUT_SCRGB ? " (scRGB)" : "", present_name);
+    return true;
 }
 
-static void recreate_swapchain(void) {
+static bool recreate_swapchain(void) {
     vk_wait_seq(vk_pending_seq() - 1);
     vkDeviceWaitIdle(g_vk.dev);
-    create_swapchain();
+    return create_swapchain();
 }
 
 VkRenderPass vk_window_pass(void) { return sc_pass; }
@@ -817,9 +817,10 @@ static void step_end(void) {
 // (cur_frame.direct says whether it is: not once HDR turned off here).
 static bool frame_begin(bool direct) {
     cur_frame.ok = cur_frame.direct = false;
+    if (ui_window_away()) return false;
     int w, h;
     SDL_GetWindowSizeInPixels(ui_window(), &w, &h);
-    if (!w || !h || ui_window_away()) return false;  // minimised (or the window going away: ui.c)
+    if (!w || !h) return false;
 #ifdef __ANDROID__
     if (!surface_ready()) return false;
 #endif
@@ -831,8 +832,9 @@ static bool frame_begin(bool direct) {
     if (!g_vk.swapchain || (uint32_t)w != g_vk.sc_extent.width || (uint32_t)h != g_vk.sc_extent.height ||
         config_live_vsync() != swapchain_vsync || hdr_wanted() != swapchain_hdr) {
         step_begin(STEP_SWAPCHAIN);
-        recreate_swapchain();
+        bool ready = recreate_swapchain();
         step_end();
+        if (!ready) return false;
     }
     if (!g_vk.swapchain) return false;
     slot = (slot + 1) % FRAMES;
@@ -843,11 +845,15 @@ static bool frame_begin(bool direct) {
     step_end();
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         step_begin(STEP_SWAPCHAIN);
-        recreate_swapchain();
+        bool ready = recreate_swapchain();
         step_end();
+        // A zero-size surface leaves the old swapchain unusable until restoration
+        if (!ready) return false;
         step_begin(STEP_ACQUIRE);
-        r =vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, UINT64_MAX, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
+        r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, UINT64_MAX, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
         step_end();
+        // Window state can change again between rebuilding and acquiring
+        if (r == VK_ERROR_OUT_OF_DATE_KHR) return false;
     }
 #ifdef __ANDROID__
     if (r == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; }
