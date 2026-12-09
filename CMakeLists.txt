@@ -40,7 +40,8 @@ if(BUILD_TESTING)
   add_test(NAME backend-download COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_fetch_nstool.py")
   add_test(NAME preparation-process COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_prepare_process.py")
   add_test(NAME preparation-state COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_preparation.py")
-  set_tests_properties(nso-inspection elf32-inspection game-relocations romfs-packing mii-fallback package-reading content-selection nstool-adapter game-import backend-download preparation-process preparation-state PROPERTIES TIMEOUT 30
+  add_test(NAME game-preparation COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_prepare_game.py")
+  set_tests_properties(nso-inspection elf32-inspection game-relocations romfs-packing mii-fallback package-reading content-selection nstool-adapter game-import backend-download preparation-process preparation-state game-preparation PROPERTIES TIMEOUT 30
     ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
   if(NABBIT_NSTOOL_EXECUTABLE)
     set_property(TEST romfs-packing mii-fallback APPEND PROPERTY ENVIRONMENT "NABBIT_TEST_NSTOOL=${NABBIT_NSTOOL_EXECUTABLE}")

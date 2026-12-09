@@ -169,6 +169,17 @@ class PreparationTests(unittest.TestCase):
                 pass
         self.assertEqual(read_json(self.root / "prepare.json")["status"], "failed")
 
+    def test_cancellation_after_activation_does_not_undo_success(self):
+        with Task(self.root) as task:
+
+            def activate():
+                atomic_json(self.root / "current.json", {"release": "ready"})
+                atomic_json(self.root / "cancel.json", {"run_id": task.run_id})
+
+            task.finish({"release": "ready"}, publish=activate)
+        self.assertEqual(read_json(self.root / "prepare.json")["status"], "complete")
+        self.assertEqual(read_json(self.root / "current.json"), {"release": "ready"})
+
     def test_invalid_new_json_does_not_replace_a_valid_file(self):
         path = self.root / "current.json"
         atomic_json(path, {"path": "旧版本"})

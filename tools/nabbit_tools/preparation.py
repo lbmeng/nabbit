@@ -151,6 +151,7 @@ class Task:
             state.update(run_id=self.run_id, status="running", started=time.time())
             state.pop("error", None)
             state.pop("result", None)
+            state.pop("completed", None)
             self._save()
             self.emit("task", status="running")
             return self
@@ -203,7 +204,7 @@ class Task:
         if self.cancelled():
             raise Cancelled("Preparation cancelled")
 
-    def stage(self, name, identity, action, validate):
+    def stage(self, name, identity, action, validate, *, reuse=True):
         if self.finished or not self.lock:
             raise PreparationError("Preparation task is not active")
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", name):
@@ -211,7 +212,7 @@ class Task:
         self.check_cancelled()
         digest = fingerprint(identity)
         previous = self.state["stages"].get(name, {})
-        if previous.get("status") == "complete" and previous.get("fingerprint") == digest:
+        if reuse and previous.get("status") == "complete" and previous.get("fingerprint") == digest:
             try:
                 reusable = validate(previous["result"])
             except Cancelled:
@@ -261,10 +262,12 @@ class Task:
                 env=env,
             )
 
-    def finish(self, result):
+    def finish(self, result, publish=lambda: None):
         self.check_cancelled()
         if self.active_stage or not self.lock or self.finished or not isinstance(result, dict):
             raise PreparationError("Cannot complete an inactive or unfinished preparation task")
+        # Cancellation ends at the activation boundary after outputs have validated
+        publish()
         self.state.update(status="complete", result=result, completed=time.time())
         self._save()
         self.finished = True

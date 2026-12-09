@@ -1,0 +1,222 @@
+"""Check the preparation workflow with synthetic imports and build outputs."""
+
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from nabbit_tools.preparation import Task, atomic_json, read_json
+from nabbit_tools.process import Cancelled, PreparationError
+from prepare_game import PRODUCT_FILES, Preparation, request_paths
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="nabbit-workflow-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.workspace = self.root / "准备 空格"
+        self.source = self.root / "source"
+        for name in ("src", "cmake", "tools/nabbit_tools", "third_party"):
+            (self.source / name).mkdir(parents=True)
+        (self.source / "CMakeLists.txt").write_text("synthetic source\n", encoding="utf-8")
+        for name in (
+            "tools/import_game.py",
+            "tools/nabbit_tools/importer.py",
+            "tools/nabbit_tools/content_meta.py",
+            "tools/nabbit_tools/package.py",
+            "tools/nabbit_tools/nstool.py",
+            "tools/nabbit_tools/nso.py",
+        ):
+            (self.source / name).write_text("# Synthetic import dependency\n", encoding="utf-8")
+        self.game = self.root / "game"
+        (self.game / "exefs").mkdir(parents=True)
+        (self.game / "romfs").mkdir()
+        for name in ("main", "sdk", "main.npdm"):
+            (self.game / "exefs" / name).write_bytes(b"synthetic input " + name.encode())
+        (self.game / "control.nacp").write_bytes(b"synthetic control")
+        (self.game / "romfs/resource").write_bytes(b"synthetic resource")
+        atomic_json(
+            self.game / "import.json",
+            {
+                "schema_version": 1,
+                "import_complete": True,
+                "title_id": "0100ea80032ea000",
+                "process": {"architecture": "aarch32"},
+            },
+        )
+        compiler = self.root / "toolchain/bin"
+        compiler.mkdir(parents=True)
+        for name in ("x86_64-w64-mingw32-clang.exe", "x86_64-w64-mingw32-clang++.exe"):
+            (compiler / name).write_bytes(b"synthetic compiler")
+        for name in ("cmake.exe", "ninja.exe", "nstool.exe", "base.nsp", "update.nsp", "prod.keys"):
+            (self.root / name).write_bytes(b"synthetic test input")
+        self.request = {
+            "schema": 1,
+            "game": str(self.game),
+            "cmake": str(self.root / "cmake.exe"),
+            "ninja": str(self.root / "ninja.exe"),
+            "toolchain": str(compiler.parent),
+            "jobs": 2,
+        }
+        self.commands = []
+        self.fail_compile = False
+        self.cancel_publish = False
+
+    def command(self, task, arguments, **options):
+        arguments = list(map(str, arguments))
+        self.commands.append(arguments)
+        if "--out" in arguments:
+            destination = Path(arguments[arguments.index("--out") + 1])
+            shutil.copytree(self.game, destination)
+            return
+        if "-B" in arguments:
+            build = Path(arguments[arguments.index("-B") + 1])
+            build.mkdir(parents=True, exist_ok=True)
+            (build / "CMakeCache.txt").write_text("synthetic cache\n", encoding="utf-8")
+            (build / "build.ninja").write_text("synthetic rules\n", encoding="utf-8")
+            return
+        build = Path(arguments[arguments.index("--build") + 1])
+        if self.fail_compile:
+            raise PreparationError("simulated compiler failure")
+        for name in (*PRODUCT_FILES, "licenses/runtime.txt"):
+            target = build / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"synthetic runtime " + name.encode())
+
+    def prepare(self, request=None):
+        def notify(event):
+            if (
+                self.cancel_publish
+                and event.get("stage") == "publish"
+                and event.get("status") == "running"
+            ):
+                atomic_json(self.workspace / "cancel.json", {"run_id": event["run_id"]})
+
+        with Task(self.workspace, notify) as task:
+            with patch.object(
+                task,
+                "command",
+                side_effect=lambda *args, **kwargs: self.command(task, *args, **kwargs),
+            ):
+                return Preparation(request or self.request, task, self.source).run()
+
+    def test_published_release_survives_moving_the_workspace(self):
+        first = self.prepare()
+        self.assertEqual(Path(first["directory"]).parent, Path("releases"))
+        old_build = read_json(self.workspace / "prepare.json")["stages"]["compile"]["result"][
+            "directory"
+        ]
+        self.workspace = self.workspace.rename(self.root / "moved installation")
+        current = read_json(self.workspace / "current-build.json")
+        self.assertEqual(current, first)
+        self.assertTrue((self.workspace / current["directory"] / "generated/main.bin").is_file())
+        rebuilt = self.prepare()
+        self.assertTrue((self.workspace / rebuilt["directory"] / "generated/main.bin").is_file())
+        build = read_json(self.workspace / "prepare.json")["stages"]["compile"]["result"][
+            "directory"
+        ]
+        self.assertNotEqual(Path(old_build).name, Path(build).name)
+
+    def test_complete_workflow_reuses_and_recovers_damaged_outputs(self):
+        first = self.prepare()
+        configure = self.commands[0]
+        toolchain = self.source / "cmake/toolchains/llvm-mingw.cmake"
+        self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", configure)
+        self.assertIn(f"-DLLVM_MINGW_ROOT={self.request['toolchain']}", configure)
+        self.assertIn("-DCMAKE_EXE_LINKER_FLAGS=-static", configure)
+        self.assertFalse(any(arg.startswith("-DCMAKE_SYSROOT=") for arg in configure))
+        self.assertFalse(first["graphics_prepared"])
+        self.assertEqual(len(self.commands), 2)
+        self.assertEqual(self.prepare(), first)
+        self.assertEqual(len(self.commands), 2)
+        built = Path(
+            read_json(self.workspace / "prepare.json")["stages"]["compile"]["result"]["directory"]
+        )
+        (built / "nabbit-game.exe").write_bytes(b"corrupt newer output")
+        self.assertEqual(self.prepare(), first)
+        self.assertEqual(len(self.commands), 4)
+        (self.workspace / first["directory"] / "generated/romfs.bin").write_bytes(
+            b"corrupt published resource"
+        )
+        repaired = self.prepare()
+        self.assertNotEqual(repaired["directory"], first["directory"])
+        self.assertEqual(len(self.commands), 4)
+        self.assertEqual(read_json(self.workspace / "current-build.json"), repaired)
+        self.assertEqual(read_json(self.workspace / "previous-build.json"), first)
+
+    def test_failed_rebuild_preserves_published_release(self):
+        first = self.prepare()
+        before = (self.workspace / "current-build.json").read_bytes()
+        (self.source / "src/change.c").write_text("/* New source input */\n", encoding="utf-8")
+        self.fail_compile = True
+        with self.assertRaisesRegex(PreparationError, "compiler failure"):
+            self.prepare()
+        self.assertEqual((self.workspace / "current-build.json").read_bytes(), before)
+        self.assertTrue((self.workspace / first["directory"] / "nabbit-game.exe").is_file())
+        self.fail_compile = False
+        self.prepare()
+
+    def test_cancel_before_publication_preserves_current_pointer(self):
+        first = self.prepare()
+        (self.workspace / first["directory"] / "nabbit-game.exe").write_bytes(b"changed")
+        self.cancel_publish = True
+        with self.assertRaises(Cancelled):
+            self.prepare()
+        self.assertEqual(read_json(self.workspace / "current-build.json"), first)
+        self.cancel_publish = False
+        self.assertNotEqual(self.prepare()["directory"], first["directory"])
+
+    def test_package_request_uses_existing_importer_and_caches_valid_import(self):
+        request = dict(self.request)
+        request.pop("game")
+        request.update(
+            source=str(self.root / "base.nsp"),
+            update=str(self.root / "update.nsp"),
+            keys=str(self.root / "prod.keys"),
+            nstool=str(self.root / "nstool.exe"),
+        )
+        first = self.prepare(request)
+        self.assertEqual(len(self.commands), 3)
+        self.assertIn("--update", self.commands[0])
+        self.assertEqual(self.prepare(request), first)
+        self.assertEqual(len(self.commands), 3)
+
+    def test_invalid_requests_do_not_start_a_command(self):
+        for change in (
+            {"schema": 2},
+            {"jobs": 0},
+            {"jobs": True},
+            {"cmake": "relative"},
+            {"source": str(self.root / "base.nsp")},
+            {"unknown": "field"},
+        ):
+            request = dict(self.request, **change)
+            with self.assertRaises(PreparationError):
+                request_paths(request)
+        self.assertEqual(self.commands, [])
+
+    def test_incomplete_import_does_not_change_the_current_build(self):
+        first = self.prepare()
+        (self.game / ".import-incomplete").touch()
+        with self.assertRaisesRegex(PreparationError, "incomplete"):
+            self.prepare()
+        self.assertEqual(read_json(self.workspace / "current-build.json"), first)
+
+    def test_escaped_cached_release_is_not_reused(self):
+        first = self.prepare()
+        outside = self.root / "outside"
+        shutil.copytree(self.workspace / first["directory"], outside)
+        state = read_json(self.workspace / "prepare.json")
+        state["stages"]["publish"]["result"]["directory"] = str(outside)
+        atomic_json(self.workspace / "prepare.json", state)
+        second = self.prepare()
+        self.assertTrue(
+            (self.workspace / second["directory"]).is_relative_to(self.workspace / "releases")
+        )
+        self.assertNotEqual(second["directory"], str(outside))
+
+
+if __name__ == "__main__":
+    unittest.main()
