@@ -48,6 +48,7 @@ Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
 to use an existing data directory or copy the files with the game closed.
 
 - [Windows builds and cross-compilation](docs/building.md)
+- [Local game preparation and recovery](docs/preparing.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)
 - [Optional firmware resources and the built-in fallback](docs/firmware.md)
 - [Testing and gameplay regression](docs/testing.md)

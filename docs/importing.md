@@ -72,6 +72,9 @@ resource statistics. It contains no keys or tickets. `import_complete: true`
 means the file import finished. The `game_support` field remains `unverified`.
 A package without Control content can therefore import successfully but
 cannot provide the `control.nacp` required to [build the game](building.md#building-the-game).
+The [preparation worker](preparing.md) checks for a completed import of
+this title with an AArch32 process, `control.nacp`, `exefs/main`,
+`exefs/sdk`, `exefs/main.npdm` and a `romfs/` directory.
 
 ## Output and failure recovery
 

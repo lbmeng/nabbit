@@ -6,6 +6,8 @@ Use a separate Ninja build directory for each configuration. Run commands
 from the root of the checkout. Keep local inputs, generated files and
 downloads out of version control. See [building the game](#building-the-game)
 for the optional target that uses an imported directory.
+The [preparation worker](preparing.md) can also build and publish a local
+installation directly from your checkout.
 
 | Directory | Purpose |
 | --- | --- |
