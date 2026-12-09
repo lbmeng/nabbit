@@ -185,6 +185,7 @@ to verify adjacent-image discovery. Check the following milestones.
 3. Question blocks changing into visible brown used blocks after being hit
 4. Death, return to the map, and re-entry into a level
 5. Completion of the first level and progression into the second
+6. Acorn Plains castle movement, heat distortion, and frame pacing
 
 See the [default controls](settings.md#default-controls). Record the tested commit,
 EXE SHA-256, game version, relevant settings, and observed progress. State
@@ -220,5 +221,8 @@ Windows checks on base 1.0.0 covered the title, menus, character selection,
 save commits, intro and map scenes, movement, jumping, coins, collisions
 and returning to the map after a death in Acorn Plains-1. Further checks
 covered used question blocks and progression into Acorn Plains-2.
+The player reached the Acorn Plains castle and confirmed smooth gameplay
+and correct graphics after the fragment-termination fix. That check did
+not establish castle completion or equivalent 1.0.2 gameplay on Windows.
 
 GPU storage-buffer writeback and the audio Delay effect remain unsupported.
