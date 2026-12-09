@@ -1,0 +1,157 @@
+"""Check preparation output, failure handling and cancellation of descendants."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+from nabbit_tools.process import Cancelled, CommandFailure, PreparationError, run_command
+
+
+class ProcessTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="nabbit-process-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name) / "命令 空格"
+        self.root.mkdir()
+
+    def run_python(self, code, **options):
+        output = []
+        run_command(
+            [sys.executable, "-u", "-c", code],
+            cwd=self.root,
+            output=options.pop("output", output.append),
+            timeout=options.pop("timeout", 10),
+            **options,
+        )
+        return "".join(output)
+
+    def test_output_is_drained_and_utf8_sequences_cross_chunk_boundaries(self):
+        text = self.run_python(
+            "import os; os.write(1, b'x' * 300000); "
+            "os.write(1, bytes([0xe4])); os.write(1, bytes([0xb8, 0xad]))"
+        )
+        self.assertEqual(text, "x" * 300000 + "中")
+
+    def test_command_arguments_do_not_go_through_a_shell(self):
+        argument = 'space & quote " $(literal) 中文'
+        output = []
+        run_command(
+            [sys.executable, "-c", "import sys; print(sys.argv[1])", argument],
+            cwd=self.root,
+            output=output.append,
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+        )
+        self.assertEqual("".join(output).strip(), argument)
+
+    def test_exit_code_is_reported_after_output(self):
+        output = []
+        with self.assertRaises(CommandFailure) as result:
+            self.run_python("print('failure detail'); raise SystemExit(7)", output=output.append)
+        self.assertEqual(result.exception.returncode, 7)
+        self.assertIn("failure detail", "".join(output))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux process sessions")
+    def test_preparation_starts_in_a_private_session(self):
+        output = self.run_python(
+            "import os; print(os.getsid(0), os.getpgrp(), int(any(os.isatty(i) for i in range(3))))"
+        )
+        session, group, terminal = map(int, output.split())
+        self.assertNotEqual(session, os.getsid(0))
+        self.assertEqual(session, group)
+        self.assertEqual(terminal, 0)
+
+    def test_timeout(self):
+        start = time.monotonic()
+        with self.assertRaisesRegex(PreparationError, "timed out"):
+            self.run_python("import time; time.sleep(60)", timeout=0.2)
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_cancel_before_launch(self):
+        with self.assertRaises(Cancelled):
+            self.run_python(
+                "from pathlib import Path; Path('unexpected').touch()", cancelled=lambda: True
+            )
+        self.assertFalse((self.root / "unexpected").exists())
+
+    def test_cancel_stops_grandchildren(self):
+        child = self.root / "child.py"
+        child.write_text(
+            "from pathlib import Path\nimport time\n"
+            "while True:\n    Path('heartbeat').write_text(str(time.monotonic()))\n"
+            "    time.sleep(0.02)\n",
+            encoding="utf-8",
+        )
+        code = (
+            "import subprocess, sys, time; "
+            "subprocess.Popen([sys.executable, 'child.py']); time.sleep(60)"
+        )
+        with self.assertRaises(Cancelled):
+            self.run_python(code, cancelled=lambda: (self.root / "heartbeat").exists())
+        heartbeat = (self.root / "heartbeat").read_bytes()
+        time.sleep(0.15)
+        self.assertEqual((self.root / "heartbeat").read_bytes(), heartbeat)
+
+    def test_command_exit_does_not_leave_background_children(self):
+        child = self.root / "child.py"
+        child.write_text(
+            "import time\nfrom pathlib import Path\ntime.sleep(0.7)\nPath('orphan').touch()\n",
+            encoding="utf-8",
+        )
+        self.run_python("import subprocess, sys; subprocess.Popen([sys.executable, 'child.py'])")
+        time.sleep(0.8)
+        self.assertFalse((self.root / "orphan").exists())
+
+    @unittest.skipUnless(os.name == "nt" or sys.platform == "linux", "Worker lifetime tracking")
+    def test_killing_worker_also_stops_its_command(self):
+        command = (
+            "from pathlib import Path; import time; Path('ready').touch(); "
+            "time.sleep(0.8); Path('orphan').touch()"
+        )
+        worker = (
+            "from nabbit_tools.process import run_command; import sys; "
+            "run_command([sys.executable, '-c', sys.argv[1]], cwd='.', output=print)"
+        )
+        process = subprocess.Popen([sys.executable, "-B", "-c", worker, command], cwd=self.root)
+        try:
+            deadline = time.monotonic() + 5
+            while not (self.root / "ready").exists():
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    self.fail("worker did not start the command")
+                time.sleep(0.01)
+        finally:
+            process.kill()
+            process.wait(timeout=5)
+        time.sleep(1)
+        self.assertFalse((self.root / "orphan").exists())
+
+    def test_output_consumer_failure_stops_command(self):
+        def reject(text):
+            raise RuntimeError("closed progress receiver")
+
+        with self.assertRaisesRegex(RuntimeError, "closed progress receiver"):
+            self.run_python(
+                "import time; print('ready', flush=True); time.sleep(60)", output=reject
+            )
+
+    def test_unreleased_bootstrap_cannot_start_a_command(self):
+        import nabbit_tools.process as module
+
+        command = [
+            sys.executable,
+            "-B",
+            str(Path(module.__file__).resolve()),
+            sys.executable,
+            "-c",
+            "from pathlib import Path; Path('unexpected').touch()",
+        ]
+        result = subprocess.run(command, input=b"", cwd=self.root, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 125)
+        self.assertFalse((self.root / "unexpected").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
