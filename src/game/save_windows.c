@@ -158,7 +158,7 @@ void save_initialize(void)
     make_tree(root);
     wchar_t path[HOST_PATH_CAP];
     join(path, root, HOST_PATH(SAVE_LOCK_FILE));
-    HANDLE lock = host_lock_file(path);
+    HANDLE lock = host_lock_file(path, false);
     if (lock == INVALID_HANDLE_VALUE)
         FATAL("save directory is already in use or unavailable\n");
     join(path, root, HOST_PATH(SAVE_CURRENT_FILE));

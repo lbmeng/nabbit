@@ -44,7 +44,7 @@ bool nabbit_log_init(wchar_t error[NABBIT_LOG_ERROR_CAP])
         goto win_error;
     operation = L"lock the log directory (another instance may be running)";
     swprintf(path, HOST_PATH_CAP, L"%ls\\" HOST_LOG_LOCK, directory);
-    lock = host_lock_file(path);
+    lock = host_lock_file(path, false);
     if (lock == INVALID_HANDLE_VALUE)
         goto win_error;
     operation = L"rotate the previous run logs";

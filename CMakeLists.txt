@@ -57,7 +57,11 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-if(NABBIT_GAME_DIR)
+if(WIN32)
   include(cmake/HostFiles.cmake)
+  include(cmake/HostSettings.cmake)
+endif()
+
+if(NABBIT_GAME_DIR)
   include(cmake/GameRecompiler.cmake)
 endif()

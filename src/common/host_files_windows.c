@@ -76,10 +76,20 @@ void host_close_file(HANDLE file)
     CloseHandle(file);
 }
 
-HANDLE host_lock_file(const wchar_t *path)
+HANDLE host_lock_file(const wchar_t *path, bool wait)
 {
-    return CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
-                       FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE lock = INVALID_HANDLE_VALUE;
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        lock = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+        if (lock != INVALID_HANDLE_VALUE || !wait)
+            return lock;
+        if (host_error_code() != ERROR_SHARING_VIOLATION)
+            return INVALID_HANDLE_VALUE;
+        Sleep(10);
+    }
+    SetLastError(ERROR_LOCK_VIOLATION);
+    return INVALID_HANDLE_VALUE;
 }
 
 bool host_child_path(wchar_t *out, size_t capacity, const wchar_t *parent, const wchar_t *name)

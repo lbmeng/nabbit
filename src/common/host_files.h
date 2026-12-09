@@ -22,7 +22,7 @@ enum { HOST_LOG_COUNT = 5, HOST_LOG_SUFFIX_CAP = 32 };
 
 bool host_user_root(HostChar *path, size_t capacity);
 bool host_make_dirs(const HostChar *path);
-HostFile host_lock_file(const HostChar *path);
+HostFile host_lock_file(const HostChar *path, bool wait);
 void host_close_file(HostFile file);
 
 bool host_child_path(HostChar *out, size_t capacity, const HostChar *parent, const HostChar *name);

@@ -1,0 +1,13 @@
+add_library(nabbit-settings STATIC src/common/settings.c)
+target_include_directories(nabbit-settings PUBLIC src/common)
+target_compile_features(nabbit-settings PRIVATE c_std_11)
+target_link_libraries(nabbit-settings PUBLIC nabbit-host-files)
+target_compile_definitions(nabbit-settings PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+
+if(BUILD_TESTING)
+  add_executable(nabbit-settings-tests tests/host_settings_tests.c)
+  target_link_libraries(nabbit-settings-tests PRIVATE nabbit-settings)
+  add_test(NAME host-settings COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_host_settings.py" "$<TARGET_FILE:nabbit-settings-tests>")
+  set_tests_properties(host-settings PROPERTIES TIMEOUT 30)
+endif()
