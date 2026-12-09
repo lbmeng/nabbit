@@ -30,7 +30,7 @@ int main(int argc, char **argv)
             wchar_t path[2048];
             DWORD size = GetEnvironmentVariableW(L"NABBIT_USER_DIR", path, 2048);
             CHECK(size && size < 2000);
-            wcscat(path, L"\\language.txt");
+            wcscat(path, L"\\settings.ini");
             locked = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
             CHECK(locked != INVALID_HANDLE_VALUE);
         } else

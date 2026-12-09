@@ -177,7 +177,7 @@ static bool write_document(const HostChar *path, const Document *doc)
     return ok;
 }
 
-bool nabbit_settings_set(const char *key, const char *value)
+static bool update(const char *key, const char *value, bool only_missing)
 {
     if (!valid_key(key) || !strcmp(key, "schema") || !valid_value(value))
         return host_failure(HOST_INVALID);
@@ -195,7 +195,7 @@ bool nabbit_settings_set(const char *key, const char *value)
         size_t index = find(doc, key);
         if (index == ENTRY_CAP)
             ok = host_failure(HOST_TOO_LARGE);
-        else {
+        else if (!only_missing || index == doc->count) {
             if (index == doc->count)
                 ++doc->count;
             doc->entries[index] = (Entry){key, value};
@@ -208,4 +208,14 @@ bool nabbit_settings_set(const char *key, const char *value)
     if (!ok)
         host_failure(error);
     return ok;
+}
+
+bool nabbit_settings_set(const char *key, const char *value)
+{
+    return update(key, value, false);
+}
+
+bool nabbit_settings_set_default(const char *key, const char *value)
+{
+    return update(key, value, true);
 }

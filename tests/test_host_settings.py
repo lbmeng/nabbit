@@ -23,6 +23,10 @@ def main():
         setting = user / "settings.ini"
         assert setting.read_bytes() == b"schema=1\ngame.language=zh-Hans\n"
         run("get", "game.language", "zh-Hans")
+        run("default", "game.language", "ja")
+        run("get", "game.language", "zh-Hans")
+        run("default", "window.fullscreen", "0")
+        run("get", "window.fullscreen", "0")
         run("small", "game.language", "")
         run("set", "future.option", "retained=value#semicolon;")
         run("set", "audio.device", "")

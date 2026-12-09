@@ -5,6 +5,7 @@
 
 #include "language.h"
 #include "language_setting.h"
+#include "settings.h"
 
 static char selected[8] = "auto";
 
@@ -15,15 +16,14 @@ static bool valid(const char *code, uint32_t supported)
                || nabbit_language_available(nabbit_language_find(code), supported));
 }
 
-void nabbit_language_setting_load(uint32_t supported)
+static bool load_legacy(uint32_t supported)
 {
-    strcpy(selected, "auto");
     HostChar root[HOST_PATH_CAP], path[HOST_PATH_CAP];
     if (!host_user_root(root, HOST_PATH_CAP)
         || !host_child_path(path, HOST_PATH_CAP, root, HOST_PATH("language.txt"))) {
         fprintf(stderr, "[language] cannot locate preference (host error %lu); using auto\n",
                 host_error_code());
-        return;
+        return false;
     }
     uint64_t size;
     HostFile file = host_open_read(path, &size);
@@ -31,7 +31,7 @@ void nabbit_language_setting_load(uint32_t supported)
         if (!host_file_missing())
             fprintf(stderr, "[language] cannot read preference (host error %lu); using auto\n",
                     host_error_code());
-        return;
+        return false;
     }
     char data[64] = {0};
     bool ok = size < sizeof data - 1 && host_read_exact(file, data, (size_t)size);
@@ -45,10 +45,43 @@ void nabbit_language_setting_load(uint32_t supported)
     size_t length = strlen(start);
     while (length && strchr(" \t\r\n", start[length - 1]))
         start[--length] = 0;
-    if (ok && valid(start, supported))
+    if (ok && valid(start, supported)) {
         strcpy(selected, start);
-    else
+        return true;
+    }
+    fprintf(stderr, "[language] invalid or unsupported legacy preference; using auto\n");
+    return false;
+}
+
+void nabbit_language_setting_load(uint32_t supported)
+{
+    strcpy(selected, "auto");
+    char value[NABBIT_SETTING_VALUE_CAP];
+    if (!nabbit_settings_get("game.language", value, sizeof value)) {
+        unsigned long error = host_error_code();
+        if (error != HOST_MISSING) {
+            fprintf(stderr, "[language] cannot read settings (host error %lu); using auto\n",
+                    error);
+            return;
+        }
+        if (!load_legacy(supported))
+            return;
+        if (!nabbit_settings_set_default("game.language", selected)) {
+            fprintf(stderr,
+                    "[language] cannot migrate preference (host error %lu); using legacy value\n",
+                    host_error_code());
+            return;
+        }
+        // Re-read a preference that another process may have set during migration
+        if (!nabbit_settings_get("game.language", value, sizeof value))
+            return;
+    }
+    if (valid(value, supported))
+        strcpy(selected, value);
+    else {
+        strcpy(selected, "auto");
         fprintf(stderr, "[language] invalid or unsupported preference; using auto\n");
+    }
 }
 
 const char *nabbit_language_setting(void)
@@ -60,13 +93,7 @@ bool nabbit_language_setting_save(const char *code, uint32_t supported)
 {
     if (!valid(code, supported))
         return host_failure(HOST_INVALID);
-    HostChar root[HOST_PATH_CAP], path[HOST_PATH_CAP];
-    if (!host_user_root(root, HOST_PATH_CAP)
-        || !host_child_path(path, HOST_PATH_CAP, root, HOST_PATH("language.txt")))
-        return false;
-    char line[16];
-    int length = snprintf(line, sizeof line, "%s\n", code);
-    if (!host_replace_file(path, NULL, 0, line, (size_t)length))
+    if (!nabbit_settings_set("game.language", code))
         return false;
     strcpy(selected, code);
     fprintf(stderr, "[language] saved %s for the next launch; current game=%s\n", code,

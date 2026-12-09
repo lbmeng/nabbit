@@ -42,6 +42,8 @@ int main(int argc, char **argv)
         CHECK(!nabbit_settings_set(argv[2], argv[3]));
         CHECK(GetLastError() == ERROR_SHARING_VIOLATION || GetLastError() == ERROR_ACCESS_DENIED);
         CloseHandle(file);
+    } else if (!strcmp(argv[1], "default")) {
+        CHECK(nabbit_settings_set_default(argv[2], argv[3]));
     } else if (!strcmp(argv[1], "many")) {
         for (unsigned i = 0; i < 24; ++i) {
             snprintf(value, sizeof value, "%u", i);

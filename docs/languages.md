@@ -1,6 +1,6 @@
 # Game languages
 
-Put one of the codes below in `language.txt` before starting the game.
+Set `game.language` in `settings.ini` before starting the game.
 
 If you have not saved a preference, **System default** follows the
 Windows display language. Regional date and number formats do not
@@ -51,14 +51,19 @@ application at startup. They do not inspect the game's translated text.
 
 ## Saved preference
 
-The game reads the choice from `%LOCALAPPDATA%/Nabbit/language.txt`.
-When `NABBIT_USER_DIR` is set, it uses `language.txt` in that directory instead.
+The game stores `game.language` in `%LOCALAPPDATA%/Nabbit/settings.ini`.
+When `NABBIT_USER_DIR` is set, it uses `settings.ini` in that directory instead.
 The preference is separate from game saves and applies to all save slots
 within that user directory.
 
-The file contains one code from the table, or `auto`, followed by a newline.
+The UTF-8 file uses `schema=1`. Set `game.language` to `auto` or a supported
+language code. Existing `language.txt` choices are migrated
+when the new entry is absent. The old file is retained. An existing new
+entry takes priority, including when another process updates it during
+migration. Changes preserve unrelated settings.
+
 A missing preference uses System default. A malformed or unsupported preference
 also falls back to System default and is reported in the run log.
-Successful changes replace `language.txt` atomically. A failed save leaves the
-previous selection intact. The run log records the
+A successful change replaces `settings.ini` atomically. A failed save
+leaves the previous selection intact. The run log records the
 preference and the effective game language.
