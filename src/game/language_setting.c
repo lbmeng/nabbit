@@ -1,0 +1,75 @@
+#include "host_error.h"
+#include "host_files.h"
+#include <stdio.h>
+#include <string.h>
+
+#include "language.h"
+#include "language_setting.h"
+
+static char selected[8] = "auto";
+
+static bool valid(const char *code, uint32_t supported)
+{
+    return code
+           && (!strcmp(code, "auto")
+               || nabbit_language_available(nabbit_language_find(code), supported));
+}
+
+void nabbit_language_setting_load(uint32_t supported)
+{
+    strcpy(selected, "auto");
+    HostChar root[HOST_PATH_CAP], path[HOST_PATH_CAP];
+    if (!host_user_root(root, HOST_PATH_CAP)
+        || !host_child_path(path, HOST_PATH_CAP, root, HOST_PATH("language.txt"))) {
+        fprintf(stderr, "[language] cannot locate preference (host error %lu); using auto\n",
+                host_error_code());
+        return;
+    }
+    uint64_t size;
+    HostFile file = host_open_read(path, &size);
+    if (file == HOST_INVALID_FILE) {
+        if (!host_file_missing())
+            fprintf(stderr, "[language] cannot read preference (host error %lu); using auto\n",
+                    host_error_code());
+        return;
+    }
+    char data[64] = {0};
+    bool ok = size < sizeof data - 1 && host_read_exact(file, data, (size_t)size);
+    host_close_file(file);
+    if (ok && memchr(data, 0, size))
+        ok = false;
+    char *start = data;
+    if (size >= 3 && !memcmp(start, "\xef\xbb\xbf", 3))
+        start += 3;
+    start += strspn(start, " \t\r\n");
+    size_t length = strlen(start);
+    while (length && strchr(" \t\r\n", start[length - 1]))
+        start[--length] = 0;
+    if (ok && valid(start, supported))
+        strcpy(selected, start);
+    else
+        fprintf(stderr, "[language] invalid or unsupported preference; using auto\n");
+}
+
+const char *nabbit_language_setting(void)
+{
+    return selected;
+}
+
+bool nabbit_language_setting_save(const char *code, uint32_t supported)
+{
+    if (!valid(code, supported))
+        return host_failure(HOST_INVALID);
+    HostChar root[HOST_PATH_CAP], path[HOST_PATH_CAP];
+    if (!host_user_root(root, HOST_PATH_CAP)
+        || !host_child_path(path, HOST_PATH_CAP, root, HOST_PATH("language.txt")))
+        return false;
+    char line[16];
+    int length = snprintf(line, sizeof line, "%s\n", code);
+    if (!host_replace_file(path, NULL, 0, line, (size_t)length))
+        return false;
+    strcpy(selected, code);
+    fprintf(stderr, "[language] saved %s for the next launch; current game=%s\n", code,
+            nabbit_language_code());
+    return true;
+}

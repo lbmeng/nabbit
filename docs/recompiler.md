@@ -77,14 +77,10 @@ directory and preserves names, hierarchy, and contents. `fsp-srv` provides
 read-only resource storage and local account save mounts. Images and
 generated code are local game content and must not be committed or published.
 
-`set` and the applet's desired-language query use the same startup language.
-The runner follows the Windows display language, constrained by the imported
-game's NACP language mask. Regional variants fall back to the same language
-where available, then US English or the first supported NACP language.
-Chinese script tags take priority over regions. Account services
-reuse the launch UID for a local profile named `Player`, with no linked
-network account. User lists and profiles are virtual runtime state and
-do not access Nintendo accounts.
+The `set` service and applet language query use the same startup choice.
+See [game languages](languages.md) for preference handling and regional
+fallbacks. Account services use a local profile and never contact a
+Nintendo account.
 
 See [save generations](saves.md#save-generations) for how the host commits local account saves.
 

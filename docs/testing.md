@@ -103,6 +103,10 @@ title strings. `game-languages` checks locale tags, Chinese scripts, regional
 fallbacks and application-language bit order. `game-kernel` checks matching
 eight-byte system and applet language responses for all 16 application slots.
 
+`game-language-setting` checks persistence across processes, Unicode paths,
+invalid preferences and preservation after a failed replacement. It uses
+isolated directories and does not change the player's preference.
+
 ### Graphics and runtime
 
 `game-fragment-termination` checks explicit discard termination in a

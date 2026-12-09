@@ -16,9 +16,8 @@ compiled at build time and runs with user-imported resources.
 | CTest | ROM-free instruction, format, kernel, input, save, and graphics-adapter tests |
 
 After importing the game and building, launch the EXE directly.
-Game text follows the Windows display language, using the translations and
-fonts included in the imported game. Unsupported languages fall back to English
-when available.
+Game text follows the Windows display language unless you save a preference.
+See [game languages](docs/languages.md) for available translations and settings.
 Firmware is optional: the EXE includes a generated MiiModel fallback with
 invisible Mii heads. It contains no firmware models or textures. Imported
 MiiModel resources take priority when supplied; see [system resources](docs/firmware.md).

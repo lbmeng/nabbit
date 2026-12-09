@@ -81,3 +81,86 @@ HANDLE host_lock_file(const wchar_t *path)
     return CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
                        FILE_ATTRIBUTE_NORMAL, NULL);
 }
+
+bool host_child_path(wchar_t *out, size_t capacity, const wchar_t *parent, const wchar_t *name)
+{
+    if (wcslen(parent) + wcslen(name) + 2 > capacity)
+        return host_failure(ERROR_FILENAME_EXCED_RANGE);
+    return swprintf(out, capacity, L"%ls\\%ls", parent, name) >= 0;
+}
+
+HANDLE host_open_read(const wchar_t *path, uint64_t *size)
+{
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return file;
+    LARGE_INTEGER length;
+    if (!GetFileSizeEx(file, &length)) {
+        DWORD error = GetLastError();
+        CloseHandle(file);
+        SetLastError(error);
+        return INVALID_HANDLE_VALUE;
+    }
+    *size = (uint64_t)length.QuadPart;
+    return file;
+}
+
+bool host_file_missing(void)
+{
+    DWORD error = GetLastError();
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
+bool host_read_exact(HANDLE file, void *data, size_t size)
+{
+    DWORD count;
+    if (size > MAXDWORD)
+        return host_failure(HOST_TOO_LARGE);
+    if (!ReadFile(file, data, (DWORD)size, &count, NULL))
+        return false;
+    return count == size || host_failure(ERROR_READ_FAULT);
+}
+
+static bool write_exact(HANDLE file, const void *data, size_t size)
+{
+    DWORD written;
+    if (size > MAXDWORD)
+        return host_failure(HOST_TOO_LARGE);
+    if (!WriteFile(file, data, (DWORD)size, &written, NULL))
+        return false;
+    return written == size || host_failure(ERROR_WRITE_FAULT);
+}
+
+bool host_replace_file(const wchar_t *path, const void *header, size_t prefix, const void *data,
+                       size_t size)
+{
+    static LONG sequence;
+    wchar_t temporary[HOST_PATH_CAP + 64];
+    if (wcslen(path) >= HOST_PATH_CAP)
+        return host_failure(ERROR_FILENAME_EXCED_RANGE);
+    swprintf(temporary, HOST_PATH_CAP + 64, L"%ls.%lu.%llu.%lu.tmp", path, GetCurrentProcessId(),
+             (unsigned long long)GetTickCount64(), (unsigned long)InterlockedIncrement(&sequence));
+    HANDLE file =
+        CreateFileW(temporary, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    bool ok = (!prefix || write_exact(file, header, prefix)) && write_exact(file, data, size)
+              && FlushFileBuffers(file);
+    DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+    if (!CloseHandle(file) && !error)
+        error = GetLastError();
+    if (!error) {
+        // An open reader can block replacement even with FILE_SHARE_DELETE
+        for (unsigned attempt = 0;; ++attempt) {
+            if (MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                return true;
+            error = GetLastError();
+            if ((error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) || attempt == 20)
+                break;
+            Sleep(10);
+        }
+    }
+    DeleteFileW(temporary);
+    return host_failure(error);
+}

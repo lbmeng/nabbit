@@ -24,3 +24,10 @@ bool host_user_root(HostChar *path, size_t capacity);
 bool host_make_dirs(const HostChar *path);
 HostFile host_lock_file(const HostChar *path);
 void host_close_file(HostFile file);
+
+bool host_child_path(HostChar *out, size_t capacity, const HostChar *parent, const HostChar *name);
+HostFile host_open_read(const HostChar *path, uint64_t *size);
+bool host_file_missing(void);
+bool host_read_exact(HostFile file, void *data, size_t size);
+bool host_replace_file(const HostChar *path, const void *header, size_t prefix, const void *data,
+                       size_t size);
