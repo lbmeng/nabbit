@@ -1,4 +1,6 @@
 if(BUILD_TESTING)
+  add_test(NAME game-language-metadata COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_game_language_metadata.py")
   add_test(NAME game-gui-startup COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_game_gui.py" "$<TARGET_FILE:nabbit-game>")
   set_tests_properties(game-gui-startup PROPERTIES TIMEOUT 30)
