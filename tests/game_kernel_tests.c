@@ -5,6 +5,7 @@
 #include "runner_host.h"
 #include "runtime_host.h"
 #include "ipc.h"
+#include "language.h"
 
 #define CHECK(test)                                            \
     do {                                                       \
@@ -116,6 +117,18 @@ static void check_application_services(Cpu *cpu)
     CHECK(response.result == (128 | 3 << 9));
     response = call_service(proxy, 20, NULL, 0);
     Service *application = response.objects[0];
+    static const char *const codes[] = {"en-US", "en-GB",   "ja",      "fr",    "de", "es-419",
+                                        "es",    "it",      "nl",      "fr-CA", "pt", "ru",
+                                        "ko",    "zh-Hant", "zh-Hans", "pt-BR"};
+    for (unsigned i = 0; i < sizeof codes / sizeof *codes; ++i) {
+        nabbit_language_init(0xffff, codes[i]);
+        IpcResp system = call_service(service_lookup("set"), 0, NULL, 0);
+        IpcResp desired = call_service(application, 21, NULL, 0);
+        char expected[8] = {0};
+        strcpy(expected, codes[i]);
+        CHECK(system.data_size == 8 && desired.data_size == 8);
+        CHECK(!memcmp(system.data, expected, 8) && !memcmp(desired.data, expected, 8));
+    }
     uint32_t kind = 2;
     response = call_service(application, 1, &kind, sizeof kind);
     CHECK(response.nobjects == 1);

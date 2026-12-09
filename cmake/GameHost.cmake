@@ -4,6 +4,7 @@ set(NABBIT_HOST_SOURCES
   src/game/runtime_${NABBIT_PLATFORM}.c
   src/game/digest_${NABBIT_PLATFORM}.c
   src/game/log_${NABBIT_PLATFORM}.c
+  src/game/language.c
   src/game/services.c
   src/game/applet.c
   src/game/filesystem.c

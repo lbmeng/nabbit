@@ -96,6 +96,13 @@ cmake --build build/game --parallel 8
 ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
 ```
 
+### Languages and settings
+
+`game-language-metadata` checks synthetic NACP language masks independently of
+title strings. `game-languages` checks locale tags, Chinese scripts, regional
+fallbacks and application-language bit order. `game-kernel` checks matching
+eight-byte system and applet language responses for all 16 application slots.
+
 ### Graphics and runtime
 
 `game-fragment-termination` checks explicit discard termination in a

@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "ipc.h"
+#include "language.h"
 
 static void unsupported(Service *service, const IpcReq *request)
 {
@@ -177,12 +178,9 @@ SERVICE("aoc:u", add_on_content)
 
 SERVICE("set", settings)
 {
-    static const char languages[][8] = {"ja",    "en-US", "fr",     "de",      "it",      "es",
-                                        "zh-CN", "ko",    "nl",     "pt",      "ru",      "zh-TW",
-                                        "en-GB", "fr-CA", "es-419", "zh-Hans", "zh-Hant", "pt-BR"};
     switch (req->cmd) {
     case 0:
-        memcpy(resp->data, languages[1], 8);
+        memcpy(resp->data, nabbit_language_code(), 8);
         resp_size(resp, 8);
         break;
     case 1:
@@ -191,22 +189,22 @@ SERVICE("set", settings)
         if (!buffer)
             FATAL("missing language list buffer\n");
         uint64_t count = buffer->size / 8;
-        if (count > sizeof languages / 8)
-            count = sizeof languages / 8;
-        memcpy(BUFP(buffer), languages, count * 8);
+        if (count > NABBIT_LANGUAGE_COUNT)
+            count = NABBIT_LANGUAGE_COUNT;
+        memcpy(BUFP(buffer), nabbit_language_codes, count * 8);
         OUT(uint32_t, 0) = (uint32_t)count;
         resp_size(resp, 4);
         break;
     }
     case 2:
-        if (req->data_size < 4 || IN(uint32_t, 0) >= sizeof languages / 8)
+        if (req->data_size < 4 || IN(uint32_t, 0) >= NABBIT_LANGUAGE_COUNT)
             FATAL("invalid language index\n");
-        memcpy(resp->data, languages[IN(uint32_t, 0)], 8);
+        memcpy(resp->data, nabbit_language_codes[IN(uint32_t, 0)], 8);
         resp_size(resp, 8);
         break;
     case 3:
     case 6:
-        OUT(uint32_t, 0) = sizeof languages / 8;
+        OUT(uint32_t, 0) = NABBIT_LANGUAGE_COUNT;
         resp_size(resp, 4);
         break;
     case 4:

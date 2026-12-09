@@ -1,6 +1,9 @@
 if(BUILD_TESTING)
   add_test(NAME game-language-metadata COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_game_language_metadata.py")
+  add_executable(nabbit-language-tests tests/game_language_tests.c src/game/language.c)
+  target_include_directories(nabbit-language-tests PRIVATE src/common src/game)
+  add_test(NAME game-languages COMMAND nabbit-language-tests)
   add_test(NAME game-gui-startup COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_game_gui.py" "$<TARGET_FILE:nabbit-game>")
   set_tests_properties(game-gui-startup PROPERTIES TIMEOUT 30)
@@ -24,11 +27,11 @@ if(BUILD_TESTING)
     "${CMAKE_SOURCE_DIR}/tests/test_game_save.py" "$<TARGET_FILE:nabbit-save-tests>")
   set_tests_properties(game-save-transactions PROPERTIES TIMEOUT 30)
   add_test(NAME game-callback-discovery COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_a32_callbacks.py")
-  add_executable(nabbit-kernel-tests tests/game_kernel_tests.c src/game/applet.c src/game/services.c src/game/input.c
+  add_executable(nabbit-kernel-tests tests/game_kernel_tests.c src/game/applet.c src/game/services.c src/game/language.c src/game/input.c
     "${GAME_BACKEND}/runtime/kernel.c"
     "${GAME_BACKEND}/runtime/ipc.c")
   target_sources(nabbit-kernel-tests PRIVATE src/game/runtime_${NABBIT_PLATFORM}.c)
-  target_include_directories(nabbit-kernel-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+  target_include_directories(nabbit-kernel-tests PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
   target_link_libraries(nabbit-kernel-tests PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
   add_test(NAME game-kernel COMMAND nabbit-kernel-tests)
   set_tests_properties(game-kernel PROPERTIES TIMEOUT 10)

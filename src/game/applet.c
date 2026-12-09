@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 
 #include "ipc.h"
+#include "language.h"
 
 const uint8_t nabbit_user_id[16] = {'N', 'S', 'M', 'B', 'U', 'D', 'P', 'C', 1, 0, 0, 0, 0, 0, 0, 1};
 static KEvent *focus_event;
@@ -249,7 +250,7 @@ static void application_functions(Service *service, IpcReq *req, IpcResp *resp)
             resp->result = 128 | 2 << 9;
         break;
     case 21:
-        memcpy(resp->data, "en-US", 6);
+        memcpy(resp->data, nabbit_language_code(), 8);
         resp_size(resp, 8);
         break;
     case 22:
