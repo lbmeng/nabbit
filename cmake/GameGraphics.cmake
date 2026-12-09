@@ -1,13 +1,22 @@
 include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
 
+set(NABBIT_DESKTOP_SOURCES
+  src/game/graphics/window_controls.c)
+
 set(GAME_GRAPHICS_SOURCES)
 foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwell/translate.c
     vulkan/device.c vulkan/exec.c vulkan/textures.c vulkan/shaders.c vulkan/spirv.c vulkan/vma.cpp)
   list(APPEND GAME_GRAPHICS_SOURCES "${GAME_BACKEND}/runtime/nvn/${name}")
 endforeach()
-add_library(nabbit-game-graphics OBJECT src/game/graphics/host.c src/game/graphics/gamepad.c
-  src/game/graphics/display.c src/game/input_replay.c
-  src/game/graphics/commands.c src/game/host_calls.c ${GAME_GRAPHICS_SOURCES})
+add_library(nabbit-game-graphics OBJECT
+  src/game/graphics/host.c
+  src/game/graphics/gamepad.c
+  ${NABBIT_DESKTOP_SOURCES}
+  src/game/graphics/display.c
+  src/game/input_replay.c
+  src/game/graphics/commands.c
+  src/game/host_calls.c
+  ${GAME_GRAPHICS_SOURCES})
 target_include_directories(nabbit-game-graphics PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}"
   "${NABBIT_VULKAN_INCLUDE_DIR}" "${NABBIT_SHADERC_INCLUDE}" "${GAME_BACKEND}/third_party/vk_mem_alloc")
 target_compile_definitions(nabbit-game-graphics PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

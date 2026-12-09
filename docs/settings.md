@@ -2,6 +2,9 @@
 
 ## Default controls
 
+**F11** toggles borderless fullscreen on the current display. Holding the
+key switches modes only once. The shortcut leaves game bindings intact.
+
 HID publishes a full-size player-one controller through shared memory,
 leaving the SDK input reader intact. The keyboard uses SDL scancodes. Key
 names below refer to physical positions on a US QWERTY keyboard.

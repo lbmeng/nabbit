@@ -4,6 +4,7 @@
 #include "rt.h"
 #include "controls.h"
 #include "gamepad.h"
+#include "window_controls.h"
 #include "input_replay.h"
 #include "nvn/vulkan/hdr.h"
 
@@ -23,6 +24,13 @@ static SDL_Window *window;
 static SDL_AtomicInt window_away = {1};
 static int exit_code = 1;
 
+static void release_game_input(void)
+{
+    int32_t sticks[4] = {0};
+    nabbit_input_update(0, sticks);
+    nabbit_gamepad_rumble(false, 0, SDL_GetTicksNS());
+}
+
 static SDL_WindowFlags update_window_state(void)
 {
     SDL_WindowFlags flags = SDL_GetWindowFlags(window);
@@ -40,6 +48,7 @@ void nabbit_ui_init(void)
         FATAL("SDL window: %s\n", SDL_GetError());
     update_window_state();
     nabbit_gamepad_init();
+    nabbit_window_controls_init(window, release_game_input);
     atexit(nabbit_gamepad_quit);
 }
 
@@ -62,12 +71,15 @@ void nabbit_ui_run(void)
     uint64_t previous_buttons = 0;
     for (;;) {
         while (SDL_PollEvent(&event)) {
+            nabbit_window_controls_event(&event);
             nabbit_gamepad_event(&event);
             if (event.type == SDL_EVENT_QUIT)
                 nabbit_applet_request_exit();
         }
+        nabbit_window_controls_update();
         SDL_WindowFlags flags = update_window_state();
         if (nabbit_applet_exit_ready()) {
+            nabbit_window_controls_quit();
             input_replay_free(replay);
             rt_exit(0);
         }
