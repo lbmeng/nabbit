@@ -20,6 +20,9 @@ add_library(nabbit-game-graphics OBJECT
 target_include_directories(nabbit-game-graphics PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}"
   "${NABBIT_VULKAN_INCLUDE_DIR}" "${NABBIT_SHADERC_INCLUDE}" "${GAME_BACKEND}/third_party/vk_mem_alloc")
 target_compile_definitions(nabbit-game-graphics PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+get_target_property(NABBIT_RENDERER_SOURCES nabbit-game-graphics SOURCES)
+include("${CMAKE_SOURCE_DIR}/cmake/ShaderIdentity.cmake")
+target_compile_definitions(nabbit-game-graphics PRIVATE "SHADER_ID=\"${NABBIT_SHADER_ID}\"")
 target_compile_options(nabbit-game-graphics PRIVATE -O2 -fno-strict-aliasing -ffp-contract=off)
 target_link_libraries(nabbit-game-graphics PRIVATE SDL3::SDL3-static)
 add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)

@@ -27,6 +27,7 @@ Selected tests in the tools build include the following.
 | CTest name | Coverage |
 | --- | --- |
 | `windows-asan-runtime` | Native and cross-hosted LLVM-MinGW DLL layouts, including incomplete installations |
+| `shader-identity` | Cache invalidation for the selected renderer and isolation from test changes |
 | `nso-inspection` | NSO/LZ4/NPDM, malformed inputs, CLI metadata |
 | `package-reading` | NSP/XCI bounds, hashes, names, streaming copies |
 | `content-selection` | CNMT content and base/patch matching |

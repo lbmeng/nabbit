@@ -187,11 +187,18 @@ for the generated files and startup checks.
 
 The runner finds `generated/` beside the executable. An optional positional
 argument selects another image directory.
+The graphics cache lives in `cache/` under the working directory. The
+examples start in `build/game` to keep the cache with this build.
 To protect existing progress, set `NABBIT_USER_DIR` to a separate
 absolute path before launching the game.
 
 ```powershell
-.\build\game\nabbit-game.exe
+Push-Location build/game
+try {
+  .\nabbit-game.exe | Out-Host
+} finally {
+  Pop-Location
+}
 ```
 
 The game sends standard output and errors to `logs/nabbit.log` inside

@@ -103,3 +103,11 @@ Failed scratch directories and old releases are retained for inspection.
 Automatic retention and recovery controls will be added with the launcher.
 Game resources, private keys, generated game code, and these workspace files
 must remain outside source commits and redistributable application packages.
+
+## Shader cache identity
+
+The renderer identity includes content hashes of selected renderer
+sources, headers and build files, along with compiler details. Because
+the hashes cover whole files, even a comment or a formatting change in
+one of those inputs can invalidate cached shaders. Changes outside that
+set do not change those file hashes.
