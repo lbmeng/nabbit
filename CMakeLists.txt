@@ -45,7 +45,8 @@ if(BUILD_TESTING)
   add_test(NAME game-preparation COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_prepare_game.py")
   add_test(NAME resource-archives COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_archive.py")
   add_test(NAME shader-resources COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_shader_resources.py")
-  set_tests_properties(nso-inspection elf32-inspection game-relocations romfs-packing mii-fallback package-reading content-selection nstool-adapter game-import backend-download preparation-process preparation-state game-preparation resource-archives shader-resources PROPERTIES TIMEOUT 30
+  add_test(NAME shader-catalog COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_shader_catalog.py")
+  set_tests_properties(nso-inspection elf32-inspection game-relocations romfs-packing mii-fallback package-reading content-selection nstool-adapter game-import backend-download preparation-process preparation-state game-preparation resource-archives shader-resources shader-catalog PROPERTIES TIMEOUT 30
     ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")
   if(NABBIT_NSTOOL_EXECUTABLE)
     set_property(TEST romfs-packing mii-fallback APPEND PROPERTY ENVIRONMENT "NABBIT_TEST_NSTOOL=${NABBIT_NSTOOL_EXECUTABLE}")
