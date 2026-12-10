@@ -420,13 +420,16 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
                                                  .pSetLayouts = &set_layout};
     VkDescriptorSet set;
     CHECK(vkAllocateDescriptorSets(device, &allocate_info, &set));
-    for (unsigned test = 0; test < 4; ++test) {
-        bool one = test < 2, bytes = test & 1;
+    for (unsigned test = 0; test < 6; ++test) {
+        bool atomic = test >= 4, negative = test == 5;
+        bool one = test < 2, bytes = !atomic && (test & 1);
         VkFormat output_format = bytes ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R32G32B32A32_SFLOAT;
         VkDeviceMemory input_memory, output_memory;
-        VkImage input = make_image_type(
-            VK_FORMAT_R32_UINT, 4, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-            VK_SAMPLE_COUNT_1_BIT, one ? VK_IMAGE_TYPE_1D : VK_IMAGE_TYPE_2D, &input_memory);
+        VkImage input = make_image_type(VK_FORMAT_R32_UINT, 4,
+                                        VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+                                            | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                        VK_SAMPLE_COUNT_1_BIT,
+                                        one ? VK_IMAGE_TYPE_1D : VK_IMAGE_TYPE_2D, &input_memory);
         VkImage output = make_image(output_format, 4,
                                     VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                                     VK_SAMPLE_COUNT_1_BIT, &output_memory);
@@ -448,11 +451,22 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
         size_t words = 0;
         instruction(binary, &words, UINT64_C(0xf0c8000002170006));
         instruction(binary, &words, UINT64_C(0xf0c8000002270007));
-        instruction(binary, &words, UINT64_C(0x1f00000000070604) | (uint64_t)(bytes ? 4 : 1) << 20);
-        instruction(binary, &words, UINT64_C(0x1f00000000170705));
-        instruction(binary, &words,
-                    UINT64_C(0xeb18000000470408) | UINT64_C(74) << 36
-                        | (uint64_t)(one ? 0 : 3) << 33 | (uint64_t)bytes << 23);
+        if (atomic) {
+            instruction(binary, &words, UINT64_C(0x0100000000070004));
+            instruction(binary, &words, UINT64_C(0x0100000000070005));
+            instruction(binary, &words,
+                        UINT64_C(0x010000000007000d) | (uint64_t)(negative ? UINT32_MAX : 1) << 20);
+            instruction(binary, &words,
+                        UINT64_C(0xea00000000d70408) | UINT64_C(74) << 36 | UINT64_C(3) << 33
+                            | (uint64_t)negative << 51);
+        } else {
+            instruction(binary, &words,
+                        UINT64_C(0x1f00000000070604) | (uint64_t)(bytes ? 4 : 1) << 20);
+            instruction(binary, &words, UINT64_C(0x1f00000000170705));
+            instruction(binary, &words,
+                        UINT64_C(0xeb18000000470408) | UINT64_C(74) << 36
+                            | (uint64_t)(one ? 0 : 3) << 33 | (uint64_t)bytes << 23);
+        }
         const float constants[] = {0.25f, 0.5f, 1.0f};
         for (unsigned i = 0; i < 3; ++i)
             instruction(binary, &words,
@@ -482,6 +496,8 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
         CHECK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipeline_info, NULL, &pipeline));
         for (unsigned i = 0; i < 16; ++i)
             mapped[i] = float_bits((float)i / 16);
+        if (atomic)
+            mapped[0] = float_bits(1.0f);
         start_commands();
         barrier(input, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
         VkBufferImageCopy copy = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
@@ -498,12 +514,19 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
         copy.imageExtent.height = 4;
         vkCmdCopyImageToBuffer(command, output, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1,
                                &copy);
+        if (atomic) {
+            barrier(input, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            copy.bufferOffset = 0;
+            vkCmdCopyImageToBuffer(command, input, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1,
+                                   &copy);
+        }
         VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                 .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                 .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
         vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
                              1, &host, 0, NULL, 0, NULL);
         submit_commands(queue);
+        uint32_t seen = 0;
         for (unsigned pixel = 0; pixel < 16; ++pixel)
             for (unsigned channel = 0; channel < 4; ++channel) {
                 float wanted =
@@ -511,6 +534,13 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
                 uint32_t actual = bytes ? ((uint8_t *)(mapped + 64))[pixel * 4 + channel]
                                         : mapped[64 + pixel * 4 + channel];
                 uint32_t expected = bytes ? (uint32_t)(wanted * 255 + 0.5f) : float_bits(wanted);
+                if (atomic && !channel) {
+                    uint32_t order =
+                        negative ? float_bits(1.0f) - actual : actual - float_bits(1.0f);
+                    assert(order < 16 && !(seen & (1u << order)));
+                    seen |= 1u << order;
+                    continue;
+                }
                 // UNORM conversion permits implementation-dependent rounding at half steps
                 if (bytes ? abs((int)actual - (int)expected) > 1 : actual != expected) {
                     fprintf(stderr,
@@ -519,6 +549,8 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
                     exit(1);
                 }
             }
+        if (atomic)
+            assert(seen == 65535 && mapped[0] == float_bits(1.0f) + (negative ? -16u : 16u));
         vkDestroyPipeline(device, pipeline, NULL);
         vkDestroyShaderModule(device, compute, NULL);
         for (unsigned i = 0; i < 2; ++i)
@@ -529,6 +561,8 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
         vkFreeMemory(device, output_memory, NULL);
     }
     puts("GPU readback verified 1D/2D raw loads, byte coordinates and float/UNORM image stores");
+    puts(
+        "GPU readback verified contended signed/unsigned image atomics and all returned old values");
     vkDestroyDescriptorPool(device, pool, NULL);
     vkDestroyPipelineLayout(device, layout, NULL);
     vkDestroyDescriptorSetLayout(device, set_layout, NULL);

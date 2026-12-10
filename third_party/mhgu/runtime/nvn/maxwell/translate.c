@@ -519,13 +519,14 @@ static const char *tex_type_name(int t) {
     }
 }
 
-static void emit_surface(Ctx *c, uint64_t w) {
-    bool store = bits(w, 53, 1), raw = bits(w, 52, 1);
+static void emit_surface(Ctx *c, uint64_t w, bool atomic) {
+    bool store = atomic || bits(w, 53, 1), raw = atomic || bits(w, 52, 1);
     unsigned dim = (unsigned)bits(w, 33, 3), index = (unsigned)bits(w, 36, 13);
     unsigned size = (unsigned)bits(w, 20, 3), mask = (unsigned)bits(w, 20, 4);
     int a = (int)bits(w, 8, 8), d = (int)bits(w, 0, 8);
-    if (!c->glsl || c->stage != STAGE_COMPUTE || !bits(w, 51, 1) || dim > 5 || dim == 1
-        || (raw ? size != 4 : !store || mask != 15) || bits(w, 49, 2)) {
+    if (!c->glsl || c->stage != STAGE_COMPUTE || (!atomic && !bits(w, 51, 1)) || dim > 5 || dim == 1
+        || (atomic ? bits(w, 51, 3) > 1 || bits(w, 29, 4) != 0
+                   : raw ? size != 4 : !store || mask != 15) || bits(w, 49, 2)) {
         fail(c, "unsupported surface access %016llx", (unsigned long long)w);
         return;
     }
@@ -545,14 +546,19 @@ static void emit_surface(Ctx *c, uint64_t w) {
     ShaderTexture *t = &c->info->tex[slot];
     if (store) t->image_write = true;
     else t->image_read = true;
+    if (atomic) t->image_atomic = t->image_read = true;
     int coords = dim == 0 ? 1 : dim == 2 || dim == 3 ? 2 : 3;
     const char *ct = coords == 1 ? "int" : coords == 2 ? "ivec2" : "ivec3";
-    sp(&c->body, "    { %s ic = %s(int(%s)%s", ct, ct, R(a), raw && bits(w, 23, 1) ? " >> 2" : "");
+    sp(&c->body, "    { %s ic = %s(int(%s)%s", ct, ct, R(a), raw && bits(w, atomic ? 28 : 23, 1) ? " >> 2" : "");
     for (int i = 1; i < coords; ++i) sp(&c->body, ", int(%s)", R(a + i));
     sp(&c->body, "); %s iz = imageSize(t%d);\n", ct, slot);
     sp(&c->body, coords == 1 ? "      bool inside = ic >= 0 && ic < iz;\n"
                             : "      bool inside = all(greaterThanEqual(ic, %s(0))) && all(lessThan(ic, iz));\n", ct);
-    if (store) {
+    if (atomic) {
+        // Signed and unsigned 32-bit addition both wrap modulo 2^32
+        sp(&c->body, "      uint previous = inside ? imageAtomicAdd(t%d, ic, %s) : 0u;\n", slot, R((int)bits(w, 20, 8)));
+        set_reg(c, d, "previous");
+    } else if (store) {
         if (raw) sp(&c->body, "      if (inside) imageStore(t%d, ic, uvec4(%s, 0u, 0u, 0u));\n", slot, R(d));
         else sp(&c->body, "      if (inside) imageStore(t%d, ic, vec4(%s, %s, %s, %s));\n",
                 slot, F(R(d)), F(R(d + 1)), F(R(d + 2)), F(R(d + 3)));
@@ -1720,7 +1726,9 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         set_reg(c, d, t);
     } else if (OPM(0xeb00000000000000ull, 0xffe0000000000000ull)
             || OPM(0xeb20000000000000ull, 0xffe0000000000000ull)) {  // SULD / SUST
-        emit_surface(c, w);
+        emit_surface(c, w, false);
+    } else if (OPM(0xea00000000000000ull, 0xffc0000000000000ull)) {  // SUATOM.D
+        emit_surface(c, w, true);
     } else if (OPM(0xef48000000000000ull, 0xfff8000000000000ull)
             || OPM(0xef58000000000000ull, 0xfff8000000000000ull)) {  // LDS / STS
         unsigned capacity = c->key ? c->key->shared_memory : 0;

@@ -126,6 +126,17 @@ static void surfaces(void)
             maxwell_free(shader);
         }
     }
+    for (unsigned sign = 0; sign < 2; ++sign) {
+        uint64_t binary[] = {0, UINT64_C(0xea00048600d70404) | (uint64_t)sign << 51,
+                             UINT64_C(0xe30000000007000f)};
+        ShaderKey key = {.glsl = 1};
+        ShaderInfo *shader =
+            maxwell_translate((const uint8_t *)binary, sizeof binary, STAGE_COMPUTE, &key);
+        assert(shader->msl && shader->tex[0].image_atomic && shader->tex[0].image_write
+               && shader->tex[0].image_read);
+        compile(shader, 234);
+        maxwell_free(shader);
+    }
 }
 
 int main(void)

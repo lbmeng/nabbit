@@ -819,7 +819,8 @@ VkImageView vk_storage_view(NvnTexture *t, const NvnTextureView *v, bool has_vie
         default: return VK_NULL_HANDLE;
         }
     }
-    if (!format_supports(vf, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) return VK_NULL_HANDLE;
+    if (!format_supports(vf, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT
+        | (shader->image_atomic ? VK_FORMAT_FEATURE_STORAGE_IMAGE_ATOMIC_BIT : 0))) return VK_NULL_HANDLE;
     uint32_t level = v && (v->setmask & 1) ? v->base_level : 0;
     uint32_t layer = v && (v->setmask & 2) ? v->min_layer : 0;
     if (level >= b->levels || layer >= b->layers) return VK_NULL_HANDLE;
