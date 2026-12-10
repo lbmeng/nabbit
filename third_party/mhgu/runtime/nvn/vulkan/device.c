@@ -22,6 +22,7 @@
 #include "fsr.h"
 #include "hdr.h"
 #include "vk.h"
+#include "graphics/cache.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
 #include "second_display.h"
@@ -387,17 +388,19 @@ static void create_device(void) {
                                   .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = g_vk.qfam};
     VK_CHECK(vkCreateCommandPool(g_vk.dev, &pi, NULL, &g_vk.pool));
 
-    // pipeline cache: cache/vk_pipelines.bin (written at exit)
+    // Only a checked cache from this physical device may reach the driver
     size_t sz = 0;
-    void *data = NULL;
-    FILE *fp = fopen("cache/vk_pipelines.bin", "rb");
-    if (fp) {
-        fseek(fp, 0, SEEK_END);
-        sz = (size_t)ftell(fp);
-        fseek(fp, 0, SEEK_SET);
-        data = malloc(sz);
-        if (fread(data, 1, sz, fp) != sz) sz = 0;
-        fclose(fp);
+    void *data = nabbit_cache_read("vk_pipelines.bin", 256 * 1024 * 1024, &sz);
+    if (data) {
+        VkPipelineCacheHeaderVersionOne header;
+        if (sz < sizeof header) sz = 0;
+        else {
+            memcpy(&header, data, sizeof header);
+            if (header.headerSize != sizeof header || header.headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE
+                    || header.vendorID != g_vk.props.vendorID || header.deviceID != g_vk.props.deviceID
+                    || memcmp(header.pipelineCacheUUID, g_vk.props.pipelineCacheUUID, VK_UUID_SIZE)) sz = 0;
+        }
+        if (!sz) LOG("[vk] ignoring an incompatible pipeline cache\n");
     }
     VkPipelineCacheCreateInfo pc = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = sz, .pInitialData = data};
     if (vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache) != VK_SUCCESS) {
@@ -409,16 +412,12 @@ static void create_device(void) {
 
 static void pipeline_cache_save(void) {
     size_t sz = 0;
-    if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS || !sz) return;
+    if (!nabbit_cache_writable() || vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS
+            || !sz || sz > 256 * 1024 * 1024) return;
     void *data = malloc(sz);
+    if (!data) return;
     if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, data) == VK_SUCCESS) {
-        mkdir("cache");
-        FILE *f = fopen("cache/vk_pipelines.bin.tmp", "wb");
-        if (f) {
-            bool ok = fwrite(data, 1, sz, f) == sz;
-            fclose(f);
-            if (ok) { remove("cache/vk_pipelines.bin"); rename("cache/vk_pipelines.bin.tmp", "cache/vk_pipelines.bin"); }
-        }
+        if (!nabbit_cache_write("vk_pipelines.bin", data, sz)) LOG("[vk] could not publish the pipeline cache\n");
     }
     free(data);
 }
@@ -1201,6 +1200,7 @@ void backend_init(void) {
     if (done) return;
     done = true;
     if (!ui_window()) FATAL("no window\n");
+    nabbit_cache_init();
     create_instance();
 #ifdef __ANDROID__
     while (!android_window()) SDL_Delay(50);  // (minimised right at the start: no window until the app comes back)

@@ -31,3 +31,5 @@ bool host_file_missing(void);
 bool host_read_exact(HostFile file, void *data, size_t size);
 bool host_replace_file(const HostChar *path, const void *header, size_t prefix, const void *data,
                        size_t size);
+
+bool host_native_path(HostChar *out, size_t capacity, const char *path);

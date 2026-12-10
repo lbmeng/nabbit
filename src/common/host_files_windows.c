@@ -174,3 +174,10 @@ bool host_replace_file(const wchar_t *path, const void *header, size_t prefix, c
     DeleteFileW(temporary);
     return host_failure(error);
 }
+
+bool host_native_path(wchar_t *out, size_t capacity, const char *path)
+{
+    if (!capacity || capacity > INT_MAX)
+        return host_failure(HOST_SMALL);
+    return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, out, (int)capacity) > 0;
+}

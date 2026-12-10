@@ -54,12 +54,6 @@ bool plat_exe_path(char *buffer, size_t size)
     return length && length < size;
 }
 
-bool plat_lock_file(const char *path)
-{
-    HANDLE handle = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
-    return handle != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION;
-}
-
 int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max,
                        uint64_t *page_size)
 {

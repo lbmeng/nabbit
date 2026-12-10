@@ -9,6 +9,7 @@
 
 #include "shaders.h"
 #include "spirv.h"
+#include "graphics/cache.h"
 
 void vk_shaders_init(void) {  // (compilers are per thread: check shaderc works at all)
     shaderc_compiler_t c = shaderc_compiler_initialize();
@@ -26,37 +27,28 @@ static uint64_t src_hash(const char *src, size_t len, int stage) {
     uint64_t h = (0xcbf29ce484222325ull ^ (uint64_t)stage) + 3;  // + version of the post-processing (no_contraction)
     // Devices without termination support must never load modules that require it
     if (stage == STAGE_FRAGMENT && g_vk.terminate_invocation) h ^= 0x7465726d696e6174ull;
+    if (g_vk.api11) h ^= 0x76756c6b616e3131ull;
+#ifdef SHADER_ID
+    for (const char *p = SHADER_ID; *p; ++p) { h ^= (uint8_t)*p; h *= 0x100000001B3ull; }
+#endif
     for (size_t i = 0; i < len; i++) { h ^= (uint8_t)src[i]; h *= 0x100000001B3ull; }
     return h;
 }
 
 static uint32_t *cache_load(uint64_t h, size_t *nwords) {
     char path[64];
-    snprintf(path, sizeof path, "cache/spirv/%016llx.spv", (unsigned long long)h);
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint32_t *d = n > 20 && n % 4 == 0 ? malloc((size_t)n) : NULL;
-    if (d && fread(d, 1, (size_t)n, f) != (size_t)n) { free(d); d = NULL; }
-    fclose(f);
-    if (d && d[0] != 0x07230203) { free(d); d = NULL; }
-    if (d) *nwords = (size_t)n / 4;
+    snprintf(path, sizeof path, "spirv/%016llx.spv", (unsigned long long)h);
+    size_t n = 0;
+    uint32_t *d = nabbit_cache_read(path, 16 * 1024 * 1024, &n);
+    if (d && (n < 20 || n % 4 || d[0] != 0x07230203)) { free(d); d = NULL; }
+    if (d) *nwords = n / 4;
     return d;
 }
 
 static void cache_store(uint64_t h, const uint32_t *spv, size_t nwords) {
-    static int made;
-    if (!made) { made = 1; mkdir("cache"); mkdir("cache/spirv"); }
-    char path[64], tmp[80];
-    snprintf(path, sizeof path, "cache/spirv/%016llx.spv", (unsigned long long)h);
-    snprintf(tmp, sizeof tmp, "%s.%llx", path, (unsigned long long)(uintptr_t)&made ^ (unsigned long long)(uintptr_t)spv);
-    FILE *f = fopen(tmp, "wb");
-    if (!f) return;
-    bool ok = fwrite(spv, 4, nwords, f) == nwords;
-    fclose(f);
-    if (!ok || rename(tmp, path) != 0) remove(tmp);  // (another thread may have stored it first)
+    char path[64];
+    snprintf(path, sizeof path, "spirv/%016llx.spv", (unsigned long long)h);
+    if (nwords <= 4 * 1024 * 1024) nabbit_cache_write(path, spv, nwords * 4);
 }
 
 // Vertex shaders: every float add/sub/mul/div/fma gets NoContraction, so no compiler fuses or splits them. Depth

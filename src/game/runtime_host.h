@@ -9,7 +9,6 @@ enum { GUEST_PAGE_SIZE = 4096 };
 
 bool plat_reserve_guest(void);
 bool plat_exe_path(char *buffer, size_t size);
-bool plat_lock_file(const char *path);
 int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max,
                        uint64_t *page_size);
 const char *plat_write_watch_mode(void);

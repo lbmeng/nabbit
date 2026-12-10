@@ -29,6 +29,7 @@
 #include "shaders.h"
 #include "vk.h"
 #include "graphics/storage_buffer.h"
+#include "graphics/cache.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
 #endif
@@ -2731,8 +2732,7 @@ static void progcache_open(void) {
     if (!plat_exe_path(exe, sizeof exe) || stat(exe, &es)) return;
     hdr.stamp = hash_words(hdr.stamp, (uint64_t[]){(uint64_t)es.st_size, (uint64_t)es.st_mtime}, 16);
 #endif
-    mkdir("cache");
-    cache_readonly = !plat_lock_file("cache/lock");
+    cache_readonly = !nabbit_cache_writable();
     uint64_t t0 = plat_now_ns();
     int n = 0, used = 0;
     long good = 0;
