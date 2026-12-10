@@ -17,7 +17,10 @@ class NativeCatalogTests(unittest.TestCase):
     def test_writer_reader_contract_and_damaged_inputs(self):
         catalog = Catalog()
         for stage in range(6):
-            catalog.scan(bnsh(stage), "fixture")
+            resource = bnsh(stage)
+            if stage == 5:
+                struct.pack_into("<I", resource, 0x954, 2312)
+            catalog.scan(resource, "fixture")
         stream = io.BytesIO()
         catalog.write(stream)
         encoded = stream.getvalue()
@@ -33,13 +36,14 @@ class NativeCatalogTests(unittest.TestCase):
                     subprocess.run([EXECUTABLE, str(path)], capture_output=True).returncode, 2
                 )
             for offset, fmt, value in (
-                (8, "I", 2),
+                (8, "I", 3),
                 (12, "I", 65537),
                 (20, "I", 1),
                 (24, "Q", 0),
                 (32, "I", 6),
                 (36, "I", 0x101),
                 (48, "I", 1025),
+                (60, "I", 4),
                 (64, "Q", len(encoded)),
                 (HEADER.size + 6 * STAGE.size, "I", 6),
             ):

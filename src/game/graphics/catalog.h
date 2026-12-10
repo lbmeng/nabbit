@@ -8,7 +8,7 @@ enum { NABBIT_CATALOG_LIMIT = 256 * 1024 * 1024, NABBIT_CATALOG_STAGES = 6 };
 
 typedef struct {
     uint32_t stage, constant_offset, constant_size, code_size;
-    uint32_t local_size[3], reserved;
+    uint32_t local_size[3], shared_memory;
     uint64_t code_offset, padding;
 } NabbitCatalogShader;
 

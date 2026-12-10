@@ -29,7 +29,7 @@ class ShaderCatalogTests(unittest.TestCase):
         stream = io.BytesIO()
         catalog.write(stream)
         data = stream.getvalue()
-        self.assertEqual(HEADER.unpack_from(data), (MAGIC, 1, 6, 6, 0, len(data)))
+        self.assertEqual(HEADER.unpack_from(data), (MAGIC, 2, 6, 6, 0, len(data)))
         end = HEADER.size + 6 * STAGE.size + 6 * PROGRAM.size
         for index, shader in enumerate(catalog.shaders):
             stage, constants, size, length, x, y, z, reserved, offset, pad = STAGE.unpack_from(
@@ -48,6 +48,21 @@ class ShaderCatalogTests(unittest.TestCase):
         restored = read_catalog(data)
         self.assertEqual(restored.shaders, catalog.shaders)
         self.assertEqual(restored.programs, catalog.programs)
+
+    def test_shared_memory_round_trip_and_legacy_catalog(self):
+        resource = bnsh(5)
+        struct.pack_into("<I", resource, 0x954, 800)
+        catalog = Catalog()
+        catalog.scan(resource, "shared")
+        stream = io.BytesIO()
+        catalog.write(stream)
+        data = bytearray(stream.getvalue())
+        self.assertEqual(next(iter(read_catalog(bytes(data)).shaders)).shared_memory, 800)
+        struct.pack_into("<I", data, 8, 1)
+        with self.assertRaises(FormatError):
+            read_catalog(bytes(data))
+        struct.pack_into("<I", data, HEADER.size + 28, 0)
+        self.assertEqual(next(iter(read_catalog(bytes(data)).shaders)).shared_memory, 0)
 
     def test_embedded_literal_is_not_a_container(self):
         catalog = Catalog()

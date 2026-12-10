@@ -29,9 +29,9 @@ bool nabbit_catalog_read(const void *data, size_t size, NabbitShaderCatalog *cat
         return false;
     Header header;
     memcpy(&header, data, sizeof header);
-    if (memcmp(header.magic, "NSMSHDR", 8) || header.version != 1 || header.size != size
-        || header.reserved || !header.shaders || header.shaders > 65536 || !header.programs
-        || header.programs > 65536)
+    if (memcmp(header.magic, "NSMSHDR", 8) || (header.version != 1 && header.version != 2)
+        || header.size != size || header.reserved || !header.shaders || header.shaders > 65536
+        || !header.programs || header.programs > 65536)
         return false;
     size_t end = sizeof(Header) + (size_t)header.shaders * sizeof(NabbitCatalogShader)
                  + (size_t)header.programs * 24;
@@ -42,8 +42,10 @@ bool nabbit_catalog_read(const void *data, size_t size, NabbitShaderCatalog *cat
     for (uint32_t index = 0; index < header.shaders; ++index) {
         NabbitCatalogShader shader;
         nabbit_catalog_shader(&view, index, &shader);
-        if (shader.stage >= 6 || shader.reserved || shader.padding || shader.code_offset != end
-            || !shader.code_size || shader.code_size > 16 * 1024 * 1024
+        if (shader.stage >= 6
+            || (shader.shared_memory && (header.version == 1 || shader.stage != 5))
+            || shader.shared_memory > 65536 || shader.shared_memory % 4 || shader.padding
+            || shader.code_offset != end || !shader.code_size || shader.code_size > 16 * 1024 * 1024
             || shader.code_size > size - end || !shader.constant_offset
             || shader.constant_offset > shader.code_size
             || shader.constant_size > shader.code_size - shader.constant_offset)

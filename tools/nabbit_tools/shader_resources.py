@@ -30,6 +30,7 @@ class Shader:
     constant_offset: int
     constant_size: int
     local_size: tuple[int, int, int] = (1, 1, 1)
+    shared_memory: int = 0
 
 
 def shader_from_control(reader, stage, control, control_size, code, code_size):
@@ -59,7 +60,10 @@ def shader_from_control(reader, stage, control, control_size, code, code_size):
     )
     if any(value > 1024 for value in local) or local[0] * local[1] * local[2] > 1024:
         raise FormatError("unsupported compute workgroup size")
-    return Shader(stage, payload, constant_offset, constant_size, local)
+    shared = metadata.number(0x754) if stage == 5 else 0
+    if shared > 65536 or shared % 4:
+        raise FormatError("unsupported compute shared memory size")
+    return Shader(stage, payload, constant_offset, constant_size, local, shared)
 
 
 def bnsh_programs(data):

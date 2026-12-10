@@ -106,6 +106,16 @@ class ShaderResourcesTests(unittest.TestCase):
         self.assertEqual(second[5].local_size, (1, 1, 1))
         self.assertIsNone(second[3])
 
+    def test_compute_shared_memory_metadata(self):
+        data = bnsh(5)
+        struct.pack_into("<I", data, 0x954, 2312)
+        (program,) = bnsh_programs(data)
+        self.assertEqual(program[5].shared_memory, 2312)
+        for invalid in (1, 65540):
+            struct.pack_into("<I", data, 0x954, invalid)
+            with self.assertRaises(FormatError):
+                list(bnsh_programs(data))
+
     def test_bahs_rejects_wrong_ranges_and_pairing(self):
         for offset, value in (
             (4, 10),

@@ -81,7 +81,7 @@ int nabbit_prepare_graphics(const char *catalog_path, const char *report_path)
     free(data);
     catalog.data = G2H(HEAP_BASE);
     NvnProgram *programs = calloc(catalog.programs, sizeof *programs);
-    unsigned char *controls = calloc(catalog.shaders, 0x754);
+    unsigned char *controls = calloc(catalog.shaders, 0x758);
     void **pending = calloc(catalog.programs, sizeof *pending);
     if (!programs || !controls || !pending) {
         LOG("[prepare] cannot allocate program metadata\n");
@@ -99,8 +99,9 @@ int nabbit_prepare_graphics(const char *catalog_path, const char *report_path)
                 continue;
             NabbitCatalogShader shader;
             nabbit_catalog_shader(&catalog, indices[stage], &shader);
-            unsigned char *control = controls + (size_t)indices[stage] * 0x754;
+            unsigned char *control = controls + (size_t)indices[stage] * 0x758;
             memcpy(control + 0x748, shader.local_size, sizeof shader.local_size);
+            memcpy(control + 0x754, &shader.shared_memory, sizeof shader.shared_memory);
             programs[i].stages[stage] =
                 (NvnShaderStage){.stage = stage,
                                  .code_addr = HEAP_BASE + shader.code_offset,

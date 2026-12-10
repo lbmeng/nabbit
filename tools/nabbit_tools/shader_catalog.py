@@ -181,7 +181,7 @@ class Catalog:
         end = offset + sum((len(shader.code) + 15) & ~15 for shader in self.shaders)
         if end > RESOURCE_LIMIT:
             raise FormatError("shader catalog exceeds the output limit")
-        stream.write(HEADER.pack(MAGIC, 1, len(self.shaders), len(self.programs), 0, end))
+        stream.write(HEADER.pack(MAGIC, 2, len(self.shaders), len(self.programs), 0, end))
         for shader in self.shaders:
             stream.write(
                 STAGE.pack(
@@ -190,7 +190,7 @@ class Catalog:
                     shader.constant_size,
                     len(shader.code),
                     *shader.local_size,
-                    0,
+                    shader.shared_memory,
                     offset,
                     0,
                 )
@@ -241,7 +241,7 @@ def read_catalog(data):
     magic, version, stages, programs, reserved, size = HEADER.unpack_from(data)
     if (
         magic != MAGIC
-        or version != 1
+        or version not in (1, 2)
         or reserved
         or size != len(data)
         or max(stages, programs) > 65536
@@ -253,12 +253,14 @@ def read_catalog(data):
     catalog = Catalog()
     ordered = []
     for index in range(stages):
-        stage, constant_offset, constant_size, length, x, y, z, reserved, offset, pad = (
+        stage, constant_offset, constant_size, length, x, y, z, shared, offset, pad = (
             STAGE.unpack_from(data, HEADER.size + index * STAGE.size)
         )
         if (
             stage > 5
-            or reserved
+            or (shared and (version == 1 or stage != 5))
+            or shared > 65536
+            or shared % 4
             or pad
             or offset != position
             or not 0 < length <= 16 * 1024 * 1024
@@ -271,7 +273,7 @@ def read_catalog(data):
         ):
             raise FormatError("invalid cached shader descriptor")
         shader = Shader(
-            stage, data[offset : offset + length], constant_offset, constant_size, (x, y, z)
+            stage, data[offset : offset + length], constant_offset, constant_size, (x, y, z), shared
         )
         if stage != 5 and (
             length < 0x80
