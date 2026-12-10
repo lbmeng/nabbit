@@ -165,6 +165,7 @@ Include `control.nacp` from the game's Control content.
 Allow space for a copy of `romfs/` in `build/game/generated/romfs.bin`.
 [Firmware data](firmware.md) is optional. Without MiiModel resources the
 built-in fallback leaves Mii heads invisible.
+The commands also build `nabbit-yaz0` for local shader collection.
 
 ### Windows
 
@@ -176,7 +177,7 @@ cmake -S . -B build/game -G Ninja `
   "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
   "-DNABBIT_GAME_DIR=$PWD/build/import" `
   "-DNABBIT_FETCH_VULKAN_HEADERS=ON"
-cmake --build build/game --target nabbit-game --parallel 8
+cmake --build build/game --target nabbit-game nabbit-yaz0 --parallel 8
 ```
 
 For the full set of tests, build all targets in this directory before

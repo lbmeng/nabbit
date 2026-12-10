@@ -1,18 +1,46 @@
 """Bounded readers for the game's Yaz0-compressed SARC resource archives."""
 
+import ctypes
+import hashlib
+from pathlib import Path
 import struct
 
 from .nso import FormatError
 
 RESOURCE_LIMIT = 256 * 1024 * 1024
+_native_decoder = None
+_decoder_identity = "python"
+
+
+def use_yaz0_library(path):
+    global _native_decoder, _decoder_identity
+    path = Path(path).resolve(strict=True)
+    library = ctypes.CDLL(str(path))
+    decode = library.nabbit_decode_yaz0
+    decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
+    decode.restype = ctypes.c_int
+    _native_decoder = library, decode
+    _decoder_identity = hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def decoder_identity():
+    return _decoder_identity
 
 
 def decode_yaz0(data, limit=RESOURCE_LIMIT, check=lambda: None):
     if len(data) < 16 or data[:4] != b"Yaz0":
         raise FormatError("missing Yaz0 header")
     size = int.from_bytes(data[4:8], "big")
-    if size > limit:
+    if size > min(limit, RESOURCE_LIMIT):
         raise FormatError("Yaz0 output exceeds the resource limit")
+    if _native_decoder is not None:
+        check()
+        output = ctypes.create_string_buffer(size)
+        encoded = ctypes.c_char_p(bytes(data))
+        if not _native_decoder[1](encoded, len(data), output, size):
+            raise FormatError("invalid Yaz0 payload")
+        check()
+        return output.raw
     output = bytearray()
     position, blocks = 16, 0
     while len(output) < size:
