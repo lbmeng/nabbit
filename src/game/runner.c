@@ -47,7 +47,7 @@ static void load_images(const char *directory)
         int length = snprintf(path, sizeof path, "%s/%s.bin", directory, module->name);
         if (length < 0 || (size_t)length >= sizeof path)
             runner_fail("module path is too long");
-        FILE *file = fopen(path, "rb");
+        FILE *file = plat_fopen_utf8(path, "rb");
         if (!file)
             runner_fail("cannot open a generated module image");
         map(module->base, module->size);

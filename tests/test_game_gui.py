@@ -48,6 +48,16 @@ def main():
         assert "nabbit-game [generated-image-directory]" in (log.parent / "nabbit.log.1").read_text(
             encoding="utf-8"
         )
+
+        # Opening an empty module distinguishes Unicode handling from a missing path
+        unicode_images = root / "游戏 images"
+        unicode_images.mkdir()
+        (unicode_images / "main.bin").write_bytes(b"")
+        result = subprocess.run(
+            [executable, unicode_images], cwd=root, env=env, capture_output=True, timeout=10
+        )
+        assert result.returncode == 1
+        assert "generated image size mismatch" in log.read_text(encoding="utf-8")
     print("Windows GUI subsystem, detached startup, argument parsing and early diagnostics passed")
 
 

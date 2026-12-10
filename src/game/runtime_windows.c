@@ -50,8 +50,21 @@ void plat_commit(uint64_t address, uint64_t size)
 
 bool plat_exe_path(char *buffer, size_t size)
 {
-    DWORD length = GetModuleFileNameA(NULL, buffer, (DWORD)size);
-    return length && length < size;
+    if (size < 2)
+        return false;
+    wchar_t path[32768];
+    DWORD length = GetModuleFileNameW(NULL, path, 32768);
+    return length && length < 32768 && size <= INT_MAX
+           && WideCharToMultiByte(CP_UTF8, 0, path, -1, buffer, (int)size, NULL, NULL) > 0;
+}
+
+FILE *plat_fopen_utf8(const char *path, const char *mode)
+{
+    wchar_t wide[32768], wide_mode[16];
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 32768)
+        || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, mode, -1, wide_mode, 16))
+        return NULL;
+    return _wfopen(wide, wide_mode);
 }
 
 int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max,

@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -52,5 +53,30 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
     (void)previous;
     (void)command;
     (void)show;
-    return runner_main(__argc, __argv);
+    int argc = 0;
+    wchar_t **wide = CommandLineToArgvW(GetCommandLineW(), &argc);
+    char **argv = wide ? calloc((size_t)argc + 1, sizeof *argv) : NULL;
+    if (!argv) {
+        if (wide)
+            LocalFree(wide);
+        return 1;
+    }
+    for (int i = 0; i < argc; ++i) {
+        int length = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, NULL, 0, NULL, NULL);
+        argv[i] = length ? malloc((size_t)length) : NULL;
+        if (!argv[i]) {
+            for (int j = 0; j < i; ++j)
+                free(argv[j]);
+            free(argv);
+            LocalFree(wide);
+            return 1;
+        }
+        WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, argv[i], length, NULL, NULL);
+    }
+    LocalFree(wide);
+    int result = runner_main(argc, argv);
+    for (int i = 0; i < argc; ++i)
+        free(argv[i]);
+    free(argv);
+    return result;
 }
