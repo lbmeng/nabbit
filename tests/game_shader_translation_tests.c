@@ -101,6 +101,13 @@ int main(void)
     compiler = shaderc_compiler_initialize();
     assert(compiler);
     gather();
+    ShaderInfo *multisample = translate(UINT64_C(0xdad0008020870400));
+    assert(multisample->tex[0].type == TEXTYPE_2D_MS);
+    assert(strstr(multisample->msl, "sampler2DMS t0"));
+    assert(strstr(multisample->msl, "texelFetch(t0, ivec2(r4, r5), int(r8))"));
+    assert(!multisample->uses_rscale);
+    compile(multisample, 95);
+    maxwell_free(multisample);
     shaderc_compiler_release(compiler);
     puts("Maxwell gather encodings, operands and SPIR-V compilation passed");
     return 0;
