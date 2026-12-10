@@ -40,6 +40,7 @@ typedef void (*HostFn)(Cpu *cpu);
 bool nabbit_host_call(Cpu *cpu);
 uint32_t hle_alloc(uint32_t size);
 void nabbit_ui_init(void);
+void nabbit_ui_init_for_preparation(void);
 void nabbit_ui_run(void);
 void nabbit_input_update(uint64_t buttons, const int32_t sticks[4]);
 uint32_t nabbit_input_rumble(void);

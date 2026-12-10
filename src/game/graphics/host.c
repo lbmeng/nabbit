@@ -52,6 +52,17 @@ void nabbit_ui_init(void)
     atexit(nabbit_gamepad_quit);
 }
 
+void nabbit_ui_init_for_preparation(void)
+{
+    if (!SDL_Init(SDL_INIT_VIDEO))
+        FATAL("SDL preparation initialization: %s\n", SDL_GetError());
+    window = SDL_CreateWindow("Nabbit graphics preparation", 64, 64,
+                              SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
+    if (!window)
+        FATAL("SDL preparation window: %s\n", SDL_GetError());
+    update_window_state();
+}
+
 void nabbit_ui_run(void)
 {
     SDL_Event event;

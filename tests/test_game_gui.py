@@ -58,6 +58,19 @@ def main():
         )
         assert result.returncode == 1
         assert "generated image size mismatch" in log.read_text(encoding="utf-8")
+
+        invalid_catalog = root / "着色器 清单.bin"
+        invalid_catalog.write_bytes(b"invalid catalog")
+        result = subprocess.run(
+            [executable, "--prepare-graphics", invalid_catalog, root / "准备 结果.json"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            timeout=10,
+        )
+        assert result.returncode == 1
+        assert "invalid or oversized shader catalog" in log.read_text(encoding="utf-8")
+        assert not (root / "cache").exists()
     print("Windows GUI subsystem, detached startup, argument parsing and early diagnostics passed")
 
 

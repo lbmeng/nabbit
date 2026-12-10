@@ -30,6 +30,7 @@
 #include "vk.h"
 #include "graphics/storage_buffer.h"
 #include "graphics/cache.h"
+#include "graphics/prepare.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
 #endif
@@ -620,6 +621,8 @@ typedef struct Job { void (*fn)(void *); void *arg; struct Job *next; } Job;
 typedef struct { Job *head, *tail, *lhead, *ltail; pthread_mutex_t lock; pthread_cond_t cond; bool started; } JobQueue;
 static JobQueue compile_q = {NULL, NULL, NULL, NULL, PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, false};
 static JobQueue translate_q = {NULL, NULL, NULL, NULL, PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, false};
+static _Atomic uint32_t pending_jobs;
+static _Atomic uint32_t prepared_pipeline_builds;
 
 static void *worker(void *a) {
     JobQueue *q = a;
@@ -639,6 +642,7 @@ static void *worker(void *a) {
         pthread_mutex_unlock(&q->lock);
         j->fn(j->arg);
         free(j);
+        atomic_fetch_sub(&pending_jobs, 1);
     }
     return NULL;
 }
@@ -650,13 +654,19 @@ static bool sync_shaders(void) {
 }
 
 static void enqueue(JobQueue *q, int nthreads, bool low, void (*fn)(void *), void *arg) {
-    if (sync_shaders()) { fn(arg); return; }
+    atomic_fetch_add(&pending_jobs, 1);
+    if (sync_shaders()) { fn(arg); atomic_fetch_sub(&pending_jobs, 1); return; }
     pthread_mutex_lock(&q->lock);
     if (!q->started) {
         q->started = true;
-        for (int i = 0; i < nthreads; i++) { pthread_t t; pthread_create(&t, NULL, worker, q); }
+        for (int i = 0; i < nthreads; i++) {
+            pthread_t t;
+            if (pthread_create(&t, NULL, worker, q)) FATAL("cannot start a shader compiler worker\n");
+            pthread_detach(t);
+        }
     }
     Job *j = malloc(sizeof *j);
+    if (!j) FATAL("cannot allocate a shader compiler job\n");
     j->fn = fn; j->arg = arg; j->next = NULL;
     Job **head = low ? &q->lhead : &q->head, **tail = low ? &q->ltail : &q->tail;
     if (*tail) (*tail)->next = j; else *head = j;
@@ -2638,6 +2648,7 @@ static struct { uint64_t ck; Prog *prog; } progcache_tab[PROG_TAB];
 
 // The bytes maxwell_translate reads: NVN header + SPH, and the code up to its end (found the same way).
 static uint64_t code_hash(uint64_t addr, uint64_t cmax, int stage) {
+    if (!cmax || cmax > 16 * 1024 * 1024 || !plat_guest_readable(addr, (size_t)cmax)) return 0;
     const uint8_t *blob = (const uint8_t *)G2H((uint32_t)addr);
     size_t hdr = stage == STAGE_COMPUTE ? 0 : 0x80;
     if (cmax <= hdr) return 0;
@@ -3300,7 +3311,7 @@ static void plist_load(void) {
         snprintf(path, sizeof path, "%spipelines.list", exe);
 #endif
     }
-    FILE *f = fopen(path, "rb");
+    FILE *f = plat_fopen_utf8(path, "rb");
     if (!f) return;
     ListHeader h;
     if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, "MHGUPL1", 8) || h.key_size != sizeof(ShaderKey) ||
@@ -3539,6 +3550,7 @@ static void build_pipeline(void *arg) {
                                        .pRasterizationState = &rs, .pMultisampleState = &ms, .pDepthStencilState = &ds,
                                        .pColorBlendState = &cb, .pDynamicState = &dy, .layout = k->prog->layout, .renderPass = k->rp};
     VkResult r = vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &pi, NULL, &pp->pipe);
+    if (r == VK_SUCCESS) atomic_fetch_add(&prepared_pipeline_builds, 1);
     if (r != VK_SUCCESS) {
         static int n;
         if (n++ < 10) LOG("[vk] pipeline creation failed: %d\n", r);
@@ -4106,6 +4118,7 @@ static void build_compute(void *arg) {
                                                 .pSpecializationInfo = &spec},
                                       .layout = cp->p.layout};
     VkResult r = vkCreateComputePipelines(g_vk.dev, g_vk.pcache, 1, &ci, NULL, &cp->pipe);
+    if (r == VK_SUCCESS) atomic_fetch_add(&prepared_pipeline_builds, 1);
     atomic_fetch_add(&stat_compiles, 1);
     set_state(&cp->p.state, r == VK_SUCCESS ? 1 : 2, 0);
     if (r != VK_SUCCESS) LOG("[compute] pipeline failed: %d\n", r);
@@ -4142,6 +4155,86 @@ static CsProg *compute_program(NvnProgram *np) {
     run_job(build_compute, cp);
     return cp;
 }
+
+typedef struct {
+    Prog *graphics;
+    CsProg *compute;
+    Pipe *pipeline;
+} PreparedProgram;
+
+bool vk_prepare_begin(void) {
+    progcache_init();
+    return progcache_on && !cache_readonly;
+}
+
+void *vk_prepare_program(NvnProgram *program) {
+    if (program->stage_mask != 3 && program->stage_mask != 32) return NULL;
+    PreparedProgram *prepared = calloc(1, sizeof *prepared);
+    if (!prepared) return NULL;
+    if (program->stage_mask == 32) prepared->compute = compute_program(program);
+    else {
+        // NSMBUD selects upper-left window origin and the default NVN depth mode
+        ShaderKey vertex = {.glsl = 1, .depth_minus_one = true}, fragment = {.glsl = 1};
+        prepared->graphics = get_program(program, &vertex, &fragment);
+        uint64_t code[2], cmax[2], hash[2];
+        for (int i = 0; i < 2; ++i) {
+            code[i] = program->stages[i].code_addr;
+            cmax[i] = program->stages[i].const_offset;
+            hash[i] = code_hash(code[i], cmax[i], i);
+        }
+        plist_drain();
+        plist_seen(code, cmax, hash);
+    }
+    return prepared;
+}
+
+int vk_prepare_poll(void *opaque) {
+    PreparedProgram *prepared = opaque;
+    if (prepared->compute) {
+        int state = atomic_load(&prepared->compute->p.state);
+        return state == 1 ? 1 : state == 2 ? -1 : 0;
+    }
+    Prog *program = prepared->graphics;
+    if (!program) return -1;
+    int state = atomic_load(&program->state);
+    if (state != 1) return state == 2 ? -1 : 0;
+    if (!prepared->pipeline) {
+        // Build a real driver pipeline for each discovered pair on first install
+        // Draw-specific layouts and fixed-function variants remain runtime work
+        PipeKey key = {.prog = program, .samples = 1, .poly_fill = 1, .front_ccw = 1,
+                       .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .depth_op = VK_COMPARE_OP_ALWAYS};
+        VkFormat colors[8] = {0};
+        for (unsigned i = 0; i < 8; ++i) {
+            if (!(program->fi->out_mask & (15u << (i * 4)))) continue;
+            colors[i] = VK_FORMAT_R8G8B8A8_UNORM;
+            key.write_mask[i] = 15;
+            key.ncolor = i + 1;
+        }
+        key.rp = vk_render_pass(colors, key.ncolor,
+                               program->fi->writes_depth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED, 1);
+        key.attr_mask = program->vi->attr_mask;
+        for (unsigned i = 0; i < 32; ++i) {
+            if (!(key.attr_mask & (1u << i))) continue;
+            key.attr_fmt[i] = VK_FORMAT_R32G32B32A32_SFLOAT;
+            key.attr_bind[i] = ZERO_BINDING;
+            key.used_streams |= 1u << ZERO_BINDING;
+        }
+        bool created;
+        prepared->pipeline = pipe_slot(&key, &created);
+        if (!prepared->pipeline) return -1;
+        if (created) run_job(build_pipeline, prepared->pipeline);
+    }
+    state = atomic_load(&prepared->pipeline->state);
+    return state == 1 ? 1 : state == 2 ? -1 : 0;
+}
+
+bool vk_prepare_idle(void) {
+    plist_drain();
+    return !atomic_load(&pending_jobs) && !atomic_load(&plist_qpending);
+}
+
+void vk_prepare_release(void *prepared) { free(prepared); }
+uint32_t vk_prepare_pipeline_count(void) { return atomic_load(&prepared_pipeline_builds); }
 
 static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     snapshots_invalidate(NULL);

@@ -111,3 +111,47 @@ sources, headers and build files, along with compiler details. Because
 the hashes cover whole files, even a comment or a formatting change in
 one of those inputs can invalidate cached shaders. Changes outside that
 set do not change those file hashes.
+Shader compilation caches SPIR-V for individual shaders. The Vulkan
+pipeline cache also depends on the device and driver. A warm SPIR-V
+cache alone cannot guarantee reuse of driver pipelines.
+
+## Offline graphics preparation
+
+For a manual run, [build the game](building.md#building-the-game) and
+`nabbit-yaz0` for the same import. Close the game first. The cache allows
+one writer at a time. Use a graphical session with a working Vulkan
+device. This mode uses a hidden window and leaves the guest and its saves
+alone. These examples use `build/game/cache/`, matching the working
+directory in the [launch example](building.md#running-the-game).
+
+### Windows (PowerShell)
+
+```powershell
+python -B tools/collect_shaders.py --game "$PWD/build/import" `
+  --decoder "$PWD/build/game/nabbit-yaz0.dll" --output "$PWD/build/game/catalog.bin"
+if ($LASTEXITCODE) { throw "Shader collection failed" }
+Push-Location build/game
+try {
+  .\nabbit-game.exe --prepare-graphics catalog.bin progress.json | Out-Host
+  if ($LASTEXITCODE) { throw "Graphics preparation failed" }
+} finally {
+  Pop-Location
+}
+```
+
+### Reading the result
+
+The worker translates resource programs, creates baseline graphics and
+compute pipelines and queues matching variants learned during play.
+Gameplay can still uncover new vertex layouts, attachment formats and
+fixed-function state.
+
+The worker updates `progress.json` atomically. It reports program and
+pipeline counts, renderer and device identities, and pipeline cache
+publication.
+
+Check the exit code and the final report. Unsupported programs, failed
+compilations and failure to save the Vulkan pipeline cache make preparation
+fail. Writes of individual SPIR-V files are best effort. If one is missing,
+a later run may compile that shader again. A nonempty cache or catalog
+alone does not establish success.

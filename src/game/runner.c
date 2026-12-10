@@ -13,6 +13,7 @@
 #include "language.h"
 #include "language_setting.h"
 #include "log.h"
+#include "graphics/prepare.h"
 
 extern const uint32_t main_fn_addrs[], main_fn_count, sdk_fn_addrs[], sdk_fn_count;
 extern const GuestFn main_fn_ptrs[], sdk_fn_ptrs[];
@@ -167,9 +168,12 @@ int runner_main(int argc, char **argv)
     }
     if (argc == 2 && !strcmp(argv[1], "--help")) {
         puts("nabbit-game [generated-image-directory]\n"
+             "nabbit-game --prepare-graphics shader-catalog report-json\n"
              "Without an argument, load the generated directory beside the executable");
         return 0;
     }
+    if (argc == 4 && !strcmp(argv[1], "--prepare-graphics"))
+        return nabbit_prepare_graphics(argv[2], argv[3]);
     char image_directory[32768];
     if (argc == 1) {
         if (!plat_exe_path(image_directory, sizeof image_directory))

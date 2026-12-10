@@ -14,6 +14,15 @@ bool plat_reserve_guest(void)
            == (void *)(uintptr_t)GUEST_BASE;
 }
 
+bool plat_map_shader_code(size_t size)
+{
+    if (!size || size > HEAP_MAX)
+        return false;
+    return VirtualAlloc((void *)(uintptr_t)GUEST_BASE, GUEST_SPACE, MEM_RESERVE, PAGE_NOACCESS)
+               == (void *)(uintptr_t)GUEST_BASE
+           && VirtualAlloc(G2H(HEAP_BASE), size, MEM_COMMIT, PAGE_READWRITE) == G2H(HEAP_BASE);
+}
+
 uint64_t plat_now_ns(void)
 {
     LARGE_INTEGER counter, frequency;
@@ -65,6 +74,24 @@ FILE *plat_fopen_utf8(const char *path, const char *mode)
         || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, mode, -1, wide_mode, 16))
         return NULL;
     return _wfopen(wide, wide_mode);
+}
+
+bool plat_guest_readable(uint64_t address, size_t size)
+{
+    if (address >= GUEST_SPACE || size > GUEST_SPACE - address)
+        return false;
+    uintptr_t cursor = (uintptr_t)G2H((uint32_t)address), end = cursor + size;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION info;
+        if (!VirtualQuery((void *)cursor, &info, sizeof info) || info.State != MEM_COMMIT
+            || info.Protect & (PAGE_NOACCESS | PAGE_GUARD))
+            return false;
+        uintptr_t next = (uintptr_t)info.BaseAddress + info.RegionSize;
+        if (next <= cursor)
+            return false;
+        cursor = next;
+    }
+    return true;
 }
 
 int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max,

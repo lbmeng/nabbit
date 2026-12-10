@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <stdatomic.h>
 
 #include "../../overlay.h"
 #include "fsr.h"
@@ -410,16 +411,24 @@ static void create_device(void) {
     free(data);
 }
 
-static void pipeline_cache_save(void) {
+// Preparation publishes its final result before exit(). During gameplay
+// the exit handler owns the single save, after the device becomes idle.
+static atomic_bool pipeline_cache_finalized;
+
+bool vk_save_pipeline_cache(void) {
+    pipeline_cache_finalized = true;
     size_t sz = 0;
     if (!nabbit_cache_writable() || vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS
-            || !sz || sz > 256 * 1024 * 1024) return;
+            || !sz || sz > 256 * 1024 * 1024) return false;
     void *data = malloc(sz);
-    if (!data) return;
+    if (!data) return false;
+    bool saved = false;
     if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, data) == VK_SUCCESS) {
-        if (!nabbit_cache_write("vk_pipelines.bin", data, sz)) LOG("[vk] could not publish the pipeline cache\n");
+        saved = nabbit_cache_write("vk_pipelines.bin", data, sz);
+        if (!saved) LOG("[vk] could not publish the pipeline cache\n");
     }
     free(data);
+    return saved;
 }
 
 // F7 (host_input.c): MSAA off -> 2x -> 4x -> 8x (those the GPU has) -> off, from the next pass on.
@@ -1147,7 +1156,7 @@ static void exit_handler(void) {
     }
     if (g_vk.dev) {
         vkDeviceWaitIdle(g_vk.dev);
-        pipeline_cache_save();
+        if (!pipeline_cache_finalized) vk_save_pipeline_cache();
     }
     fflush(stdout);
     fflush(stderr);
