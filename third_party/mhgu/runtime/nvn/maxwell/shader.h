@@ -55,6 +55,7 @@ typedef struct {
     uint8_t hdr;            // fragment (GLSL): native HDR variant of one of the game's post passes (HDR_PASS_*,
                             // runtime/nvn/vulkan/hdr.c): the translated main() is wrapped. Not read by the translator.
                             // (In the padding: keys without it hash as before.)
+    uint32_t shared_memory; // compute workgroup shared memory in bytes
 } ShaderKey;
 #define ALPHA_REF_BUFFER_INDEX 22
 

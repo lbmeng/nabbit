@@ -245,6 +245,133 @@ static void readback(VkImage output, VkBuffer buffer)
                          &host, 0, NULL, 0, NULL);
 }
 
+static void shared_probe(VkQueue queue, VkBuffer buffer, const uint32_t *mapped)
+{
+    VkDescriptorSetLayoutBinding binding = {.binding = 0,
+                                            .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                            .descriptorCount = 1,
+                                            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+    VkDescriptorSetLayoutCreateInfo set_info = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 1,
+        .pBindings = &binding};
+    VkDescriptorSetLayout set_layout;
+    CHECK(vkCreateDescriptorSetLayout(device, &set_info, NULL, &set_layout));
+    VkPipelineLayoutCreateInfo layout_info = {.sType =
+                                                  VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                                              .setLayoutCount = 1,
+                                              .pSetLayouts = &set_layout};
+    VkPipelineLayout layout;
+    CHECK(vkCreatePipelineLayout(device, &layout_info, NULL, &layout));
+    VkDescriptorPoolSize pool_size = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1};
+    VkDescriptorPoolCreateInfo pool_info = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                                            .maxSets = 1,
+                                            .poolSizeCount = 1,
+                                            .pPoolSizes = &pool_size};
+    VkDescriptorPool pool;
+    CHECK(vkCreateDescriptorPool(device, &pool_info, NULL, &pool));
+    VkDescriptorSetAllocateInfo allocate_info = {.sType =
+                                                     VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                                 .descriptorPool = pool,
+                                                 .descriptorSetCount = 1,
+                                                 .pSetLayouts = &set_layout};
+    VkDescriptorSet set;
+    CHECK(vkAllocateDescriptorSets(device, &allocate_info, &set));
+    VkDescriptorBufferInfo buffer_info = {buffer, 256, 256};
+    VkWriteDescriptorSet write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                                  .dstSet = set,
+                                  .dstBinding = 0,
+                                  .descriptorCount = 1,
+                                  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                  .pBufferInfo = &buffer_info};
+    vkUpdateDescriptorSets(device, 1, &write, 0, NULL);
+    for (unsigned size = 0; size <= 6; ++size) {
+        unsigned width = size < 2 ? 1 : size < 4 ? 2 : 4u << (size - 4);
+        unsigned lanes = width >= 4 ? width / 4 : 1;
+        uint64_t binary[40] = {0};
+        size_t words = 0;
+        instruction(binary, &words, UINT64_C(0xf0c8000002170000));
+        instruction(binary, &words, UINT64_C(0x1f00000000070004) | (uint64_t)width << 20);
+        for (unsigned i = 0; i < lanes; ++i)
+            instruction(binary, &words,
+                        UINT64_C(0x0420000000070000) | (8 + i)
+                            | (uint64_t)(0x80808080u + i * 0x10000) << 20);
+        instruction(binary, &words, UINT64_C(0xef58000000070408) | (uint64_t)size << 48);
+        instruction(binary, &words, UINT64_C(0xf0a8000000070000));
+        instruction(binary, &words, UINT64_C(0x0440000000070404) | (uint64_t)width << 20);
+        instruction(binary, &words, UINT64_C(0xef48000000070400) | (uint64_t)size << 48);
+        instruction(binary, &words, UINT64_C(0xe30000000007000f));
+        ShaderKey key = {.glsl = 1, .shared_memory = 16 * width};
+        ShaderInfo *shader =
+            maxwell_translate((const uint8_t *)binary, words * 8, STAGE_COMPUTE, &key);
+        assert(shader->msl);
+        // Observe registers after translated execution without adding guest memory dependencies
+        const char *main_start = strstr(shader->msl, "void main()"),
+                   *main_end = strrchr(shader->msl, '}');
+        assert(main_start && main_end);
+        char *source = malloc(strlen(shader->msl) + 256);
+        assert(source);
+        snprintf(source, strlen(shader->msl) + 256,
+                 "%.*slayout(set=0,binding=0,std430) buffer Probe { uvec4 result[]; } probe;\n"
+                 "%.*sprobe.result[gl_LocalInvocationID.x] = uvec4(r0,%s,%s,%s);\n}\n",
+                 (int)(main_start - shader->msl), shader->msl, (int)(main_end - main_start),
+                 main_start, lanes > 1 ? "r1" : "0u", lanes > 2 ? "r2" : "0u",
+                 lanes > 3 ? "r3" : "0u");
+        VkShaderModule compute = module(source, shaderc_compute_shader);
+        free(source);
+        maxwell_free(shader);
+        uint32_t local[] = {16, 1, 1};
+        VkSpecializationMapEntry entries[] = {{0, 0, 4}, {1, 4, 4}, {2, 8, 4}};
+        VkSpecializationInfo specialization = {3, entries, sizeof local, local};
+        VkComputePipelineCreateInfo pipeline_info = {
+            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                      .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+                      .module = compute,
+                      .pName = "main",
+                      .pSpecializationInfo = &specialization},
+            .layout = layout};
+        VkPipeline pipeline;
+        CHECK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipeline_info, NULL, &pipeline));
+        start_commands();
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0,
+                                NULL);
+        vkCmdDispatch(command, 1, 1, 1);
+        VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                                .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+                                .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &host, 0, NULL, 0, NULL);
+        submit_commands(queue);
+        for (unsigned invocation = 0; invocation < 16; ++invocation)
+            for (unsigned lane = 0; lane < 4; ++lane) {
+                uint32_t expected =
+                    lane < lanes ? ((0x80808080u + lane * 0x10000) | (invocation ^ 1)) : 0;
+                if (size == 0)
+                    expected &= 255;
+                if (size == 1 && lane < lanes)
+                    expected = (uint32_t)(int32_t)(int8_t)expected;
+                if (size == 2)
+                    expected &= 65535;
+                if (size == 3 && lane < lanes)
+                    expected = (uint32_t)(int32_t)(int16_t)expected;
+                uint32_t actual = mapped[64 + invocation * 4 + lane];
+                if (actual != expected) {
+                    fprintf(stderr, "shared size %u thread %u lane %u: expected %08x, got %08x\n",
+                            size, invocation, lane, expected, actual);
+                    exit(1);
+                }
+            }
+        vkDestroyPipeline(device, pipeline, NULL);
+        vkDestroyShaderModule(device, compute, NULL);
+    }
+    puts("GPU readback verified shared byte/half/word/vector exchange between 16 invocations");
+    vkDestroyDescriptorPool(device, pool, NULL);
+    vkDestroyPipelineLayout(device, layout, NULL);
+    vkDestroyDescriptorSetLayout(device, set_layout, NULL);
+}
+
 int main(void)
 {
     VkInstance instance;
@@ -300,7 +427,8 @@ int main(void)
     VkBufferCreateInfo buffer_info = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
                                       .size = 512,
                                       .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT
-                                               | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+                                               | VK_BUFFER_USAGE_TRANSFER_DST_BIT
+                                               | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
     VkBuffer buffer;
     CHECK(vkCreateBuffer(device, &buffer_info, NULL, &buffer));
     VkMemoryRequirements requirements;
@@ -515,6 +643,7 @@ int main(void)
         vkFreeMemory(device, ms_memory, NULL);
     } else
         puts("Multisample numeric probe skipped: sample-rate shading unavailable");
+    shared_probe(queue, buffer, (const uint32_t *)mapped);
     shaderc_compiler_release(compiler);
     vkDestroyShaderModule(device, vertex, NULL);
     vkDestroyFramebuffer(device, framebuffer, NULL);

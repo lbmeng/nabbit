@@ -4124,19 +4124,45 @@ static void build_compute(void *arg) {
     if (r != VK_SUCCESS) LOG("[compute] pipeline failed: %d\n", r);
 }
 
-static struct { uint64_t addr; CsProg *cp; } g_cs_tab[256];
+static struct { uint64_t addr, hash; uint32_t control[4]; CsProg *cp; } g_cs_tab[256];
 static int g_cs_n;
 
 static CsProg *compute_program(NvnProgram *np) {
     NvnShaderStage *s5 = &np->stages[5];
     if (!s5->code_addr) return NULL;
-    for (int i = 0; i < g_cs_n; i++) if (g_cs_tab[i].addr == s5->code_addr) return g_cs_tab[i].cp;
+    uint32_t control[4] = {1, 1, 1, 0};
+    if (s5->control) memcpy(control, s5->control + 0x748, sizeof control);
+    for (unsigned i = 0; i < 3; ++i) if (!control[i]) control[i] = 1;
+    uint64_t hash = code_hash(s5->code_addr, s5->const_offset ? s5->const_offset : 0x10000, STAGE_COMPUTE);
+    for (int i = 0; i < g_cs_n; i++)
+        if (g_cs_tab[i].addr == s5->code_addr && g_cs_tab[i].hash == hash
+                && !memcmp(g_cs_tab[i].control, control, sizeof control)) return g_cs_tab[i].cp;
     CsProg *cp = calloc(1, sizeof *cp);
-    if (g_cs_n < 256) { g_cs_tab[g_cs_n].addr = s5->code_addr; g_cs_tab[g_cs_n++].cp = cp; }
+    if (!cp) return NULL;
+    if (g_cs_n < 256) {
+        g_cs_tab[g_cs_n].addr = s5->code_addr;
+        g_cs_tab[g_cs_n].hash = hash;
+        memcpy(g_cs_tab[g_cs_n].control, control, sizeof control);
+        g_cs_tab[g_cs_n++].cp = cp;
+    }
     maxwell_gmem_base = HEAP_BASE;
     maxwell_gmem_size = HEAP_MAX;
     ShaderKey k = {0};
     k.glsl = 1;
+    k.shared_memory = control[3];
+    uint64_t invocations = 1;
+    bool valid_group = true;
+    for (int i = 0; i < 3; i++) {
+        cp->local[i] = control[i];
+        valid_group = valid_group && cp->local[i] <= g_vk.props.limits.maxComputeWorkGroupSize[i];
+        invocations *= cp->local[i];
+    }
+    if (!valid_group || invocations > g_vk.props.limits.maxComputeWorkGroupInvocations
+            || k.shared_memory > g_vk.props.limits.maxComputeSharedMemorySize || k.shared_memory % 4) {
+        LOG("[compute] workgroup or shared memory exceeds device limits\n");
+        set_state(&cp->p.state, 2, 0);
+        return cp;
+    }
     pthread_mutex_lock(&translate_lock);
     cp->si = maxwell_translate((const uint8_t *)G2H((uint32_t)s5->code_addr), s5->const_offset ? s5->const_offset : 0x10000, STAGE_COMPUTE, &k);
     pthread_mutex_unlock(&translate_lock);
@@ -4147,10 +4173,6 @@ static CsProg *compute_program(NvnProgram *np) {
         return cp;
     }
     if (cp->si->uses_gmem) LOG("[compute] %llx uses global memory (not available: zeros)\n", (unsigned long long)s5->code_addr);
-    for (int i = 0; i < 3; i++) {
-        cp->local[i] = s5->control ? *(const uint32_t *)(s5->control + 0x748 + 4 * i) : 1;
-        if (!cp->local[i]) cp->local[i] = 1;
-    }
     save_glsl(cp->si->msl, s5->code_addr, "cs");
     run_job(build_compute, cp);
     return cp;

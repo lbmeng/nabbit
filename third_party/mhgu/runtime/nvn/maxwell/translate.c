@@ -65,6 +65,7 @@ typedef struct {
     uint32_t in_attr_mask, out_attr_mask;
     uint32_t vs_in_comp[32];
     bool uses_branches, uses_cc, uses_local, uses_vid, uses_iid, uses_frag_coord, uses_front_facing, uses_lane;
+    bool uses_shared;
     uint8_t cc_zs;  // last .CC writer: 1 sets the zero / sign flags we test, 2 only a carry (tests would be wrong)
     const uint8_t *blob;  // (for messages)
     bool uses_rscale;  // resolution-scale table (fragment/compute only)
@@ -1020,6 +1021,8 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
     } else if (OPM(0xf0f0000000000000ull, 0xfff8000000000000ull) || OPM(0x50b0000000000000ull, 0xfff8000000000000ull) ||
                OPM(0xef98000000000000ull, 0xfff8000000000000ull)) {
         // DEPBAR / NOP / MEMBAR
+        if (c->glsl && c->stage == STAGE_COMPUTE && OPM(0xef98000000000000ull, 0xfff8000000000000ull))
+            sp(&c->body, "    memoryBarrier();\n");
     } else if (OPM(0xe00000000000ff00ull, 0xff0000400000ff00ull) || OPM(0xe000004000000000ull, 0xff00004000000000ull)) {
         // IPA: interpolate fragment input
         bool idx = bits(w, 38, 1);
@@ -1670,6 +1673,38 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         icmp_expr(cmp, (int)bits(w, 49, 3), cv, "0u", bits(w, 48, 1));
         sprintf(t, "(%s ? %s : %s)", cmp, R(a), bv);
         set_reg(c, d, t);
+    } else if (OPM(0xef48000000000000ull, 0xfff8000000000000ull)
+            || OPM(0xef58000000000000ull, 0xfff8000000000000ull)) {  // LDS / STS
+        unsigned capacity = c->key ? c->key->shared_memory : 0;
+        int size = (int)bits(w, 48, 3), words = size == 5 ? 2 : size == 6 ? 4 : 1;
+        unsigned bytes = size < 2 ? 1 : size < 4 ? 2 : (unsigned)words * 4;
+        bool store = bits(w, 52, 1);
+        if (!c->glsl || c->stage != STAGE_COMPUTE || !capacity || capacity > 65536 || capacity % 4 || size == 7) {
+            fail(c, "invalid shared memory access: %u bytes, size %d", capacity, size); return;
+        }
+        c->uses_shared = true;
+        sp(&c->body, "    { uint sa = %s + %uu;\n", R(a), (uint32_t)(int32_t)sbits(w, 20, 24));
+        if (bytes > capacity) { fail(c, "shared access exceeds its allocation"); return; }
+        if (store) {
+            sp(&c->body, "      if (sa <= %uu) {\n", capacity - bytes);
+            if (size < 4) {
+                uint32_t mask = bytes == 1 ? 255 : 65535;
+                sp(&c->body, "        uint sh = (sa & 3u) * 8u; atomicAnd(smem[sa >> 2], ~(%uu << sh)); "
+                    "atomicOr(smem[sa >> 2], (%s & %uu) << sh);\n", mask, R(d), mask);
+            } else for (int i = 0; i < words; ++i)
+                sp(&c->body, "        smem[(sa >> 2) + %du] = %s;\n", i, R(d == RZ ? RZ : d + i));
+            sp(&c->body, "      }\n");
+        } else if (size < 4) {
+            char value[256];
+            snprintf(value, sizeof value, "(sa <= %uu ? uint(bitfieldExtract(%s(smem[sa >> 2]), int((sa & 3u) * 8u), %u)) : 0u)",
+                     capacity - bytes, size & 1 ? "int" : "uint", bytes * 8);
+            set_reg(c, d, value);
+        } else for (int i = 0; i < words && d + i < RZ; ++i) {
+            char value[128];
+            snprintf(value, sizeof value, "(sa <= %uu ? smem[(sa >> 2) + %du] : 0u)", capacity - bytes, i);
+            set_reg(c, d + i, value);
+        }
+        sp(&c->body, "    }\n");
     } else if (OPM(0xef40000000000000ull, 0xfff8000000000000ull) || OPM(0xef50000000000000ull, 0xfff8000000000000ull)) {  // LDL / STL
         // thread-private local memory, modelled as a word array (byte/short accesses within a word)
         bool store = bits(w, 52, 1);
@@ -1944,6 +1979,7 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     int set = stage == STAGE_FRAGMENT ? 1 : 0;
     Str s = {0};
     sp(&s, "%s", glsl_prelude);
+    if (c->uses_shared) sp(&s, "shared uint smem[%u];\n", key->shared_memory / 4);
     for (int i = 0; i < 18; i++) {
         if (!(info->cbuf_mask & (1u << i))) continue;
         uint32_t n = info->cbuf_size[i] / 16;

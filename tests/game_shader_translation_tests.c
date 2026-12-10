@@ -31,9 +31,10 @@ static void compile(ShaderInfo *shader, unsigned opcode)
     shaderc_compile_options_t options = shaderc_compile_options_initialize();
     shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan,
                                            shaderc_env_version_vulkan_1_1);
-    shaderc_compilation_result_t result =
-        shaderc_compile_into_spv(compiler, shader->msl, strlen(shader->msl),
-                                 shaderc_fragment_shader, "synthetic.frag", "main", options);
+    shaderc_compilation_result_t result = shaderc_compile_into_spv(
+        compiler, shader->msl, strlen(shader->msl),
+        shader->stage == STAGE_COMPUTE ? shaderc_compute_shader : shaderc_fragment_shader,
+        "synthetic", "main", options);
     if (shaderc_result_get_compilation_status(result) != shaderc_compilation_status_success)
         fprintf(stderr, "%s\n%s\n", shaderc_result_get_error_message(result), shader->msl);
     assert(shaderc_result_get_compilation_status(result) == shaderc_compilation_status_success);
@@ -108,6 +109,26 @@ int main(void)
     assert(!multisample->uses_rscale);
     compile(multisample, 95);
     maxwell_free(multisample);
+    for (unsigned size = 0; size <= 6; ++size) {
+        uint64_t binary[] = {0,
+                             UINT64_C(0xef58000000070408) | (uint64_t)size << 48,
+                             UINT64_C(0xf0a8000000070000),
+                             UINT64_C(0xef48000000070400) | (uint64_t)size << 48,
+                             0,
+                             UINT64_C(0xe30000000007000f)};
+        ShaderKey key = {.glsl = 1, .shared_memory = 800};
+        ShaderInfo *shared =
+            maxwell_translate((const uint8_t *)binary, sizeof binary, STAGE_COMPUTE, &key);
+        assert(shared->msl && strstr(shared->msl, "shared uint smem[200]"));
+        if (size < 4)
+            assert(strstr(shared->msl, "atomicAnd(smem"));
+        compile(shared, 224);
+        maxwell_free(shared);
+        key.shared_memory = 0;
+        shared = maxwell_translate((const uint8_t *)binary, sizeof binary, STAGE_COMPUTE, &key);
+        assert(!shared->msl && strstr(shared->error, "invalid shared memory"));
+        maxwell_free(shared);
+    }
     shaderc_compiler_release(compiler);
     puts("Maxwell gather encodings, operands and SPIR-V compilation passed");
     return 0;
