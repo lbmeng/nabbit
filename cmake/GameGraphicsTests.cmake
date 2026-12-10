@@ -1,3 +1,18 @@
+add_executable(nabbit-shader-translation-tests tests/game_shader_translation_tests.c
+  "${GAME_BACKEND}/runtime/nvn/maxwell/translate.c")
+target_include_directories(nabbit-shader-translation-tests PRIVATE "${GAME_BACKEND}/runtime" "${NABBIT_SHADERC_INCLUDE}")
+target_link_libraries(nabbit-shader-translation-tests PRIVATE "${SHADERC_LIBRARY}")
+set_property(TARGET nabbit-shader-translation-tests PROPERTY LINKER_LANGUAGE CXX)
+add_dependencies(nabbit-shader-translation-tests nabbit-graphics-dependencies)
+add_test(NAME game-shader-translation COMMAND nabbit-shader-translation-tests)
+set_tests_properties(game-shader-translation PROPERTIES TIMEOUT 30)
+add_executable(nabbit-shader-gpu-tests tests/game_shader_gpu_tests.c "${GAME_BACKEND}/runtime/nvn/maxwell/translate.c")
+target_include_directories(nabbit-shader-gpu-tests PRIVATE "${GAME_BACKEND}/runtime" "${NABBIT_SHADERC_INCLUDE}" "${NABBIT_VULKAN_INCLUDE_DIR}")
+target_link_libraries(nabbit-shader-gpu-tests PRIVATE "${SHADERC_LIBRARY}" "${GAME_VULKAN_IMPORT}")
+set_property(TARGET nabbit-shader-gpu-tests PROPERTY LINKER_LANGUAGE CXX)
+add_dependencies(nabbit-shader-gpu-tests nabbit-graphics-dependencies nabbit-game-vulkan-import)
+add_test(NAME game-shader-gpu COMMAND nabbit-shader-gpu-tests)
+set_tests_properties(game-shader-gpu PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77 LABELS graphics)
 add_executable(nabbit-graphics-cache-tests tests/game_graphics_cache_tests.c
   src/game/graphics/cache.c src/game/digest_${NABBIT_PLATFORM}.c)
 target_include_directories(nabbit-graphics-cache-tests PRIVATE src/game)

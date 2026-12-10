@@ -112,7 +112,7 @@ static uint32_t norm_target(int64_t t) {
 
 // ------------------------------------------------------------------ operands
 static const char *reg(Ctx *c, int r, char *buf) {
-    if (r == RZ) return "0u";
+    if (r >= RZ) return "0u";
     c->reg_used[r] = 1;
     sprintf(buf, "r%d", r);
     return buf;
@@ -545,7 +545,7 @@ static void write_tex_result(Ctx *c, int slot, const char *call, uint32_t mask, 
     for (int comp = 0; comp < 4; comp++) {
         if (!(mask & (1u << comp))) continue;
         int r = regs[n++];
-        if (r != RZ) {
+        if (r < RZ) {
             c->reg_used[r] = 1;
             if (comp == 3) c->tex_alpha[r] = 1;
             else if (!c->guarded) c->tex_alpha[r] = 0;
@@ -784,6 +784,82 @@ static void emit_texs(Ctx *c, uint64_t w, bool fetch) {
     write_tex_result(c, slot, call, mask, d0, d1, true, !bits(w, 59, 1));  // 0xd0/0xd2: .F16 results
 }
 
+// TLD4S splits results across two register pairs; TLD4 writes a masked vector
+static void emit_gather(Ctx *c, uint64_t w, bool split) {
+    if (!c->glsl) { fail(c, "texture gather requires GLSL"); return; }
+    int d = (int)bits(w, 0, 8), d1 = split ? (int)bits(w, 28, 8) : RZ;
+    int a = (int)bits(w, 8, 8), b = (int)bits(w, 20, 8);
+    int component = (int)bits(w, split ? 52 : 56, 2);
+    int offset = (int)bits(w, split ? 51 : 54, split ? 1 : 2);
+    bool shadow = bits(w, 50, 1), array = !split && bits(w, 28, 1);
+    int target = split ? 1 : (int)bits(w, 29, 2);
+    if ((target != 1 && target != 3) || offset == 3 || (target == 3 && offset)) {
+        fail(c, "unsupported gather target %d offset %d", target, offset); return;
+    }
+    int type = target == 1 ? (array ? TEXTYPE_2D_ARRAY : TEXTYPE_2D)
+                          : (array ? TEXTYPE_CUBE_ARRAY : TEXTYPE_CUBE);
+    int slot = tex_slot(c, (uint32_t)bits(w, 36, 13), type, shadow, array);
+    if (c->fail) return;
+    uint32_t mask = split ? (d1 == RZ ? 3u : 15u) : (uint32_t)bits(w, 31, 4);
+    int count = target == 3 ? 3 : 2;
+    char coords[3][64], layer[96] = "", compare[64] = "", packed[2][16] = {{0}};
+    if (array) snprintf(layer, sizeof layer, "%s", ALAYER(R(a++), slot));
+    for (int i = 0; i < count; ++i) {
+        int source = split && i == 1 && !offset && !shadow ? b : a + i;
+        snprintf(coords[i], sizeof coords[i], "as_type<float>(%s)", R(source));
+    }
+    for (int i = 0; i < (offset == 2 ? 2 : offset); ++i)
+        snprintf(packed[i], sizeof packed[i], "%s", R(b++));
+    if (shadow) snprintf(compare, sizeof compare, "as_type<float>(%s)", R(b));
+
+    // Snapshot inputs before overlapping destination registers are written
+    sp(&c->body, "    { vec%d gather_coord = vec%d(%s, %s", count, count, coords[0], coords[1]);
+    if (count == 3) sp(&c->body, ", %s", coords[2]);
+    sp(&c->body, ");\n");
+    if (array) sp(&c->body, "      float gather_layer = float(%s);\n", layer);
+    if (shadow) sp(&c->body, "      float gather_compare = %s;\n", compare);
+    if (offset) {
+        sp(&c->body, "      uint gather_offset0 = %s;\n", packed[0]);
+        if (offset == 2) sp(&c->body, "      uint gather_offset1 = %s;\n", packed[1]);
+        sp(&c->body, "      vec2 gather_size = vec2(tsize%d(0).xy);\n", slot);
+        // Move the footprint in texels without requiring extended gather offsets
+        sp(&c->body, "      vec2 gather_base = floor(gather_coord * gather_size - 0.5f) + 0.75f;\n");
+    }
+    sp(&c->body, "      vec4 gather_value;\n");
+    for (int i = 0; i < (offset == 2 ? 4 : 1); ++i) {
+        char position[256], argument[320];
+        if (offset) {
+            int shift = offset == 2 ? (i % 2) * 16 : 0;
+            snprintf(position, sizeof position,
+                     "((gather_base + vec2(bitfieldExtract(int(gather_offset%d), %d, 6), "
+                     "bitfieldExtract(int(gather_offset%d), %d, 6))) / gather_size)",
+                     i / 2, shift, i / 2, shift + 8);
+        } else strcpy(position, "gather_coord");
+        if (array) snprintf(argument, sizeof argument, "vec%d(%s, gather_layer)", count + 1, position);
+        else snprintf(argument, sizeof argument, "%s", position);
+        if (offset == 2) sp(&c->body, "      gather_value[%d] = ", i);
+        else sp(&c->body, "      gather_value = ");
+        sp(&c->body, "textureGather(t%d, %s, ", slot, argument);
+        if (shadow) sp(&c->body, "gather_compare");
+        else sp(&c->body, "%d", component);
+        // PTP selects the lower-left texel of each independently offset footprint
+        sp(&c->body, offset == 2 ? ")[3];\n" : ");\n");
+    }
+    write_tex_result(c, slot, "gather_value", mask, d, d1, split, split && bits(w, 55, 1));
+    if (!bits(w, 55, 1) || !split) {
+        int n = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            if (!(mask & (1u << i))) continue;
+            int r = split && n >= 2 ? (d1 == RZ ? RZ : d1 + n - 2) : (d == RZ ? RZ : d + n);
+            ++n;
+            if (r >= RZ) continue;
+            if (!shadow && component == 3) c->tex_alpha[r] = 1;
+            else if (!c->guarded) c->tex_alpha[r] = 0;
+        }
+    }
+    sp(&c->body, "    }\n");
+}
+
 // TEX (full form): coordinates from consecutive registers at gpr8, extra parameters at gpr20.
 static void emit_tex(Ctx *c, uint64_t w, bool bindless) {
     int d = (int)bits(w, 0, 8), a = (int)bits(w, 8, 8), b = (int)bits(w, 20, 8);
@@ -989,6 +1065,10 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         emit_texs(c, w, false);
     } else if (OPM(0xd200000000000000ull, 0xf600000000000000ull)) {  // TLDS
         emit_texs(c, w, true);
+    } else if (OPM(0xdf00000000000000ull, 0xff40000000000000ull)) {  // TLD4S
+        emit_gather(c, w, true);
+    } else if (OPM(0xc838000000000000ull, 0xfc38000000000000ull)) {  // TLD4
+        emit_gather(c, w, false);
     } else if (OPM(0xc038000000000000ull, 0xfc38000000000000ull)) {  // TEX
         emit_tex(c, w, false);
     } else if (OPM(0xdeb8000000000000ull, 0xfff8000000000000ull)) {  // TEX.B (bindless)
