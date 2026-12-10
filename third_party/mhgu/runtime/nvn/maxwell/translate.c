@@ -519,6 +519,51 @@ static const char *tex_type_name(int t) {
     }
 }
 
+static void emit_surface(Ctx *c, uint64_t w) {
+    bool store = bits(w, 53, 1), raw = bits(w, 52, 1);
+    unsigned dim = (unsigned)bits(w, 33, 3), index = (unsigned)bits(w, 36, 13);
+    unsigned size = (unsigned)bits(w, 20, 3), mask = (unsigned)bits(w, 20, 4);
+    int a = (int)bits(w, 8, 8), d = (int)bits(w, 0, 8);
+    if (!c->glsl || c->stage != STAGE_COMPUTE || !bits(w, 51, 1) || dim > 5 || dim == 1
+        || (raw ? size != 4 : !store || mask != 15) || bits(w, 49, 2)) {
+        fail(c, "unsupported surface access %016llx", (unsigned long long)w);
+        return;
+    }
+    static const uint8_t types[] = {TEXTYPE_1D, TEXTYPE_BUFFER, TEXTYPE_1D_ARRAY,
+                                    TEXTYPE_2D, TEXTYPE_2D_ARRAY, TEXTYPE_3D};
+    int slot = 0;
+    for (; slot < c->info->ntex; ++slot) {
+        ShaderTexture *t = &c->info->tex[slot];
+        if (t->is_image && t->handle_offset == index * 4 && t->type == types[dim] && t->image_raw == raw) break;
+    }
+    if (slot == c->info->ntex) {
+        if (slot >= 31) { fail(c, "too many texture and image bindings"); return; }
+        c->info->tex[slot] = (ShaderTexture){.handle_offset = index * 4, .type = types[dim],
+            .is_image = true, .image_raw = raw, .is_array = dim == 2 || dim == 4};
+        ++c->info->ntex;
+    }
+    ShaderTexture *t = &c->info->tex[slot];
+    if (store) t->image_write = true;
+    else t->image_read = true;
+    int coords = dim == 0 ? 1 : dim == 2 || dim == 3 ? 2 : 3;
+    const char *ct = coords == 1 ? "int" : coords == 2 ? "ivec2" : "ivec3";
+    sp(&c->body, "    { %s ic = %s(int(%s)%s", ct, ct, R(a), raw && bits(w, 23, 1) ? " >> 2" : "");
+    for (int i = 1; i < coords; ++i) sp(&c->body, ", int(%s)", R(a + i));
+    sp(&c->body, "); %s iz = imageSize(t%d);\n", ct, slot);
+    sp(&c->body, coords == 1 ? "      bool inside = ic >= 0 && ic < iz;\n"
+                            : "      bool inside = all(greaterThanEqual(ic, %s(0))) && all(lessThan(ic, iz));\n", ct);
+    if (store) {
+        if (raw) sp(&c->body, "      if (inside) imageStore(t%d, ic, uvec4(%s, 0u, 0u, 0u));\n", slot, R(d));
+        else sp(&c->body, "      if (inside) imageStore(t%d, ic, vec4(%s, %s, %s, %s));\n",
+                slot, F(R(d)), F(R(d + 1)), F(R(d + 2)), F(R(d + 3)));
+    } else {
+        char value[128];
+        snprintf(value, sizeof value, "(inside ? imageLoad(t%d, ic).x : 0u)", slot);
+        set_reg(c, d, value);
+    }
+    sp(&c->body, "    }\n");
+}
+
 // Write texture results: component mask selects which of r,g,b,a go to consecutive registers.
 static void write_tex_result(Ctx *c, int slot, const char *call, uint32_t mask, int d0, int d1, bool texs, bool f16) {
     sp(&c->body, "    { float4 t = %s;\n", call);
@@ -1673,6 +1718,9 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         icmp_expr(cmp, (int)bits(w, 49, 3), cv, "0u", bits(w, 48, 1));
         sprintf(t, "(%s ? %s : %s)", cmp, R(a), bv);
         set_reg(c, d, t);
+    } else if (OPM(0xeb00000000000000ull, 0xffe0000000000000ull)
+            || OPM(0xeb20000000000000ull, 0xffe0000000000000ull)) {  // SULD / SUST
+        emit_surface(c, w);
     } else if (OPM(0xef48000000000000ull, 0xfff8000000000000ull)
             || OPM(0xef58000000000000ull, 0xfff8000000000000ull)) {  // LDS / STS
         unsigned capacity = c->key ? c->key->shared_memory : 0;
@@ -2020,6 +2068,14 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
         sp(&s, "layout(std140, set = %d, binding = %d) uniform AlphaRef { vec4 alpha_ref; };\n", set, ALPHA_REF_BUFFER_INDEX);
     for (int i = 0; i < info->ntex; i++) {
         ShaderTexture *t = &info->tex[i];
+        if (t->is_image) {
+            static const char *const suffix[] = {"1D", "2D", "3D", "Cube", "2DArray", "CubeArray", "1DArray"};
+            sp(&s, "layout(set = %d, binding = %d%s) uniform %s%simage%s t%d;\n",
+                set, 32 + i, t->image_raw ? ", r32ui" : "",
+                !t->image_read ? "writeonly " : !t->image_write ? "readonly " : "",
+                t->image_raw ? "u" : "", suffix[t->type], i);
+            continue;
+        }
         sp(&s, "layout(set = %d, binding = %d) uniform %s t%d;\n", set, 32 + i, glsl_sampler_type(t), i);
         // size of level l as (width, height, depth or layers)
         switch (t->type) {

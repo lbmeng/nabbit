@@ -97,11 +97,43 @@ static void gather(void)
     maxwell_free(zero);
 }
 
+static void surfaces(void)
+{
+    for (unsigned dimension = 0; dimension < 6; ++dimension) {
+        if (dimension == 1)
+            continue;
+        for (unsigned raw = 0; raw < 2; ++raw) {
+            uint64_t binary[] = {0,
+                                 UINT64_C(0xeb28000000070400) | (uint64_t)dimension << 33
+                                     | UINT64_C(72) << 36 | (uint64_t)raw << 52
+                                     | (uint64_t)(raw ? 4 : 15) << 20,
+                                 UINT64_C(0xe30000000007000f)};
+            ShaderKey key = {.glsl = 1};
+            ShaderInfo *shader =
+                maxwell_translate((const uint8_t *)binary, sizeof binary, STAGE_COMPUTE, &key);
+            assert(shader->msl && shader->tex[0].is_image && shader->tex[0].image_write);
+            assert(shader->tex[0].handle_offset == 0x120 && !shader->tex[0].image_read);
+            compile(shader, 99);
+            maxwell_free(shader);
+            if (!raw)
+                continue;
+            binary[1] ^= UINT64_C(1) << 53;
+            binary[1] |= UINT64_C(1) << 23;
+            shader = maxwell_translate((const uint8_t *)binary, sizeof binary, STAGE_COMPUTE, &key);
+            assert(shader->msl && shader->tex[0].image_read && !shader->tex[0].image_write);
+            assert(strstr(shader->msl, "int(r4) >> 2"));
+            compile(shader, 98);
+            maxwell_free(shader);
+        }
+    }
+}
+
 int main(void)
 {
     compiler = shaderc_compiler_initialize();
     assert(compiler);
     gather();
+    surfaces();
     ShaderInfo *multisample = translate(UINT64_C(0xdad0008020870400));
     assert(multisample->tex[0].type == TEXTYPE_2D_MS);
     assert(strstr(multisample->msl, "sampler2DMS t0"));

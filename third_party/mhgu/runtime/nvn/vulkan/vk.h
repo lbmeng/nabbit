@@ -136,7 +136,7 @@ typedef struct TexBackend {
     float sx, sy;  // resolution scaling: width / the guest's width (and height), 1 for images made at the guest's size
                    // (0 for the renderer's own images: treated as 1). textures.c tex_scalable
     VkImageAspectFlags aspect;
-    bool gpu_owned, uploaded, dynamic;
+    bool gpu_owned, uploaded, dynamic, storage;
     uint64_t data_hash, sample_hash, checked_frame, full_frame;
     uint32_t wgen;       // page write tracking generation at the last upload check
     bool presented;
@@ -181,6 +181,7 @@ void renderer_mark_gpu_owned(NvnTexture *t);
 void renderer_mark_dynamic(NvnTexture *t);  // its CPU-written contents change often: checked every frame
 // View of t (optionally through an NVN texture view) for rendering or sampling.
 VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool render, int want_textype);
+VkImageView vk_storage_view(NvnTexture *t, const NvnTextureView *v, bool has_view, const ShaderTexture *shader);
 VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uint32_t lv0, uint32_t nlv, uint32_t ly0,
                           uint32_t nly, VkComponentMapping sw, VkImageAspectFlags aspect);
 VkImageView vk_dummy_view(int textype);

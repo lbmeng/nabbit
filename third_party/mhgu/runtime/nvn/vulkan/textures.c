@@ -327,6 +327,8 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (depthfmt) usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     else if (format_supports(vf, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)) usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (!depthfmt && samples == 1 && format_supports(vf, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT))
+        usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     VkImageCreateFlags flags = 0;
     if (!depthfmt) flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;  // format views (NVN texture views, raw sRGB views)
     if (type == VK_IMAGE_TYPE_2D && layers >= 6 && tw == th && samples == 1) flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
@@ -341,11 +343,13 @@ static void create_image(NvnTexture *t, TexBackend *b) {
         ci.format = vf = VK_FORMAT_R8G8B8A8_UNORM;
         ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        if (format_supports(vf, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         ci.flags &= ~VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
         VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL));
         depthfmt = false;
     }
     b->format = vf;
+    b->storage = (ci.usage & VK_IMAGE_USAGE_STORAGE_BIT) != 0;
     b->width = tw; b->height = th; b->depth = depth; b->layers = layers; b->levels = levels; b->samples = samples;
     b->aspect = depthfmt ? aspect_of(t->format) : VK_IMAGE_ASPECT_COLOR_BIT;
     b->base_type = type == VK_IMAGE_TYPE_1D ? (layers > 1 ? VK_IMAGE_VIEW_TYPE_1D_ARRAY : VK_IMAGE_VIEW_TYPE_1D)
@@ -790,6 +794,44 @@ static VkImageViewType view_type_for(int textype) {
 
 static const VkComponentMapping IDENTITY = {VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
                                             VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY};
+
+VkImageView vk_storage_view(NvnTexture *t, const NvnTextureView *v, bool has_view, const ShaderTexture *shader) {
+    TexBackend *b = vk_tex(t, false);
+    if (!has_view) v = NULL;
+    if (!b->storage || b->samples != 1 || b->aspect != VK_IMAGE_ASPECT_COLOR_BIT
+        || vk_tex_scaled(b) || b->wide || vk_tex_decoded(b) || t->target == 7) return VK_NULL_HANDLE;
+    uint32_t format = v && (v->setmask & 4) ? v->format : t->format;
+    VkFormat vf = fmt_of(format).vf;
+    const FormatInfo *original = t->layout.fmt, *view_format = nvn_format_info(format);
+    if (!original || original->bw != 1 || original->bh != 1 || view_format->bw != 1 || view_format->bh != 1
+        || view_format->bpb != original->bpb || vk_format(t->format) != b->format) return VK_NULL_HANDLE;
+    if (shader->image_raw) {
+        const FormatInfo *fi = t->layout.fmt;
+        if (!fi || fi->bw != 1 || fi->bh != 1 || fi->bpb != 4 || vk_format(t->format) != b->format)
+            return VK_NULL_HANDLE;
+        vf = VK_FORMAT_R32_UINT;
+    } else {
+        // Formatted stores carry float components; integer views need another shader variant
+        switch (format) {
+        case 0x01: case 0x02: case 0x05: case 0x06: case 0x07: case 0x0a:
+        case 0x0d: case 0x0e: case 0x11: case 0x12: case 0x13: case 0x16:
+        case 0x25: case 0x26: case 0x29: case 0x2a: case 0x2b: case 0x2e: break;
+        default: return VK_NULL_HANDLE;
+        }
+    }
+    if (!format_supports(vf, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) return VK_NULL_HANDLE;
+    uint32_t level = v && (v->setmask & 1) ? v->base_level : 0;
+    uint32_t layer = v && (v->setmask & 2) ? v->min_layer : 0;
+    if (level >= b->levels || layer >= b->layers) return VK_NULL_HANDLE;
+    uint32_t layers = v && (v->setmask & 2) && v->num_layers ? v->num_layers : b->layers - layer;
+    if (layers > b->layers - layer) return VK_NULL_HANDLE;
+    VkImageViewType type = view_type_for(shader->type);
+    bool one = type == VK_IMAGE_VIEW_TYPE_1D || type == VK_IMAGE_VIEW_TYPE_1D_ARRAY;
+    bool have_one = b->base_type == VK_IMAGE_VIEW_TYPE_1D || b->base_type == VK_IMAGE_VIEW_TYPE_1D_ARRAY;
+    if (one != have_one || ((type == VK_IMAGE_VIEW_TYPE_3D) != (b->base_type == VK_IMAGE_VIEW_TYPE_3D))) return VK_NULL_HANDLE;
+    if (!shader->is_array) layers = 1;
+    return vk_image_view(b, type, vf, level, 1, layer, layers, IDENTITY, VK_IMAGE_ASPECT_COLOR_BIT);
+}
 
 // render: attachment view (one level, one layer). Otherwise a sampled view of type want_textype (TEXTYPE_*),
 // with the NVN component swizzle, converting between compatible types.

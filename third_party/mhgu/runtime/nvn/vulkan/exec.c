@@ -3570,8 +3570,10 @@ static VkImageView feedback_view[4];
 static int nfeedback;
 
 static NvnTexture *shader_texture_object(int stage, ShaderTexture *t) {
-    int slot = ((int)t->handle_offset - 0x20) / 8;
-    uint64_t h = (slot >= 0 && slot < 32) ? st.tex[stage][slot] : 0;
+    int offset = (int)t->handle_offset - (t->is_image ? 0x120 : 0x20);
+    int slot = offset / 8;
+    uint64_t h = offset >= 0 && offset % 8 == 0 && slot < (t->is_image ? 8 : 32)
+        ? (t->is_image ? st.img[stage][slot] : st.tex[stage][slot]) : 0;
     uint32_t tic = h & 0xFFFFF;
     if (!h || !st.tpool || tic >= (uint32_t)st.tpool->count) return NULL;
     return ((NvnTexEntry *)st.tpool->entries)[tic].tex;
@@ -3973,6 +3975,24 @@ static int32_t fsr_cap_base;  // (FSR capture draw: its FSR_CAP_BASE_BINDING val
 // HUD, menus, the loading backdrop) keep the game's own; the backdrop's tiles showed seams with it (textures.c).
 static bool draw_aniso = true;
 
+static void image_info(int stage, const ShaderTexture *shader, VkDescriptorImageInfo *out) {
+    int offset = (int)shader->handle_offset - 0x120;
+    uint64_t handle = offset >= 0 && offset % 8 == 0 && offset / 8 < 8 ? st.img[stage][offset / 8] : 0;
+    uint32_t index = handle & 0xfffff;
+    NvnTexEntry *entry = handle && st.tpool && index < (uint32_t)st.tpool->count
+        ? &((NvnTexEntry *)st.tpool->entries)[index] : NULL;
+    VkImageView view = entry && entry->tex
+        ? vk_storage_view(entry->tex, &entry->view, entry->has_view, shader) : VK_NULL_HANDLE;
+    if (!view) FATAL("invalid storage image: stage %d handle offset %#x texture %#x format %#x\n",
+        stage, shader->handle_offset, index, entry && entry->tex ? entry->tex->format : 0);
+    *out = (VkDescriptorImageInfo){VK_NULL_HANDLE, view, VK_IMAGE_LAYOUT_GENERAL};
+    if (shader->image_write) {
+        TexBackend *backend = entry->tex->backend;
+        backend->gpu_owned = true;
+        backend->ms_valid = backend->ms_dirty = false;
+    }
+}
+
 static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo *out) {
     ShaderTexture *stx = &si->tex[i];
     int slot = ((int)stx->handle_offset - 0x20) / 8;  // 64-bit handles from offset 0x20
@@ -4037,6 +4057,11 @@ static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescr
             int ti = (int)b->binding - 32;
             if (ti < si->ntex) texture_info(stage, si, ti, &ii[n]);
             else ii[n] = (VkDescriptorImageInfo){vk_default_sampler(true), vk_dummy_view(TEXTYPE_2D), VK_IMAGE_LAYOUT_GENERAL};
+            w[n].pImageInfo = &ii[n];
+        } else if (b->type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE && b->binding >= 32) {
+            int ti = (int)b->binding - 32;
+            if (ti >= si->ntex || !si->tex[ti].is_image) FATAL("invalid storage image binding\n");
+            image_info(stage, &si->tex[ti], &ii[n]);
             w[n].pImageInfo = &ii[n];
         } else if (b->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b->binding < 17) {
             bi[n] = cbuf_info(stage, si, (int)b->binding, gx, gy, gz);
@@ -4103,6 +4128,14 @@ typedef struct { Prog p; ShaderInfo *si; VkPipeline pipe; uint32_t local[3]; } C
 
 static void build_compute(void *arg) {
     CsProg *cp = arg;
+    for (int i = 0; i < cp->si->ntex; ++i) {
+        ShaderTexture *t = &cp->si->tex[i];
+        if (t->is_image && t->image_write && !t->image_raw && !g_vk.fsr_storage_wo_format) {
+            LOG("[compute] device cannot write storage images without a format\n");
+            set_state(&cp->p.state, 2, 0);
+            return;
+        }
+    }
     size_t n = 0;
     uint32_t *spv = vk_glsl_to_spirv(cp->si->msl, STAGE_COMPUTE, "cs", &n);
     if (!spv) { set_state(&cp->p.state, 2, 0); return; }
@@ -4275,6 +4308,7 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->pipe);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->p.layout, 0, 1, &ds, 0, NULL);
     vkCmdDispatch(cb, gx, gy, gz);
+    vk_full_barrier(cb);
     stat_dispatches++;
 }
 
