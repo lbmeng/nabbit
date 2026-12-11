@@ -210,6 +210,8 @@ Writes are unbuffered. A second instance cannot rotate or share logs
 while another process holds `logs/nabbit.lock` there.
 The Windows GUI executable opens no console and reports log initialization
 errors in a dialog.
+Windows graphics preparation writes these errors to standard error to
+avoid blocking the worker.
 The default user directory on Windows is `%LOCALAPPDATA%\Nabbit`.
 
 ## Graphics dependencies

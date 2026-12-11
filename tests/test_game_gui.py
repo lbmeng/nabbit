@@ -71,6 +71,18 @@ def main():
         assert result.returncode == 1
         assert "invalid or oversized shader catalog" in log.read_text(encoding="utf-8")
         assert not (root / "cache").exists()
+        # An unattended graphics worker must return errors without a modal dialog
+        blocked_user = root / "blocked-user"
+        blocked_user.write_bytes(b"not a directory")
+        result = subprocess.run(
+            [executable, "--prepare-graphics", invalid_catalog, root / "failed.json"],
+            cwd=root,
+            env=dict(env, NABBIT_USER_DIR=str(blocked_user)),
+            capture_output=True,
+            timeout=5,
+        )
+        assert result.returncode == 1
+        assert b"Cannot create the log directory" in result.stderr
     print("Windows GUI subsystem, detached startup, argument parsing and early diagnostics passed")
 
 

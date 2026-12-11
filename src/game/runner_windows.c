@@ -42,9 +42,12 @@ void runner_install_fault_handler(void)
     AddVectoredExceptionHandler(1, guest_fault);
 }
 
-void runner_log_error(const wchar_t *message)
+void runner_log_error(const wchar_t *message, bool preparing)
 {
-    MessageBoxW(NULL, message, L"Nabbit - Log initialization failed", MB_OK | MB_ICONERROR);
+    if (preparing)
+        fwprintf(stderr, L"[prepare] %ls\n", message);
+    else
+        MessageBoxW(NULL, message, L"Nabbit - Log initialization failed", MB_OK | MB_ICONERROR);
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int show)

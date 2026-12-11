@@ -161,9 +161,10 @@ const char *loader_symbol_at(uint32_t address, uint32_t *offset)
 
 int runner_main(int argc, char **argv)
 {
+    bool preparing = argc == 4 && !strcmp(argv[1], "--prepare-graphics");
     wchar_t log_error[NABBIT_LOG_ERROR_CAP];
     if (!nabbit_log_init(log_error)) {
-        runner_log_error(log_error);
+        runner_log_error(log_error, preparing);
         return 1;
     }
     if (argc == 2 && !strcmp(argv[1], "--help")) {
@@ -172,7 +173,7 @@ int runner_main(int argc, char **argv)
              "Without an argument, load the generated directory beside the executable");
         return 0;
     }
-    if (argc == 4 && !strcmp(argv[1], "--prepare-graphics"))
+    if (preparing)
         return nabbit_prepare_graphics(argv[2], argv[3]);
     char image_directory[32768];
     if (argc == 1) {
