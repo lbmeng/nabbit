@@ -129,7 +129,8 @@ The renderer identity includes content hashes of selected renderer
 sources, headers and build files, along with compiler details. Because
 the hashes cover whole files, even a comment or a formatting change in
 one of those inputs can invalidate cached shaders. Changes outside that
-set do not change those file hashes.
+set do not change those file hashes. The selected graphics SDK also
+contributes to the identity.
 Shader compilation caches SPIR-V for individual shaders. The Vulkan
 pipeline cache also depends on the device and driver. A warm SPIR-V
 cache alone cannot guarantee reuse of driver pipelines.

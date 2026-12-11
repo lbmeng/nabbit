@@ -225,6 +225,38 @@ The build generates an import library from `vulkan-1.dll`. Set
 `NABBIT_FETCH_VULKAN_HEADERS=ON` to download the pinned headers or pass
 `NABBIT_VULKAN_INCLUDE_DIR` pointing to an existing include directory.
 
+A [relocatable graphics SDK](#relocatable-graphics-sdk) can supply the
+headers and libraries offline.
+
+### Relocatable graphics SDK
+
+Export the Windows SDK with the same LLVM-MinGW distribution used to
+compile the game. Start with a completed `build/game` build using
+`NABBIT_FETCH_VULKAN_HEADERS=ON`.
+
+```powershell
+$build = "$PWD/build/game"
+$cmake = (Get-Command cmake.exe).Source
+python -B tools/export_graphics_sdk.py `
+  --dependencies "$build/graphics-deps" `
+  --vulkan-headers "$build/_deps/nabbit_vulkan_headers-src/include" `
+  --output "$PWD/build/graphics-sdk" `
+  --cmake "$cmake" `
+  --compiler "$env:LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang.exe"
+```
+
+Use a fresh output directory and keep the dependency build idle during
+export. The exporter installs relocatable SDL targets, static libraries,
+headers and licenses. The manifest records source and compiler identities
+and each file's size and SHA-256. An interrupted export leaves temporary
+files for inspection.
+
+In a fresh CMake build, pass `"-DNABBIT_GRAPHICS_SDK=$PWD/build/graphics-sdk"`
+in place of the header download option. CMake verifies the SDK before
+importing targets. It rejects missing, unexpected, changed or linked files
+and incompatible inputs. The SDK identity participates in shader cache
+selection. No game content is included.
+
 ## AddressSanitizer builds
 
 For an imported game, add `"-DNABBIT_GAME_ASAN=ON"` to the game

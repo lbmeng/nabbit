@@ -35,7 +35,7 @@ target_link_libraries(nabbit-game PRIVATE "$<LINK_ONLY:SDL3::SDL3-static>" "${SH
   "${GAME_VULKAN_IMPORT}")
 set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
 add_custom_command(TARGET nabbit-game POST_BUILD
-  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_DEPS_DIR}/licenses"
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"
     "$<TARGET_FILE_DIR:nabbit-game>/licenses"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"

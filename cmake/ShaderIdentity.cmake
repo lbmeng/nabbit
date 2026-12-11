@@ -11,11 +11,13 @@ list(APPEND NABBIT_SHADER_INPUTS
   "${CMAKE_SOURCE_DIR}/cmake/GameGraphics.cmake"
   "${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake"
   "${CMAKE_SOURCE_DIR}/cmake/GraphicsDependencies.cmake"
+  "${CMAKE_SOURCE_DIR}/cmake/PortableGraphics.cmake"
   "${CMAKE_SOURCE_DIR}/cmake/ShaderIdentity.cmake"
   "${CMAKE_SOURCE_DIR}/src/game/rt.h"
   "${GAME_BACKEND}/runtime/config.h")
 list(SORT NABBIT_SHADER_INPUTS)
 set(NABBIT_SHADER_STAMP "${CMAKE_C_COMPILER_ID};${CMAKE_C_COMPILER_VERSION};${CMAKE_C_FLAGS};${CMAKE_C_FLAGS_RELEASE}\n")
+string(APPEND NABBIT_SHADER_STAMP "graphics-sdk:${NABBIT_GRAPHICS_SDK_ID}\n")
 foreach(input IN LISTS NABBIT_SHADER_INPUTS)
   file(SHA256 "${input}" digest)
   file(RELATIVE_PATH relative "${CMAKE_SOURCE_DIR}" "${input}")
