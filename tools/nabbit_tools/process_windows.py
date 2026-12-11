@@ -1,6 +1,9 @@
 """Own the preparation command and its descendants in a Windows job."""
 
 import ctypes
+import time
+
+from .process import PreparationError
 
 
 class WindowsJob:
@@ -30,6 +33,20 @@ class WindowsJob:
                 ("peak_job", ctypes.c_size_t),
             ]
 
+        class Accounting(ctypes.Structure):
+            _fields_ = [
+                ("user", ctypes.c_int64),
+                ("kernel", ctypes.c_int64),
+                ("period_user", ctypes.c_int64),
+                ("period_kernel", ctypes.c_int64),
+                ("faults", w.DWORD),
+                ("total", w.DWORD),
+                ("active", w.DWORD),
+                ("terminated", w.DWORD),
+            ]
+
+        self.accounting = Accounting
+
         self.api = ctypes.WinDLL("kernel32", use_last_error=True)
         self.api.CreateJobObjectW.argtypes = [ctypes.c_void_p, w.LPCWSTR]
         self.api.CreateJobObjectW.restype = w.HANDLE
@@ -44,6 +61,16 @@ class WindowsJob:
         self.api.AssignProcessToJobObject.restype = w.BOOL
         self.api.CloseHandle.argtypes = [w.HANDLE]
         self.api.CloseHandle.restype = w.BOOL
+        self.api.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
+        self.api.TerminateJobObject.restype = w.BOOL
+        self.api.QueryInformationJobObject.argtypes = [
+            w.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            w.DWORD,
+            ctypes.c_void_p,
+        ]
+        self.api.QueryInformationJobObject.restype = w.BOOL
         self.handle = self.api.CreateJobObjectW(None, None)
         if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
@@ -62,5 +89,23 @@ class WindowsJob:
 
     def close(self):
         if self.handle:
-            self.api.CloseHandle(self.handle)
-            self.handle = None
+            try:
+                if not self.api.TerminateJobObject(self.handle, 1):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                deadline = time.monotonic() + 10
+                while True:
+                    accounting = self.accounting()
+                    if not self.api.QueryInformationJobObject(
+                        self.handle, 1, ctypes.byref(accounting), ctypes.sizeof(accounting), None
+                    ):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    if not accounting.active:
+                        break
+                    if time.monotonic() >= deadline:
+                        raise PreparationError(
+                            "Preparation child processes did not finish terminating"
+                        )
+                    time.sleep(0.01)
+            finally:
+                self.api.CloseHandle(self.handle)
+                self.handle = None

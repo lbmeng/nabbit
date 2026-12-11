@@ -152,6 +152,45 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(result.returncode, 125)
         self.assertFalse((self.root / "unexpected").exists())
 
+    def test_consumer_failure_stops_nested_children(self):
+        def reject(text):
+            raise RuntimeError("closed progress receiver")
+
+        # Windows holds the working directory open. On Linux a lock lets us
+        # observe the same child's exit even after its parent has gone.
+        child = "import time; print('ready', flush=True); time.sleep(60)"
+        if os.name != "nt":
+            import fcntl
+
+            child = (
+                "import fcntl; lock = open('running.lock', 'w'); "
+                "fcntl.flock(lock, fcntl.LOCK_EX); " + child
+            )
+        code = (
+            "import subprocess, sys, time; "
+            f"subprocess.Popen([sys.executable, '-u', '-c', {child!r}], cwd='child-directory'); "
+            "time.sleep(60)"
+        )
+        for _ in range(8):
+            directory = self.root / "child-directory"
+            directory.mkdir()
+            with self.assertRaisesRegex(RuntimeError, "closed progress receiver"):
+                self.run_python(code, output=reject)
+            if os.name != "nt":
+                marker = directory / "running.lock"
+                with marker.open("rb") as lock:
+                    deadline = time.monotonic() + 5
+                    while True:
+                        try:
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            break
+                        except BlockingIOError:
+                            if time.monotonic() >= deadline:
+                                self.fail("consumer failure left the child running")
+                            time.sleep(0.01)
+                marker.unlink()
+            directory.rmdir()
+
 
 if __name__ == "__main__":
     unittest.main()
