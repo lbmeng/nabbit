@@ -26,7 +26,9 @@ class CommandFailure(PreparationError):
         super().__init__(f"Preparation command exited with code {code}; see the stage log")
 
 
-def run_command(command, *, cwd, output, cancelled=lambda: False, timeout=7200, env=None):
+def run_command(
+    command, *, cwd, output, cancelled=lambda: False, timeout=7200, env=None, poll=lambda: None
+):
     """Deliver decoded output and stop the whole process tree on cancellation."""
     if not command or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("A command and finite positive timeout are required")
@@ -103,6 +105,7 @@ def run_command(command, *, cwd, output, cancelled=lambda: False, timeout=7200, 
         while not eof or process.poll() is None:
             if cancelled():
                 raise Cancelled("Preparation cancelled")
+            poll()
             if time.monotonic() >= deadline:
                 raise PreparationError(f"Preparation command timed out after {timeout:g} seconds")
             if process.poll() is not None:

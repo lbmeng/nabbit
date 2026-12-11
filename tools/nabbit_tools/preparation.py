@@ -238,7 +238,7 @@ class Task:
         self.emit("stage", stage=name, status="complete")
         return result
 
-    def command(self, arguments, *, cwd, timeout=7200, env=None):
+    def command(self, arguments, *, cwd, timeout=7200, env=None, poll=lambda: None):
         if not self.active_stage or not self.lock:
             raise PreparationError("Commands must run inside an active stage")
         directory = self.root / "logs"
@@ -260,6 +260,7 @@ class Task:
                 cancelled=self.cancelled,
                 timeout=timeout,
                 env=env,
+                poll=poll,
             )
 
     def finish(self, result, publish=lambda: None):

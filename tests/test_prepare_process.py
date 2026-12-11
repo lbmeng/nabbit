@@ -77,6 +77,22 @@ class ProcessTests(unittest.TestCase):
             )
         self.assertFalse((self.root / "unexpected").exists())
 
+    def test_silent_child_progress_can_be_polled(self):
+        calls = []
+        self.run_python("import time; time.sleep(0.2)", poll=lambda: calls.append(time.monotonic()))
+        self.assertGreaterEqual(len(calls), 2)
+
+    def test_poll_failure_stops_a_silent_child(self):
+        def fail():
+            if (self.root / "started").exists():
+                raise RuntimeError("invalid progress")
+
+        with self.assertRaisesRegex(RuntimeError, "invalid progress"):
+            self.run_python(
+                "from pathlib import Path; Path('started').touch(); import time; time.sleep(60)",
+                poll=fail,
+            )
+
     def test_cancel_stops_grandchildren(self):
         child = self.root / "child.py"
         child.write_text(
