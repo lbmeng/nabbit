@@ -63,9 +63,49 @@ class WorkflowTests(unittest.TestCase):
         self.commands = []
         self.fail_compile = False
         self.cancel_publish = False
+        self.graphics_commands = 0
+        self.collections = 0
+        self.graphics_changes = {}
+        self.cancel_graphics = False
+
+    def collect(self, game, catalog, progress, check):
+        self.collections += 1
+        check()
+        catalog.write_bytes(b"synthetic shader catalog")
+        progress(operation="discover-shaders", completed=1, total=1, reused=0)
+        return {"programs": 4, "shaders": 6}
 
     def command(self, task, arguments, **options):
         arguments = list(map(str, arguments))
+        if "--prepare-graphics" in arguments:
+            self.graphics_commands += 1
+            if self.cancel_graphics:
+                atomic_json(self.workspace / "cancel.json", {"run_id": task.run_id})
+                task.check_cancelled()
+            report = {
+                "schema": 1,
+                "status": "complete",
+                "renderer": "a" * 64,
+                "programs": 4,
+                "ready": 4,
+                "failed": 0,
+                "unsupported": 0,
+                "pipelines_created": 4,
+                "cache_saved": True,
+                "elapsed_ms": 1,
+                "spirv_cache_hits": 0,
+                "spirv_compiled": 6,
+                "pipeline_cache_loaded_bytes": 0,
+                "vendor_id": 1,
+                "device_id": 2,
+                "driver_version": 3,
+                "api_version": 4,
+                "pipeline_cache_uuid": "b" * 32,
+            }
+            report.update(self.graphics_changes)
+            atomic_json(Path(arguments[-1]), report)
+            options["poll"]()
+            return
         self.commands.append(arguments)
         if "--out" in arguments:
             destination = Path(arguments[arguments.index("--out") + 1])
@@ -95,16 +135,21 @@ class WorkflowTests(unittest.TestCase):
                 atomic_json(self.workspace / "cancel.json", {"run_id": event["run_id"]})
 
         with Task(self.workspace, notify) as task:
-            with patch.object(
-                task,
-                "command",
-                side_effect=lambda *args, **kwargs: self.command(task, *args, **kwargs),
+            with (
+                patch.object(
+                    task,
+                    "command",
+                    side_effect=lambda *args, **kwargs: self.command(task, *args, **kwargs),
+                ),
+                patch("nabbit_tools.graphics_preparation.use_yaz0_library"),
+                patch("nabbit_tools.graphics_preparation.collect", side_effect=self.collect),
             ):
                 return Preparation(request or self.request, task, self.source).run()
 
     def test_published_release_survives_moving_the_workspace(self):
         first = self.prepare()
         self.assertEqual(Path(first["directory"]).parent, Path("releases"))
+        self.assertEqual(first["graphics"]["runtime"], "runtime")
         old_build = read_json(self.workspace / "prepare.json")["stages"]["compile"]["result"][
             "directory"
         ]
@@ -127,9 +172,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f"-DLLVM_MINGW_ROOT={self.request['toolchain']}", configure)
         self.assertIn("-DCMAKE_EXE_LINKER_FLAGS=-static", configure)
         self.assertFalse(any(arg.startswith("-DCMAKE_SYSROOT=") for arg in configure))
-        self.assertFalse(first["graphics_prepared"])
+        self.assertTrue(first["graphics_prepared"])
         self.assertEqual(len(self.commands), 2)
         self.assertEqual(self.prepare(), first)
+        self.assertEqual(self.collections, 1)
+        self.assertEqual(self.graphics_commands, 2)
         self.assertEqual(len(self.commands), 2)
         built = Path(
             read_json(self.workspace / "prepare.json")["stages"]["compile"]["result"]["directory"]
@@ -216,6 +263,44 @@ class WorkflowTests(unittest.TestCase):
             (self.workspace / second["directory"]).is_relative_to(self.workspace / "releases")
         )
         self.assertNotEqual(second["directory"], str(outside))
+
+    def test_failed_or_incomplete_graphics_does_not_activate_a_release(self):
+        first = self.prepare()
+        for changes in (
+            {"status": "failed", "ready": 3, "failed": 1},
+            {"cache_saved": False},
+            {"ready": 3},
+            {"pipelines_created": 0},
+            {"ready": True},
+            {"renderer": "bad"},
+        ):
+            self.graphics_changes = changes
+            with self.assertRaises(PreparationError):
+                self.prepare()
+            self.assertEqual(read_json(self.workspace / "current-build.json"), first)
+        self.graphics_changes = {}
+        self.assertEqual(self.prepare(), first)
+
+    def test_cancelled_graphics_can_retry_without_losing_the_current_build(self):
+        first = self.prepare()
+        self.cancel_graphics = True
+        with self.assertRaises(Cancelled):
+            self.prepare()
+        self.assertEqual(read_json(self.workspace / "current-build.json"), first)
+        self.cancel_graphics = False
+        self.assertEqual(self.prepare(), first)
+
+    def test_catalog_corruption_and_device_changes_are_checked(self):
+        first = self.prepare()
+        state = read_json(self.workspace / "prepare.json")
+        Path(state["stages"]["collect-shaders"]["result"]["catalog"]).write_bytes(b"corrupt")
+        self.graphics_changes = {"driver_version": 7, "pipeline_cache_uuid": "c" * 32}
+        second = self.prepare()
+        self.assertEqual(self.collections, 2)
+        self.assertEqual(self.graphics_commands, 2)
+        self.assertEqual(second["directory"], first["directory"])
+        self.assertEqual(second["graphics"]["driver_version"], 7)
+        self.assertEqual(read_json(self.workspace / "previous-build.json"), first)
 
 
 if __name__ == "__main__":

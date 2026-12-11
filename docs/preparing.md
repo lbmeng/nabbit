@@ -2,7 +2,8 @@
 
 Run `tools/prepare_game.py` from a checkout to build and verify a local
 installation. The worker imports a package or uses an existing import,
-compiles the game and publishes an isolated release.
+compiles the game and publishes an isolated release. It also prepares
+Vulkan pipelines on the active GPU before activation.
 
 ## Direct worker requests
 
@@ -59,6 +60,11 @@ Standard output contains one UTF-8 JSON event per line. Each event carries
 | `output` | A decoded chunk of command output in `text` |
 | `error` | A startup or terminal `message` |
 
+Inventory checks and `collect-shaders` count files. During
+`prepare-graphics`, `completed` is the number of ready programs and
+`total` is the catalog program count. The separate `pipelines` field
+counts pipelines created. Never sum counts across operations.
+
 Do not parse partial lines while following a live output file. Command output
 is data inside the JSON `text` string and can contain embedded newlines.
 
@@ -94,10 +100,23 @@ the current release. Corrupt build outputs trigger regeneration, and corrupt
 published files are replaced through a new release directory. Malformed or
 unknown journal schemas fail explicitly rather than overwriting the journal.
 
-The current result reports `graphics_prepared: false`: it describes a built
-EXE and its resources, not completed Shader/pipeline warm-up or gameplay
-validation. The launcher must check the future graphics-preparation result
-before reporting its full first-run flow complete.
+After compilation, `collect-shaders` scans local resources with the native
+Yaz0 decoder, and `prepare-graphics` creates real pipelines on the active
+Vulkan device. Only successful graphics preparation can publish and activate
+a release. The result then reports `graphics_prepared: true`, the catalog
+digest, program count, renderer/device identity, and `graphics.runtime`.
+Resolve `graphics.runtime` (`runtime`) under the same installation directory.
+Launch the game with that directory as its working directory to reuse the
+prepared `cache/`. Generated game images are still loaded beside the EXE.
+
+Every explicit preparation rechecks the active GPU and cache files, even
+when the previous run succeeded. The collector reuses unchanged resource results. Native worker
+logs are isolated per task under `logs/<run_id>-graphics/logs/`. Cancellation
+leaves the previous published release and complete pipeline cache intact.
+Atomic SPIR-V entries already produced remain available to a retry.
+
+Preparation success is not gameplay validation or a claim that every draw
+state used by the whole game has been discovered.
 
 Failed scratch directories and old releases are retained for inspection.
 Automatic retention and recovery controls will be added with the launcher.

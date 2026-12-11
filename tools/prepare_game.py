@@ -12,6 +12,7 @@ import time
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
 from nabbit_tools.preparation import Task, atomic_json, file_digest, fingerprint, read_json
 from nabbit_tools.process import Cancelled, PreparationError
+from nabbit_tools.graphics_preparation import prepare_graphics
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 FIELDS = {
@@ -30,6 +31,7 @@ FIELDS = {
 }
 PRODUCT_FILES = (
     "nabbit-game.exe",
+    "nabbit-yaz0.dll",
     "generated/main.bin",
     "generated/sdk.bin",
     "generated/romfs.bin",
@@ -372,6 +374,7 @@ class Preparation:
                     build,
                     "--target",
                     "nabbit-game",
+                    "nabbit-yaz0",
                     "--parallel",
                     str(self.jobs),
                 ],
@@ -439,6 +442,11 @@ class Preparation:
             raise PreparationError(
                 "Game inputs changed during preparation; retry with stable inputs"
             )
+        graphics = prepare_graphics(game, built, content, self.task)
+        if fingerprint(game_inventory(game, self.task)) != content:
+            raise PreparationError(
+                "Game inputs changed during graphics preparation; retry with stable inputs"
+            )
         release = self.publish(built)
         directory = Path(release["directory"]).relative_to(self.root).as_posix()
         result = {
@@ -447,7 +455,8 @@ class Preparation:
             "game": str(game),
             "content": content,
             "files": release["files"],
-            "graphics_prepared": False,
+            "graphics_prepared": True,
+            "graphics": graphics,
         }
         self.task.finish(result, publish=lambda: self.activate(result))
         return result
