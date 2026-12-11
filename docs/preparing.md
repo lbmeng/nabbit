@@ -46,6 +46,11 @@ Do not build it concurrently from another workspace. `vulkan_headers` can
 select an existing include directory containing `vulkan/vulkan.h`.
 Without these options, CMake obtains the pinned graphics sources and headers.
 
+For a [verified graphics SDK](building.md#relocatable-graphics-sdk), set
+`graphics_sdk` to its absolute path and omit `graphics_deps` and
+`vulkan_headers`. The worker checks the SDK before reusing a build.
+An incompatible or damaged SDK cannot replace the active release.
+
 ## Progress and cancellation
 
 Standard output contains one UTF-8 JSON event per line. Each event carries

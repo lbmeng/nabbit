@@ -13,6 +13,7 @@ from nabbit_tools.content_meta import NABBIT_TITLE_ID
 from nabbit_tools.preparation import Task, atomic_json, file_digest, fingerprint, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_preparation import prepare_graphics
+from nabbit_tools.graphics_sdk import verify_sdk
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 FIELDS = {
@@ -28,6 +29,7 @@ FIELDS = {
     "jobs",
     "graphics_deps",
     "vulkan_headers",
+    "graphics_sdk",
 }
 PRODUCT_FILES = (
     "nabbit-game.exe",
@@ -54,6 +56,10 @@ def request_paths(request):
         request.get(name) for name in ("source", "update", "keys", "nstool")
     ):
         raise PreparationError("Package options cannot be used with an imported game directory")
+    if request.get("graphics_sdk") and (
+        request.get("graphics_deps") or request.get("vulkan_headers")
+    ):
+        raise PreparationError("A graphics SDK replaces graphics_deps and vulkan_headers")
     required = {"cmake", "ninja", "toolchain", "game" if request.get("game") else "source"}
     if request.get("source"):
         required.update(("keys", "nstool"))
@@ -67,7 +73,7 @@ def request_paths(request):
         if not isinstance(value, str) or not Path(value).is_absolute():
             raise PreparationError(f"{name} must be an absolute path")
         path = Path(value).resolve()
-        directory = name in {"game", "toolchain", "graphics_deps", "vulkan_headers"}
+        directory = name in {"game", "toolchain", "graphics_deps", "vulkan_headers", "graphics_sdk"}
         if name != "graphics_deps" and not (path.is_dir() if directory else path.is_file()):
             raise PreparationError(
                 f"{name} does not name an existing {'directory' if directory else 'file'}"
@@ -310,6 +316,13 @@ class Preparation:
             identity["headers"] = fingerprint(
                 inventory(self.paths["vulkan_headers"], tree_files(self.paths["vulkan_headers"]))
             )
+        if "graphics_sdk" in self.paths:
+            identity["graphics_sdk"] = verify_sdk(
+                self.paths["graphics_sdk"],
+                self.source_root,
+                self.paths["toolchain"] / "bin/x86_64-w64-mingw32-clang.exe",
+                self.task.check_cancelled,
+            )
 
         def configure():
             # Recreate generated inputs when configuration or output validation changes
@@ -321,7 +334,6 @@ class Preparation:
                 if not path.resolve().is_relative_to(build.resolve()):
                     raise PreparationError("Generated output escapes its build directory")
                 path.unlink(missing_ok=True)
-            graphics = self.paths.get("graphics_deps", self.root / "dependencies" / toolchain[:16])
             arguments = [
                 self.paths["cmake"],
                 "-S",
@@ -341,15 +353,24 @@ class Preparation:
                 f"-DCMAKE_MAKE_PROGRAM={self.paths['ninja']}",
                 f"-DPython3_EXECUTABLE={sys.executable}",
                 f"-DNABBIT_GAME_DIR={game}",
-                f"-DNABBIT_GRAPHICS_DEPS_DIR={graphics}",
             ]
-            if "vulkan_headers" in self.paths:
+            if "graphics_sdk" in self.paths:
                 arguments += [
+                    f"-DNABBIT_GRAPHICS_SDK={self.paths['graphics_sdk']}",
                     "-DNABBIT_FETCH_VULKAN_HEADERS=OFF",
-                    f"-DNABBIT_VULKAN_INCLUDE_DIR={self.paths['vulkan_headers']}",
                 ]
             else:
-                arguments += ["-DNABBIT_FETCH_VULKAN_HEADERS=ON"]
+                graphics = self.paths.get(
+                    "graphics_deps", self.root / "dependencies" / toolchain[:16]
+                )
+                arguments += ["-DNABBIT_GRAPHICS_SDK=", f"-DNABBIT_GRAPHICS_DEPS_DIR={graphics}"]
+                if "vulkan_headers" in self.paths:
+                    arguments += [
+                        "-DNABBIT_FETCH_VULKAN_HEADERS=OFF",
+                        f"-DNABBIT_VULKAN_INCLUDE_DIR={self.paths['vulkan_headers']}",
+                    ]
+                else:
+                    arguments += ["-DNABBIT_FETCH_VULKAN_HEADERS=ON"]
             self.task.command(arguments, cwd=self.source_root)
             return {
                 "directory": str(build),
