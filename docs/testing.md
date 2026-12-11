@@ -150,6 +150,23 @@ opposing directions and focus loss. For a keyboard-only check, press
 **Q + E** at the title, confirm with **L**, go back with **K**, then hold
 **J** and jump with **K** while moving left and right.
 
+## Cold and warm pipeline tests
+
+Quit the game. Use the same imported resources and decoder as in
+[offline graphics preparation](preparing.md#offline-graphics-preparation).
+This integration test needs a display and Vulkan device. It exercises
+a temporary cache without touching an installation's prepared cache.
+
+### Windows (PowerShell)
+
+```powershell
+python -B tools/collect_shaders.py --game "$PWD/build/import" `
+  --decoder "$PWD/build/game/nabbit-yaz0.dll" --output "$PWD/build/catalog.bin"
+cmake -S . -B build/game "-DNABBIT_TEST_SHADER_CATALOG=$PWD/build/catalog.bin"
+cmake --build build/game --parallel 8
+ctest --test-dir build/game --no-tests=error --output-on-failure -R '^game-graphics-preparation$'
+```
+
 ## Input replay
 
 Set `NABBIT_INPUT_REPLAY` to an absolute local file path for automated input.

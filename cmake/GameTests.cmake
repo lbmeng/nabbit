@@ -14,6 +14,12 @@ if(BUILD_TESTING)
   add_test(NAME game-gui-startup COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_game_gui.py" "$<TARGET_FILE:nabbit-game>")
   set_tests_properties(game-gui-startup PROPERTIES TIMEOUT 30)
+  set(NABBIT_TEST_SHADER_CATALOG "" CACHE FILEPATH "Optional local catalog for cold and warm Vulkan preparation tests")
+  if(NABBIT_TEST_SHADER_CATALOG)
+    add_test(NAME game-graphics-preparation COMMAND "${Python3_EXECUTABLE}" -B
+      "${CMAKE_SOURCE_DIR}/tests/test_graphics_preparation.py" "$<TARGET_FILE:nabbit-game>" "${NABBIT_TEST_SHADER_CATALOG}")
+    set_tests_properties(game-graphics-preparation PROPERTIES TIMEOUT 3700 LABELS "graphics;integration")
+  endif()
   add_executable(nabbit-log-tests WIN32 tests/game_log_tests.c src/game/log_${NABBIT_PLATFORM}.c)
   target_include_directories(nabbit-log-tests PRIVATE src/game)
   target_link_libraries(nabbit-log-tests PRIVATE nabbit-host-files)
