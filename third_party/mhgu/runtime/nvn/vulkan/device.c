@@ -408,6 +408,7 @@ static void create_device(void) {
         pc.initialDataSize = 0;
         VK_CHECK(vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache));
     }
+    g_vk.pipeline_cache_loaded = pc.initialDataSize;
     free(data);
 }
 

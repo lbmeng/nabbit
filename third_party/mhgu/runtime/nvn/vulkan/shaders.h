@@ -7,6 +7,7 @@
 typedef struct { uint32_t set, binding; VkDescriptorType type; } VkBindingInfo;
 
 void vk_shaders_init(void);
+void vk_shader_cache_stats(uint64_t *hits, uint64_t *compiled);
 uint32_t *vk_glsl_to_spirv(const char *src, int stage, const char *name, size_t *nwords);  // malloc'd, NULL on error
 // ...with -D macros ("NAME" or "NAME=value") and an #include resolver (the text of a name, or NULL); salt stands for
 // what the includes contain (the disk cache key); opt 1: spirv-opt at the size level, which removes the OpNames.

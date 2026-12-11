@@ -148,7 +148,8 @@ fixed-function state.
 
 The worker updates `progress.json` atomically. It reports program and
 pipeline counts, renderer and device identities, and pipeline cache
-publication.
+publication. It also records SPIR-V hits, compilations and the number
+of accepted Vulkan cache bytes.
 
 Check the exit code and the final report. Unsupported programs, failed
 compilations and failure to save the Vulkan pipeline cache make preparation

@@ -7,6 +7,7 @@
 #include "prepare.h"
 #include "report_sink.h"
 #include "nvn/vulkan/vk.h"
+#include "nvn/vulkan/shaders.h"
 
 static void json_string(FILE *file, const char *text)
 {
@@ -29,15 +30,20 @@ static bool report(ReportSink *output, const char *status, uint32_t total, uint3
     FILE *file = report_sink_begin(output);
     if (!file)
         return false;
-    fprintf(file,
-            "{\"schema\":1,\"status\":\"%s\",\"renderer\":\"%s\",\"programs\":%u,"
-            "\"ready\":%u,\"failed\":%u,\"unsupported\":%u,\"pipelines_created\":%u,"
-            "\"cache_saved\":%s,\"elapsed_ms\":%llu,\"vendor_id\":%u,\"device_id\":%u,"
-            "\"driver_version\":%u,\"api_version\":%u,\"device_name\":",
-            status, SHADER_ID, total, ready, failed, unsupported, vk_prepare_pipeline_count(),
-            saved ? "true" : "false", (unsigned long long)((plat_now_ns() - started) / 1000000),
-            g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion,
-            g_vk.props.apiVersion);
+    uint64_t hits, compiled;
+    vk_shader_cache_stats(&hits, &compiled);
+    fprintf(
+        file,
+        "{\"schema\":1,\"status\":\"%s\",\"renderer\":\"%s\",\"programs\":%u,"
+        "\"ready\":%u,\"failed\":%u,\"unsupported\":%u,\"pipelines_created\":%u,"
+        "\"spirv_cache_hits\":%llu,\"spirv_compiled\":%llu,\"pipeline_cache_loaded_bytes\":%llu,"
+        "\"cache_saved\":%s,\"elapsed_ms\":%llu,\"vendor_id\":%u,\"device_id\":%u,"
+        "\"driver_version\":%u,\"api_version\":%u,\"device_name\":",
+        status, SHADER_ID, total, ready, failed, unsupported, vk_prepare_pipeline_count(),
+        (unsigned long long)hits, (unsigned long long)compiled,
+        (unsigned long long)g_vk.pipeline_cache_loaded, saved ? "true" : "false",
+        (unsigned long long)((plat_now_ns() - started) / 1000000), g_vk.props.vendorID,
+        g_vk.props.deviceID, g_vk.props.driverVersion, g_vk.props.apiVersion);
     json_string(file, g_vk.props.deviceName);
     fputs(",\"pipeline_cache_uuid\":\"", file);
     for (unsigned i = 0; i < VK_UUID_SIZE; ++i)

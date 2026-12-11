@@ -4,12 +4,20 @@
 #include <shaderc/shaderc.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
 #include <sys/stat.h>
 #include <time.h>
 
 #include "shaders.h"
 #include "spirv.h"
 #include "graphics/cache.h"
+
+static atomic_uint_fast64_t shader_cache_hits, shader_compiles;
+
+void vk_shader_cache_stats(uint64_t *hits, uint64_t *compiled) {
+    *hits = atomic_load(&shader_cache_hits);
+    *compiled = atomic_load(&shader_compiles);
+}
 
 void vk_shaders_init(void) {  // (compilers are per thread: check shaderc works at all)
     shaderc_compiler_t c = shaderc_compiler_initialize();
@@ -140,7 +148,8 @@ static uint32_t *glsl_compile(const char *src, size_t srclen, int stage, const c
     }
     bool nocache = getenv("NABBIT_VK_NO_SPIRV_CACHE") != NULL;
     uint32_t *out = nocache ? NULL : cache_load(h, nwords);
-    if (out) return out;
+    if (out) { atomic_fetch_add(&shader_cache_hits, 1); return out; }
+    atomic_fetch_add(&shader_compiles, 1);
     static __thread shaderc_compiler_t comp;
     if (!comp) comp = shaderc_compiler_initialize();
     shaderc_compile_options_t o = shaderc_compile_options_initialize();

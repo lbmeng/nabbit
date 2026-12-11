@@ -39,6 +39,7 @@ typedef struct {
     VmaAllocator vma;
     VkPhysicalDeviceProperties props;
     VkPipelineCache pcache;
+    size_t pipeline_cache_loaded;
     VkSemaphore timeline;      // value = last completed submission number
     // (from the driver: Android 10 and 11's libvulkan.so has no Vulkan 1.2 functions, whatever the driver supports, and
     // importing one stops the game from starting)
