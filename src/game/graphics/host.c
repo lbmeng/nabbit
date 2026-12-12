@@ -27,8 +27,11 @@ static int exit_code = 1;
 static void release_game_input(void)
 {
     int32_t sticks[4] = {0};
-    nabbit_input_update(0, sticks);
-    nabbit_gamepad_rumble(false, 0, SDL_GetTicksNS());
+    for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player) {
+        nabbit_input_update_player(player, player == 0 || nabbit_gamepad_connected(player), 0,
+                                   sticks);
+        nabbit_gamepad_rumble_player(player, false, 0, SDL_GetTicksNS());
+    }
 }
 
 static SDL_WindowFlags update_window_state(void)
@@ -113,6 +116,14 @@ void nabbit_ui_run(void)
         }
         nabbit_input_update(buttons, sticks);
         nabbit_gamepad_rumble(focused && !replay, nabbit_input_rumble(), SDL_GetTicksNS());
+        for (unsigned player = 1; player < NABBIT_LOCAL_PLAYERS; ++player) {
+            uint64_t held = nabbit_gamepad_read_player(player, focused && !replay, sticks);
+            held |= nabbit_stick_buttons(sticks);
+            nabbit_input_update_player(player, !replay && nabbit_gamepad_connected(player), held,
+                                       sticks);
+            nabbit_gamepad_rumble_player(player, focused && !replay,
+                                         nabbit_input_rumble_player(player), SDL_GetTicksNS());
+        }
         SDL_Delay(8);
     }
 }

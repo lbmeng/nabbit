@@ -8,3 +8,12 @@ void nabbit_gamepad_event(const SDL_Event *event);
 uint64_t nabbit_gamepad_read(bool focused, int32_t sticks[4]);
 void nabbit_gamepad_rumble(bool enabled, uint32_t strength, uint64_t now_ns);
 void nabbit_gamepad_quit(void);
+
+enum { NABBIT_GAMEPAD_PLAYERS = 4 };
+uint64_t nabbit_gamepad_read_player(unsigned player, bool focused, int32_t sticks[4]);
+void nabbit_gamepad_rumble_player(unsigned player, bool enabled, uint32_t strength,
+                                  uint64_t now_ns);
+bool nabbit_gamepad_connected(unsigned player);
+SDL_JoystickID nabbit_gamepad_device(unsigned player);
+unsigned nabbit_gamepad_devices(SDL_JoystickID *ids, unsigned capacity);
+bool nabbit_gamepad_assign(SDL_JoystickID id, unsigned player);

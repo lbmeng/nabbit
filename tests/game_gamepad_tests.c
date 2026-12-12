@@ -191,7 +191,7 @@ int main(void)
     clear_pad(first);
 
     check_rumble(&first_rumble);
-    // Hotplug another pad; a held startup button must not steal player one
+    // Hotplug assigns a stable player without stealing another player's input
     SDL_Joystick *second = attach("Nabbit virtual Xbox two", &second_rumble);
     CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));
     pump();
@@ -202,23 +202,60 @@ int main(void)
     CHECK(first_rumble.strength == 0x40002000);
     CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));
     pump();
-    CHECK(read_pad(sticks) == 1);
-    CHECK(first_rumble.strength == 0 && second_rumble.strength == 0);
-    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
-    CHECK(second_rumble.strength == 0x40002000);
+    CHECK(read_pad(sticks) == 0);
+    CHECK(nabbit_gamepad_read_player(1, true, sticks) == 1);
+    CHECK(first_rumble.strength == 0x40002000 && second_rumble.strength == 0);
+    nabbit_gamepad_rumble_player(1, true, 0x80006000, SDL_GetTicksNS());
+    CHECK(second_rumble.strength == 0x80006000 && first_rumble.strength == 0x40002000);
     CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_NORTH, true));
     pump();
     CHECK(read_pad(sticks) == 4);
-    CHECK(second_rumble.strength == 0);
-    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
-    detach(first);
+    CHECK(nabbit_gamepad_read_player(1, true, sticks) == 1);
+    Rumble third_rumble = {0}, fourth_rumble = {0};
+    SDL_Joystick *third = attach("Nabbit virtual Xbox three", &third_rumble);
+    SDL_Joystick *fourth = attach("Nabbit virtual Xbox four", &fourth_rumble);
+    SDL_Joystick *spare = attach("Nabbit virtual standby", NULL);
+    CHECK(SDL_SetJoystickVirtualButton(third, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    CHECK(SDL_SetJoystickVirtualButton(fourth, SDL_GAMEPAD_BUTTON_WEST, true));
+    CHECK(SDL_SetJoystickVirtualButton(spare, SDL_GAMEPAD_BUTTON_START, true));
+    pump();
+    CHECK(read_pad(sticks) == 4 && nabbit_gamepad_read_player(1, true, sticks) == 1);
+    CHECK(nabbit_gamepad_read_player(2, true, sticks) == 2);
+    CHECK(nabbit_gamepad_read_player(3, true, sticks) == 8);
+    CHECK(nabbit_gamepad_read_player(4, true, sticks) == 0);
+    for (unsigned player = 0; player < 4; ++player)
+        CHECK(nabbit_gamepad_connected(player));
+    SDL_JoystickID devices[8];
+    CHECK(nabbit_gamepad_devices(devices, 8) == 5);
+    nabbit_gamepad_rumble_player(2, true, 0x20003000, SDL_GetTicksNS());
+    nabbit_gamepad_rumble_player(3, true, 0x70004000, SDL_GetTicksNS());
+    CHECK(third_rumble.strength == 0x20003000 && fourth_rumble.strength == 0x70004000);
+    CHECK(nabbit_gamepad_assign(SDL_GetJoystickID(second), 0));
+    CHECK(nabbit_gamepad_device(0) == SDL_GetJoystickID(second));
+    CHECK(nabbit_gamepad_device(1) == SDL_GetJoystickID(first));
+    CHECK(first_rumble.strength == 0 && second_rumble.strength == 0);
     CHECK(read_pad(sticks) == 1);
-    nabbit_gamepad_rumble(true, 0x40002000, SDL_GetTicksNS());
-    CHECK(second_rumble.strength == 0x40002000);
-    nabbit_gamepad_quit();
-    CHECK(second_rumble.strength == 0);
-    nabbit_gamepad_init();
+    CHECK(nabbit_gamepad_read_player(1, true, sticks) == 4);
+    CHECK(!nabbit_gamepad_assign(SDL_GetJoystickID(second), 4));
+    CHECK(!nabbit_gamepad_assign(0, 1));
     detach(second);
+    CHECK(read_pad(sticks) == 0 && !nabbit_gamepad_connected(0));
+    CHECK(nabbit_gamepad_read_player(1, true, sticks) == 4);
+    CHECK(nabbit_gamepad_device(2) == SDL_GetJoystickID(third));
+    SDL_Delay(510);
+    clear_pad(spare);
+    CHECK(SDL_SetJoystickVirtualButton(spare, SDL_GAMEPAD_BUTTON_START, true));
+    pump();
+    CHECK(nabbit_gamepad_device(0) == SDL_GetJoystickID(spare));
+    CHECK(read_pad(sticks) == 0x400);
+    CHECK(nabbit_gamepad_read_player(1, false, sticks) == 0);
+    nabbit_gamepad_quit();
+    CHECK(first_rumble.strength == 0 && third_rumble.strength == 0 && fourth_rumble.strength == 0);
+    nabbit_gamepad_init();
+    detach(first);
+    detach(third);
+    detach(fourth);
+    detach(spare);
     CHECK(read_pad(sticks) == 0 && !sticks[0] && !sticks[1] && !sticks[2] && !sticks[3]);
     nabbit_gamepad_rumble(true, UINT32_MAX, SDL_GetTicksNS());
 
@@ -242,6 +279,6 @@ int main(void)
     nabbit_gamepad_quit();
     SDL_Quit();
     puts(
-        "SDL gamepad: startup, mappings, axes, keyboard merge, focus, hotplug, selection and rumble passed");
+        "SDL gamepad: mappings, focus, four players, reassignment, hotplug and independent rumble passed");
     return 0;
 }

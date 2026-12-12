@@ -33,8 +33,8 @@ Press **F11** to toggle borderless fullscreen on the current display.
 Xbox PC controllers use Switch button positions by default. Press
 LB + RB at the title, move with the left stick or D-pad, use A to jump/back,
 B to confirm, X to run, and Menu to pause. Controllers can be connected
-before or after launch; pressing a button selects the active controller
-for player one. See [controller options](docs/settings.md#xbox-pc-controllers)
+before or after launch and join stable slots for up to four local players.
+See [controller options](docs/settings.md#xbox-pc-controllers)
 for label-based mapping and device selection.
 
 The Windows game uses the GUI subsystem and opens no console window.

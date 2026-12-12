@@ -40,12 +40,10 @@ and MHGU-specific item-wheel actions are not implemented.
 SDL3 handles Xbox PC controllers on Windows. The adapter reuses the pinned
 MHGURecomp gamepad lifecycle, selection, mappings, and rumble limiter.
 Controllers are detected at startup and on hotplug. Up to eight devices can
-be open, with one active device feeding player one; additional local players
-are not implemented. Press a button on another controller to select it.
-Button reports during the first 500 ms after opening a device are ignored
-for selection, matching upstream's protection against stale startup reports.
-Disconnecting the active device releases its input and selects a remaining
-device if available.
+be open, with stable independent slots for up to four local players.
+Disconnecting a device releases only its player's input and vibration.
+A waiting controller can join a free slot by pressing a button after the
+500 ms startup guard.
 
 | Xbox input | Switch input (default position mapping) |
 | --- | --- |
