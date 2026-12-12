@@ -523,12 +523,15 @@ static uint64_t get_info(uint32_t id0, uint32_t handle, uint64_t id1, uint32_t *
 
 // The game's calls that led here, guessed from the stack: words from sp up that point just past a BL / BLX in the
 // game's code (a heuristic backtrace; stale words can show up too)
-int kernel_stack_callers(uint32_t sp, char *line, size_t size) {
+static int stack_callers(uint32_t sp, uint32_t span, int limit, uint32_t code_end, char *line, size_t size) {
     int n = 0, k = 0;
+    if (!line || !size) return 0;
     line[0] = 0;
-    for (uint32_t a = sp; a < sp + 0x600 && k < 10 && n < (int)size - 12; a += 4) {
-        uint32_t v = LD32(a);
-        if (v < MAIN_BASE + 4 || v >= SDK_BASE + 0x400000 || (v & 3)) continue;
+    for (uint64_t a = sp; a < (uint64_t)sp + span && k < limit && (size_t)n + 12 < size; a += 4) {
+        // Dumps may hold g_klock, so inspect committed pages without taking it
+        if (!plat_guest_readable(a, 4)) break;
+        uint32_t v = LD32((uint32_t)a);
+        if (v < MAIN_BASE + 4 || v >= code_end || (v & 3) || !plat_guest_readable(v - 4, 4)) continue;
         uint32_t ins = LD32(v - 4);
         if ((ins & 0x0F000000u) != 0x0B000000u && (ins & 0xFE000000u) != 0xFA000000u && (ins & 0x0FFFFFF0u) != 0x012FFF30u)
             continue;
@@ -538,22 +541,14 @@ int kernel_stack_callers(uint32_t sp, char *line, size_t size) {
     return k;
 }
 
+int kernel_stack_callers(uint32_t sp, char *line, size_t size) {
+    return stack_callers(sp, 0x600, 10, SDK_BASE + 0x400000, line, size);
+}
+
 // The same, but only the game's own code (main), further up: below an IPC call the SDK's frames take the room
 // (fs.c, which game function opened a file)
 int kernel_game_callers(uint32_t sp, char *line, size_t size) {
-    int n = 0, k = 0;
-    line[0] = 0;
-    for (uint32_t a = sp; a < sp + 0x1000 && k < 8 && n < (int)size - 12; a += 4) {
-        if (!kernel_mapped(a, 4)) break;
-        uint32_t v = LD32(a);
-        if (v < MAIN_BASE + 4 || v >= SDK_BASE || (v & 3)) continue;
-        uint32_t ins = LD32(v - 4);
-        if ((ins & 0x0F000000u) != 0x0B000000u && (ins & 0xFE000000u) != 0xFA000000u && (ins & 0x0FFFFFF0u) != 0x012FFF30u)
-            continue;
-        n += snprintf(line + n, size - n, " %x", v);
-        k++;
-    }
-    return k;
+    return stack_callers(sp, 0x1000, 8, SDK_BASE, line, size);
 }
 
 // Where the game is: its last return address (with the symbol it is in, when known) and its callers

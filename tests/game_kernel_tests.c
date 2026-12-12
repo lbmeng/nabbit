@@ -39,6 +39,26 @@ _Noreturn void runner_fail(const char *message)
     exit(1);
 }
 
+static void check_stack_diagnostics(void)
+{
+    uint32_t page = 0x70000000;
+    plat_commit(GUEST_BASE + page, 0x1000);
+    plat_commit(GUEST_BASE + MAIN_BASE, 0x1000);
+    ST32(MAIN_BASE, 0xeb000000);
+    ST32(page + 0xff8, SDK_BASE + 0x3ffffc);
+    ST32(page + 0xffc, MAIN_BASE + 4);
+    char line[64];
+    pthread_mutex_lock(&g_klock);
+    CHECK(kernel_stack_callers(page + 0xff8, line, sizeof line) == 1);
+    CHECK(!strcmp(line, " 200004"));
+    CHECK(kernel_game_callers(page + 0xffc, line, sizeof line) == 1);
+    CHECK(kernel_stack_callers(page + 0x1000, line, sizeof line) == 0 && !*line);
+    CHECK(kernel_stack_callers(UINT32_MAX - 1, line, sizeof line) == 0);
+    CHECK(kernel_stack_callers(page, NULL, 0) == 0);
+    CHECK(kernel_stack_callers(page, line, 1) == 0 && !*line);
+    pthread_mutex_unlock(&g_klock);
+}
+
 SERVICE("fixture", fixture_service)
 {
     (void)s;
@@ -583,6 +603,7 @@ int main(void)
 {
     CHECK(plat_reserve_guest());
     kernel_init();
+    check_stack_diagnostics();
     KThread *thread = kernel_create_main_thread(1, 0x10000, 44);
     kernel_run_main(thread, 0, 0, 0, 0);
     CHECK(!pthread_join(thread->host, NULL));
