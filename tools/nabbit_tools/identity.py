@@ -1,0 +1,62 @@
+"""Resolve the project identity for local builds and packaged sources."""
+
+import json
+import os
+import re
+import subprocess
+from urllib.parse import urlsplit
+
+
+PROFILE = "repository.json"
+
+
+def github_origin(url):
+    if url.startswith("git@github.com:"):
+        path = url.removeprefix("git@github.com:")
+    else:
+        remote = urlsplit(url)
+        if remote.scheme not in ("https", "ssh", "git") or remote.hostname != "github.com":
+            raise ValueError("Set GITHUB_REPOSITORY=owner/name for a non-GitHub origin")
+        path = remote.path.removeprefix("/")
+    return path.removesuffix("/").removesuffix(".git")
+
+
+def checkout_repository(source):
+    if "GITHUB_REPOSITORY" in os.environ:
+        return os.environ["GITHUB_REPOSITORY"]
+    # Do not accidentally use a parent repository for an extracted source tree
+    if (source / ".git").exists():
+        result = subprocess.run(
+            ["git", "config", "--local", "--get", "remote.origin.url"],
+            cwd=source,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+        )
+        if result.returncode == 0:
+            return github_origin(result.stdout.strip())
+    raise ValueError("Set GITHUB_REPOSITORY=owner/name or configure a GitHub origin")
+
+
+def release_profile(source):
+    path = source / PROFILE
+    profile = (
+        json.loads(path.read_bytes()) if path.is_file() and not (source / ".git").exists() else {}
+    )
+    if not isinstance(profile, dict):
+        raise ValueError("Expected a repository profile object")
+    # A packaged profile is already bound to its original build
+    if "repo" not in profile:
+        profile["repo"] = checkout_repository(source)
+    repo = profile["repo"]
+    if (
+        not isinstance(repo, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9_.-]+", repo)
+        or repo.split("/")[1] in (".", "..")
+    ):
+        raise ValueError("Expected a GitHub repository in owner/name form")
+    return profile
+
+
+def profile_bytes(profile):
+    return (json.dumps(profile, ensure_ascii=False, indent=2) + "\n").encode("utf-8")

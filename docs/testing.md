@@ -26,6 +26,7 @@ Selected tests in the tools build include the following.
 
 | CTest name | Coverage |
 | --- | --- |
+| `project-identity` | GitHub repository selection, renamed repositories and offline release profiles |
 | `windows-asan-runtime` | Native and cross-hosted LLVM-MinGW DLL layouts, including incomplete installations |
 | `shader-identity` | Cache invalidation for the selected renderer and isolation from test changes |
 | `nso-inspection` | NSO/LZ4/NPDM, malformed inputs, CLI metadata |
