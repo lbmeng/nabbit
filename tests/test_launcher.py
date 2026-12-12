@@ -1,17 +1,21 @@
-"""Exercise package verification and relocation."""
+"""Exercise package verification, preparation cancellation and startup gates."""
 
+import json
+import os
 from pathlib import Path
 import shutil
 from string import Formatter
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from nabbit_tools import i18n
 from nabbit_tools.bundle import Bundle, PATHS
-from nabbit_tools.preparation import atomic_json, file_digest
-from nabbit_tools.process import PreparationError
+from nabbit_tools.launcher import PrepareJob, Settings, installed_release
+from nabbit_tools.preparation import atomic_json, file_digest, read_json
+from nabbit_tools.process import Cancelled, PreparationError
+from prepare_game import PRODUCT_FILES, product_inventory
 
 
 class LauncherLanguageTests(unittest.TestCase):
@@ -130,6 +134,37 @@ class LauncherTests(unittest.TestCase):
         self.manifest = {"schema": 1, "version": "test", "files": files, "paths": PATHS}
         atomic_json(self.package / "bundle.json", self.manifest)
         self.bundle = Bundle(self.package)
+        self.workspace = self.root / "安装 空格"
+        self.release = self.workspace / "releases/test"
+        for name in (*PRODUCT_FILES, "licenses/test.txt"):
+            path = self.release / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"synthetic game input")
+        (self.workspace / "runtime").mkdir()
+        self.active = {
+            "schema": 1,
+            "directory": str(self.release),
+            "files": product_inventory(self.release),
+            "graphics_prepared": True,
+            "graphics": {"runtime": str(self.workspace / "runtime")},
+        }
+        atomic_json(self.workspace / "current-build.json", self.active)
+        self.events = []
+
+    def job(self):
+        return PrepareJob(
+            self.bundle, self.workspace, {"schema": 1, "game": "synthetic"}, self.events.append
+        )
+
+    def run_job(self, action):
+        with (
+            patch("nabbit_tools.launcher.check_space"),
+            patch("nabbit_tools.launcher.run_command", action),
+        ):
+            self.job().run()
+
+    def event(self, **kwargs):
+        return json.dumps(dict(protocol=1, run_id="a" * 32, **kwargs)) + "\n"
 
     def test_package_relocation_and_unexpected_inputs(self):
         destination = self.root / "搬移 空格"
@@ -149,6 +184,104 @@ class LauncherTests(unittest.TestCase):
             atomic_json(self.package / "bundle.json", changed)
             with self.assertRaises(PreparationError):
                 Bundle(self.package)
+
+    def test_moved_installation_accepts_relative_and_legacy_records(self):
+        moved = self.workspace.rename(self.root / "moved installation")
+        expected = moved / "releases" / self.release.name
+        self.assertEqual(Path(installed_release(moved, verify=True)["directory"]), expected)
+        self.active["directory"] = "releases/" + self.release.name
+        self.active["graphics"]["runtime"] = "runtime"
+        atomic_json(moved / "current-build.json", self.active)
+        self.assertEqual(Path(installed_release(moved, verify=True)["directory"]), expected)
+
+    def test_startup_rejects_damage_and_unprepared_release(self):
+        self.assertEqual(installed_release(self.workspace, verify=True), self.active)
+        (self.release / "generated/main.bin").write_bytes(b"broken")
+        with self.assertRaisesRegex(PreparationError, "damaged"):
+            installed_release(self.workspace, verify=True)
+        self.active["graphics_prepared"] = False
+        atomic_json(self.workspace / "current-build.json", self.active)
+        with self.assertRaisesRegex(PreparationError, "complete"):
+            installed_release(self.workspace)
+
+    def test_startup_rejects_external_release_and_supports_cancellation(self):
+        with self.assertRaises(Cancelled):
+            installed_release(
+                self.workspace, verify=True, check=lambda: (_ for _ in ()).throw(Cancelled())
+            )
+        self.active["directory"] = str(self.root)
+        atomic_json(self.workspace / "current-build.json", self.active)
+        with self.assertRaisesRegex(PreparationError, "outside"):
+            installed_release(self.workspace)
+
+    def test_fragmented_progress_requires_completion(self):
+        def command(*args, output, **kwargs):
+            text = self.event(type="task", status="complete")
+            for character in text:
+                output(character)
+
+        self.run_job(command)
+        self.assertEqual(self.events[-1]["status"], "complete")
+        self.run_job(lambda *args, **kwargs: None)
+        self.assertEqual(self.events[-1]["status"], "failed")
+
+    def test_invalid_protocol_does_not_activate(self):
+        for text in ('{"protocol":2}\n', "not JSON\n", self.event(type="task", run="ignored")[:-1]):
+            self.run_job(lambda *args, output, **kwargs: output(text))
+            self.assertEqual(self.events[-1]["status"], "failed")
+            self.assertEqual(read_json(self.workspace / "current-build.json"), self.active)
+
+    def test_cancel_requests_the_running_task_only_once(self):
+        job = self.job()
+
+        def command(*args, output, cancelled, **kwargs):
+            output(self.event(type="task", status="running"))
+            job.cancel()
+            self.assertFalse(cancelled())
+            cancel = self.workspace / "cancel.json"
+            self.assertEqual(read_json(cancel), {"run_id": "a" * 32})
+            original = cancel.stat().st_mtime_ns
+            self.assertFalse(cancelled())
+            self.assertEqual(cancel.stat().st_mtime_ns, original)
+            raise Cancelled("Preparation cancelled")
+
+        with (
+            patch("nabbit_tools.launcher.check_space"),
+            patch("nabbit_tools.launcher.run_command", command),
+        ):
+            job.run()
+        self.assertEqual(self.events[-1]["status"], "cancelled")
+
+    def test_cancel_before_verification_does_not_start_worker(self):
+        job = self.job()
+        job.cancel()
+        with patch("nabbit_tools.launcher.run_command") as command:
+            job.run()
+            command.assert_not_called()
+        self.assertEqual(self.events[-1]["status"], "cancelled")
+
+    def test_package_request_keeps_keys_out_of_manifest(self):
+        request = self.bundle.request(source=self.root / "game.nsp", keys=self.root / "prod.keys")
+        self.assertEqual(request["graphics_sdk"], str(self.package / "runtime/graphics-sdk"))
+        self.assertNotIn("keys", self.bundle.manifest)
+        with self.assertRaises(PreparationError):
+            self.bundle.request(game=self.root, keys=self.root)
+
+    @unittest.skipUnless(os.name == "nt", "Windows settings DLL")
+    def test_native_settings_api_preserves_unrelated_keys(self):
+        library = os.environ.get("NABBIT_TEST_CONFIG")
+        if not library:
+            self.skipTest("Native settings library was not supplied")
+        with patch.dict(os.environ, NABBIT_USER_DIR=str(self.root / "用户 设置")):
+            settings = Settings(SimpleNamespace(verify_file=lambda name: library))
+            self.assertEqual(settings.get("game.language", "auto"), "auto")
+            settings.set("game.language", "zh-Hans")
+            settings.set("launcher.install", str(self.workspace))
+            self.assertEqual(settings.get("game.language"), "zh-Hans")
+            self.assertEqual(settings.get("launcher.install"), str(self.workspace))
+            with self.assertRaises(OSError):
+                settings.set("launcher.install", "invalid\nvalue")
+            self.assertEqual(settings.get("launcher.install"), str(self.workspace))
 
 
 if __name__ == "__main__":

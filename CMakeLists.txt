@@ -71,6 +71,7 @@ if(WIN32)
   include(cmake/HostFiles.cmake)
   include(cmake/HostSettings.cmake)
   include(cmake/ResourceTools.cmake)
+  include(cmake/Launcher.cmake)
 endif()
 
 if(NABBIT_GAME_DIR)
