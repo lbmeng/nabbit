@@ -44,6 +44,10 @@ void nabbit_ui_init_for_preparation(void);
 void nabbit_ui_run(void);
 void nabbit_input_update(uint64_t buttons, const int32_t sticks[4]);
 uint32_t nabbit_input_rumble(void);
+enum { NABBIT_LOCAL_PLAYERS = 4 };
+void nabbit_input_update_player(unsigned player, bool connected, uint64_t buttons,
+                                const int32_t sticks[4]);
+uint32_t nabbit_input_rumble_player(unsigned player);
 float nabbit_applet_audio_gain(void);
 void nabbit_applet_request_exit(void);
 bool nabbit_applet_exit_ready(void);

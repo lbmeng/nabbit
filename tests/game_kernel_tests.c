@@ -283,6 +283,65 @@ static void check_vibration(Cpu *cpu, Service *hid)
     CHECK(nabbit_input_rumble() == 0);
 }
 
+static uint32_t latest_pad_entry(unsigned player)
+{
+    uint32_t ring = 0x03309a28 + player * 0x5000;
+    return ring + 0x20 + (uint32_t)LD64(ring + 16) * 0x30;
+}
+
+static void check_local_players(Cpu *cpu, Service *hid)
+{
+    uint32_t ids = cpu->tpidruro + 0x100;
+    for (unsigned player = 0; player < 4; ++player)
+        ST32(ids + 4 * player, player);
+    IpcReq request = {.cmd = 102, .nx = 1};
+    request.x[0] = (IpcBuf){ids, 16};
+    IpcResp response = {0};
+    hid->handler(hid, &request, &response);
+    CHECK(response.result == 0);
+    call_service(hid, 103, NULL, 0);
+    int32_t sticks[4][4] = {
+        {1, 2, 3, 4}, {100, 200, 300, 400}, {-1, -2, -3, -4}, {32767, -32767, 0, 0}};
+    for (unsigned player = 0; player < 4; ++player) {
+        nabbit_input_update_player(player, true, UINT64_C(1) << player, sticks[player]);
+        CHECK(LD32(0x03309a00 + player * 0x5000) == 1);
+        uint32_t entry = latest_pad_entry(player);
+        CHECK(LD64(entry + 16) == (UINT64_C(1) << player));
+        CHECK(!memcmp(G2H(entry + 24), sticks[player], sizeof sticks[player]));
+        CHECK(LD32(entry + 40) == 3);
+        struct {
+            uint32_t handle;
+            float value[4];
+        } vibration = {3 | player << 8, {(player + 1) * 0.25f, 160, 0, 320}};
+        CHECK(call_service(hid, 201, &vibration, sizeof vibration).result == 0);
+        CHECK(nabbit_input_rumble_player(player)
+              == ((uint32_t)((player + 1) * 0.25f * 65535) << 16));
+    }
+    CHECK(nabbit_input_rumble() == 0x3fff0000);
+    uint32_t right = 0x10303;
+    response = call_service(hid, 200, &right, sizeof right);
+    CHECK(*(uint32_t *)response.data == 1 && *(uint32_t *)(response.data + 4) == 2);
+    nabbit_input_update_player(1, false, UINT64_MAX, sticks[1]);
+    CHECK(LD32(0x0330ea00) == 0 && nabbit_input_rumble_player(1) == 0);
+    uint32_t disconnected = latest_pad_entry(1);
+    CHECK(LD64(disconnected + 16) == 0 && LD32(disconnected + 40) == 0);
+    for (unsigned axis = 0; axis < 4; ++axis)
+        CHECK(LD32(disconnected + 24 + axis * 4) == 0);
+    CHECK(LD64(latest_pad_entry(2) + 16) == 4 && nabbit_input_rumble_player(2) == 0xbfff0000);
+    nabbit_input_update_player(1, true, 0x80, sticks[1]);
+    CHECK(LD32(0x0330ea00) == 1 && nabbit_input_rumble_player(1) == 0);
+    CHECK(LD64(latest_pad_entry(1) + 16) == 0x80);
+    request.x[0].size = 4;
+    hid->handler(hid, &request, &response);
+    nabbit_input_update_player(2, true, UINT64_MAX, sticks[2]);
+    CHECK(LD32(0x03313a00) == 0 && nabbit_input_rumble_player(2) == 0);
+    call_service(hid, 104, NULL, 0);
+    for (unsigned player = 0; player < 4; ++player)
+        CHECK(nabbit_input_rumble_player(player) == 0);
+    nabbit_input_update_player(4, true, 1, sticks[0]);
+    CHECK(nabbit_input_rumble_player(4) == 0);
+}
+
 static void check_input_services(Cpu *cpu)
 {
     Service *hid = service_lookup("hid");
@@ -340,6 +399,7 @@ static void check_input_services(Cpu *cpu)
     call_service(hid, 104, NULL, 0);
     nabbit_input_update(0, sticks);
     CHECK(LD32(pad) == 0);
+    check_local_players(cpu, hid);
 }
 
 static void check_language_and_account(Cpu *cpu)
