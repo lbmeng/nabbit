@@ -12,10 +12,36 @@ from types import SimpleNamespace
 
 from nabbit_tools import i18n
 from nabbit_tools.bundle import Bundle, PATHS
+from nabbit_tools.bundle_build import package_source, stage_source
+from nabbit_tools.identity import PROFILE, profile_bytes
 from nabbit_tools.launcher import PrepareJob, Settings, installed_release
 from nabbit_tools.preparation import atomic_json, file_digest, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from prepare_game import PRODUCT_FILES, product_inventory
+
+
+class BundleBuildTests(unittest.TestCase):
+    @patch.dict(os.environ, GITHUB_REPOSITORY="Example/renamed")
+    def test_staging_uses_the_project_root_and_tracked_sources(self):
+        with tempfile.TemporaryDirectory(prefix="nabbit-stage-") as directory:
+            args = SimpleNamespace(output=Path(directory) / "package", allow_dirty=False)
+            root = Path(__file__).resolve().parents[1]
+            paths = b"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0docs/preparing.md\0"
+            with patch("nabbit_tools.bundle_build.subprocess.run") as git:
+                git.return_value.stdout = b" M CMakeLists.txt\n"
+                with self.assertRaises(PreparationError):
+                    package_source(args)
+                git.return_value.stdout = b""
+                self.assertEqual(package_source(args), root)
+                git.return_value.stdout = paths
+                staged = stage_source(args, root)
+            self.assertTrue((staged / "runtime").is_dir())
+            self.assertTrue((staged / "source/tools/nabbit_tools/bundle_build.py").is_file())
+            self.assertEqual(
+                (staged / "source" / PROFILE).read_bytes(),
+                profile_bytes({"repo": "Example/renamed"}),
+            )
+            self.assertFalse((staged / "source/docs/preparing.md").exists())
 
 
 class LauncherLanguageTests(unittest.TestCase):
