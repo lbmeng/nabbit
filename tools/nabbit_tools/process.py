@@ -155,7 +155,12 @@ def bootstrap():
         if os.getsid(0) != os.getpid():
             return 125
         threading.Thread(target=watch_owner, daemon=True).start()
-    return subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL, shell=False)
+    return subprocess.call(
+        sys.argv[1:],
+        stdin=subprocess.DEVNULL,
+        shell=False,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    )
 
 
 if __name__ == "__main__":

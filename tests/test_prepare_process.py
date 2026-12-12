@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from nabbit_tools.process import Cancelled, CommandFailure, PreparationError, run_command
 
@@ -53,6 +54,22 @@ class ProcessTests(unittest.TestCase):
             self.run_python("print('failure detail'); raise SystemExit(7)", output=output.append)
         self.assertEqual(result.exception.returncode, 7)
         self.assertIn("failure detail", "".join(output))
+
+    @unittest.skipUnless(os.name == "nt", "Windows GUI interpreter")
+    def test_gui_bootstrap_does_not_open_a_console(self):
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        self.assertTrue(pythonw.is_file())
+        code = (
+            "import ctypes; from ctypes import wintypes as w; "
+            "k=ctypes.WinDLL('kernel32'); u=ctypes.WinDLL('user32'); "
+            "k.GetConsoleWindow.restype=w.HWND; u.IsWindowVisible.argtypes=[w.HWND]; "
+            "print(int(bool(u.IsWindowVisible(k.GetConsoleWindow()))))"
+        )
+        command = [sys.executable, "-c", code]
+        output = []
+        with patch("nabbit_tools.process.sys.executable", str(pythonw)):
+            run_command(command, cwd=self.root, output=output.append)
+        self.assertEqual("".join(output).strip(), "0")
 
     @unittest.skipUnless(sys.platform == "linux", "Linux process sessions")
     def test_preparation_starts_in_a_private_session(self):
