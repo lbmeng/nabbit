@@ -1,0 +1,58 @@
+# Nabbit Launcher
+
+Extract the entire launcher package. You do not need to install Python,
+a compiler, CMake, or Nintendo firmware separately.
+
+On Windows x64, run `NabbitLauncher.exe`. Your GPU and driver must support
+Vulkan.
+
+The launcher checks your first preferred Windows display language each
+time it starts. All Chinese variants, including Traditional Chinese, use
+Simplified Chinese. Other languages and unknown settings use English.
+
+The **Game language** setting controls the game text independently.
+Changing it leaves the launcher language unchanged.
+
+1. Select the base game NSP or XCI, an optional update, and your own
+   `prod.keys`. You can also select a game directory that Nabbit has
+   already imported successfully.
+2. Choose an installation directory outside the launcher directory.
+   Allow at least 16 GiB of free space for an imported game or 24 GiB
+   if you start from a package. Nabbit keeps intermediate files so you
+   can resume after a failure.
+3. Choose **Prepare / Retry**. The launcher imports the game, compiles
+   it, and prepares graphics resources for your GPU. The first run can
+   take several minutes, depending on your CPU, storage, and GPU.
+4. When preparation finishes, choose **Start Game**. On later launches,
+   you can start the installed version directly. Use **Prepare / Retry**
+   again if you change the game, update, or driver, or if preparation
+   fails.
+
+You can cancel preparation or close the launcher and wait for the task
+to stop. On the next attempt, Nabbit verifies and reuses completed work.
+Cancellation or failure leaves the last working version in place. Once
+the game starts, you can close the launcher without closing the game.
+
+Shader preparation builds baseline pipelines for the resources it found.
+The game compiles additional pipelines as it encounters new rendering
+states during play.
+
+Select the game language in the launcher. The change takes effect the
+next time you start the game.
+
+By default, Nabbit stores settings, run logs, and saves in
+`%LOCALAPPDATA%\Nabbit`. Set `NABBIT_USER_DIR` to use a separate user
+directory. Preparation logs are in the `logs` subdirectory of the installation
+directory. Use the launcher buttons to open the log and save directories.
+Close the game before backing up your progress.
+
+The package includes specific versions of the build tools and graphics
+libraries. Leave the launcher directory intact. The integrity check
+rejects damaged or unexpected files. Your game files, keys, and saves
+stay on your computer. Nabbit neither uploads them nor includes them in
+the distribution. Third-party licenses are in `licenses` and in the
+corresponding component directories under `runtime` and `source`.
+
+This version is still in development. Testing so far used a GTX 1080.
+Other GPUs and the full game still need testing. Completing graphics
+preparation alone does not verify a full playthrough.

@@ -6,6 +6,14 @@ The repository contains no Nintendo game code, assets, console keys, or
 firmware. Automated tests use synthetic data. Game code is statically
 compiled at build time and runs with user-imported resources.
 
+> **Packaged source**  If you opened `source/README.md` in a launcher bundle,
+> read the top-level `README.md` for setup and launch instructions.
+> The `docs/` links below are relative to a full checkout. The `repo`
+> field in the packaged `repository.json` identifies
+> the GitHub repository for this build.
+> For the matching release, check out the commit identified by the first
+> 12 characters of `version` in `bundle.json`.
+
 | Component | Current scope |
 | --- | --- |
 | Windows game runner | `nabbit-game.exe`: NVN/Vulkan, SDL audio, keyboard/mouse and Xbox PC gamepad input, rumble, local saves |
@@ -15,7 +23,8 @@ compiled at build time and runs with user-imported resources.
 | XCI/NSP import | Base 1.0.0 and update 1.0.2 imported; the update lacks equivalent gameplay validation |
 | CTest | ROM-free instruction, format, kernel, input, save, and graphics-adapter tests |
 
-After importing the game and building, launch the EXE directly.
+Use the [launcher guide](docs/launcher.md) for an offline package.
+For a source build, launch the game executable directly.
 Game text follows the Windows display language unless you save a preference.
 See [game languages](docs/languages.md) for available translations and settings.
 Firmware is optional: the EXE includes a generated MiiModel fallback with
@@ -48,6 +57,7 @@ Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
 to use an existing data directory or copy the files with the game closed.
 
 - [Windows builds and cross-compilation](docs/building.md)
+- [Packaging the offline launcher](docs/releasing.md)
 - [Local game preparation and recovery](docs/preparing.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)
 - [Optional firmware resources and the built-in fallback](docs/firmware.md)

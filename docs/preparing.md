@@ -5,6 +5,9 @@ installation. The worker imports a package or uses an existing import,
 compiles the game and publishes an isolated release. It also prepares
 Vulkan pipelines on the active GPU before activation.
 
+The [launcher package](launcher.md) supplies its own verified development
+tools. For a checkout, use the [build environment](building.md#prerequisites).
+
 ## Direct worker requests
 
 Use the [development environment](building.md#prerequisites). Save one

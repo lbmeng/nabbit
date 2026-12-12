@@ -26,7 +26,7 @@ class BundleBuildTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nabbit-stage-") as directory:
             args = SimpleNamespace(output=Path(directory) / "package", allow_dirty=False)
             root = Path(__file__).resolve().parents[1]
-            paths = b"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0docs/preparing.md\0"
+            paths = b"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0docs/launcher.md\0"
             with patch("nabbit_tools.bundle_build.subprocess.run") as git:
                 git.return_value.stdout = b" M CMakeLists.txt\n"
                 with self.assertRaises(PreparationError):
@@ -41,7 +41,7 @@ class BundleBuildTests(unittest.TestCase):
                 (staged / "source" / PROFILE).read_bytes(),
                 profile_bytes({"repo": "Example/renamed"}),
             )
-            self.assertFalse((staged / "source/docs/preparing.md").exists())
+            self.assertFalse((staged / "source/docs/launcher.md").exists())
 
 
 class LauncherLanguageTests(unittest.TestCase):

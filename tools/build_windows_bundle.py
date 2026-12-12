@@ -1,0 +1,97 @@
+"""Assemble a relocatable Windows launcher with pinned offline build inputs."""
+
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+
+from nabbit_tools.bundle import LAUNCHER, PATHS
+from nabbit_tools.bundle_build import (
+    NSTOOL_REVISION,
+    copy_tree,
+    finish_bundle,
+    package_source,
+    stage_source,
+    version,
+)
+from nabbit_tools.graphics_sdk import verify_sdk
+from nabbit_tools.process import PreparationError
+
+
+VERSIONS = {
+    "python": "3.14.10",
+    "cmake": "4.5.1",
+    "ninja": "1.13.2.git.kitware.jobserver-pipe-1",
+    "capstone": "5.0.9",
+    "lz4": "4.4.5",
+    "llvm_mingw": "20261117",
+    "nstool_source": NSTOOL_REVISION,
+}
+
+
+def build(args):
+    source = package_source(args)
+    if version([args.python_home / "python.exe", "--version"]) != "Python " + VERSIONS["python"]:
+        raise PreparationError("Unexpected Python version")
+    if (
+        version([args.cmake_root / "bin/cmake.exe", "--version"]).splitlines()[0]
+        != "cmake version " + VERSIONS["cmake"]
+    ):
+        raise PreparationError("Unexpected CMake version")
+    if version([args.ninja, "--version"]) != VERSIONS["ninja"]:
+        raise PreparationError("Unexpected Ninja version")
+    compiler = args.toolchain / "bin/x86_64-w64-mingw32-clang.exe"
+    sdk_identity = verify_sdk(args.graphics_sdk, source, compiler)
+    temporary = stage_source(args, source)
+    runtime = temporary / "runtime"
+    copy_tree(args.python_home, runtime / "python")
+    for name in ("capstone", "lz4"):
+        for component in (name, f"{name}-{VERSIONS[name]}.dist-info"):
+            copy_tree(
+                args.python_packages / component, runtime / "python/Lib/site-packages" / component
+            )
+    copy_tree(args.cmake_root, runtime / "cmake")
+    for name in ("bin", "include", "lib", "x86_64-w64-mingw32", "share"):
+        copy_tree(args.toolchain / name, temporary / PATHS["toolchain"] / name)
+    shutil.copy2(args.toolchain / "LICENSE.TXT", temporary / PATHS["toolchain"] / "LICENSE.TXT")
+    copy_tree(args.graphics_sdk, temporary / PATHS["graphics_sdk"])
+    shutil.copy2(args.ninja, temporary / PATHS["ninja"])
+    shutil.copy2(args.nstool, temporary / PATHS["nstool"])
+    shutil.copy2(args.launcher, temporary / LAUNCHER)
+    shutil.copy2(args.config_library, temporary / PATHS["settings"])
+    (temporary / "licenses").mkdir()
+    shutil.copy2(args.ninja_license, temporary / "licenses/Ninja.txt")
+    finish_bundle(args, source, temporary, VERSIONS, sdk_identity)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in (
+        "python-home",
+        "python-packages",
+        "cmake-root",
+        "ninja",
+        "ninja-license",
+        "toolchain",
+        "nstool",
+        "nstool-sources",
+        "graphics-sdk",
+        "launcher",
+        "config-library",
+        "output",
+    ):
+        parser.add_argument("--" + name, type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="create a development package from uncommitted inputs",
+    )
+    args = parser.parse_args()
+    try:
+        build(args)
+    except (OSError, PreparationError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"Launcher package: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

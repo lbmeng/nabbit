@@ -95,6 +95,8 @@ keep standalone scripts able to load their local modules in isolation.
 
 Build the launcher separately when working on its desktop interface.
 The native target also builds the configuration library.
+Use the [directory builder](releasing.md#offline-directory-bundles) to
+assemble the runtime files needed for preparation.
 
 ### Windows
 
