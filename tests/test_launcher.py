@@ -104,6 +104,19 @@ class LauncherLanguageTests(unittest.TestCase):
         with patch.object(i18n, "LANGUAGE", "zh"), patch.dict(i18n.CHINESE, clear=True):
             self.assertEqual(i18n.tr("select_package"), "Select a base game package and prod.keys")
 
+    def test_progress_labels_cover_preparation_events(self):
+        steps = (
+            "check-package import configure compile collect-shaders prepare-graphics publish "
+            "check-game check-build check-source discover-shaders check-toolchain verify-source"
+        ).split()
+        for lang in ("en", "zh"):
+            with patch.object(i18n, "LANGUAGE", lang):
+                for step in steps:
+                    self.assertNotEqual(i18n.event_label("stage", step), step)
+                for status in ("running", "complete", "reused", "failed", "cancelled"):
+                    self.assertNotEqual(i18n.event_label("status", status), status)
+                self.assertEqual(i18n.event_label("stage", "future-stage"), "future-stage")
+
 
 @patch.object(i18n, "LANGUAGE", "en")
 class LauncherTests(unittest.TestCase):

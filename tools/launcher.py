@@ -1,0 +1,393 @@
+"""Windows launcher for a self-contained Nabbit package."""
+
+import ctypes
+import os
+from pathlib import Path
+import queue
+import sys
+import threading
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+# The native bootstrap uses isolated Python, so only add our packaged tools
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nabbit_tools import i18n
+from nabbit_tools.bundle import Bundle
+from nabbit_tools.i18n import event_label, tr
+from nabbit_tools.launcher import (
+    PrepareJob,
+    Settings,
+    installed_release,
+    start_game,
+    user_directory,
+)
+
+
+LANGUAGES = (
+    ("auto", None),
+    ("zh-Hans", "简体中文"),
+    ("zh-Hant", "繁體中文"),
+    ("en-US", "English (US)"),
+    ("en-GB", "English (UK)"),
+    ("ja", "日本語"),
+    ("fr", "Français"),
+    ("fr-CA", "Français (Canada)"),
+    ("de", "Deutsch"),
+    ("it", "Italiano"),
+    ("es", "Español"),
+    ("es-419", "Español (Latinoamérica)"),
+    ("nl", "Nederlands"),
+    ("pt", "Português"),
+    ("ru", "Русский"),
+    ("ko", "한국어"),
+)
+
+
+class Launcher:
+    def __init__(self, root, bundle):
+        self.root, self.bundle = root, bundle
+        self.settings = Settings(bundle)
+        self.events = queue.Queue(maxsize=256)
+        self.job = None
+        self.busy = False
+        self.closing = False
+        self.game = None
+        self.log_path = None
+        self.editable = []
+        root.tk.call("package", "require", "msgcat")
+        root.tk.call("::msgcat::mclocale", "zh_cn" if i18n.LANGUAGE == "zh" else "en")
+        root.title(tr("title"))
+        root.minsize(820, 620)
+        root.geometry("920x700")
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        style = ttk.Style(root)
+        if "vista" in style.theme_names():
+            style.theme_use("vista")
+        if i18n.LANGUAGE == "zh":
+            root.option_add("*Font", "{Microsoft YaHei UI} 10")
+        body = ttk.Frame(root, padding=20)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Nabbit", font=("Segoe UI", 22, "bold")).pack(anchor="w")
+        ttk.Label(body, text=tr("welcome")).pack(anchor="w", pady=(2, 14))
+        self.values = {}
+        inputs = ttk.LabelFrame(body, text=tr("input_locations"), padding=12)
+        inputs.pack(fill="x")
+        inputs.columnconfigure(1, weight=1)
+        self.mode = tk.StringVar(value=self.settings.get("launcher.mode", "package"))
+        if self.mode.get() not in {"package", "game"}:
+            self.mode.set("package")
+        radios = ttk.Frame(inputs)
+        radios.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        for label, value in ((tr("package_mode"), "package"), (tr("imported_mode"), "game")):
+            radio = ttk.Radiobutton(
+                radios, text=label, value=value, variable=self.mode, command=self.update_mode
+            )
+            radio.pack(side="left", padx=(0, 18))
+            self.editable.append(radio)
+        for row, (key, label, directory) in enumerate(
+            (
+                ("source", tr("base_game"), False),
+                ("update", tr("update"), False),
+                ("keys", "prod.keys", False),
+                ("game", tr("imported_game"), True),
+                ("install", tr("installation"), True),
+            ),
+            1,
+        ):
+            value = self.settings.get(
+                "launcher." + key,
+                str(user_directory() / "installation") if key == "install" else "",
+            )
+            self.values[key] = tk.StringVar(value=value)
+            ttk.Label(inputs, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=3)
+            entry = ttk.Entry(inputs, textvariable=self.values[key])
+            entry.grid(row=row, column=1, sticky="ew", padx=(0, 8), pady=3)
+            button = ttk.Button(
+                inputs,
+                text=tr("browse"),
+                command=lambda key=key, directory=directory: self.browse(key, directory),
+            )
+            button.grid(row=row, column=2, pady=3)
+            self.editable.extend((entry, button))
+            self.values[key + "_widgets"] = (entry, button)
+        options = ttk.Frame(body)
+        options.pack(fill="x", pady=12)
+        ttk.Label(options, text=tr("game_language")).pack(side="left")
+        selected = self.settings.get("game.language", "auto")
+        self.language = ttk.Combobox(
+            options,
+            state="readonly",
+            width=24,
+            values=[label or tr("system_default") for _, label in LANGUAGES],
+        )
+        self.language.current(
+            next((i for i, (code, _) in enumerate(LANGUAGES) if code == selected), 0)
+        )
+        self.language.pack(side="left", padx=8)
+        self.language.bind("<<ComboboxSelected>>", self.save_language)
+        ttk.Label(options, text=tr("next_launch")).pack(side="left")
+        controls = ttk.Frame(body)
+        controls.pack(fill="x", pady=(0, 12))
+        self.prepare_button = ttk.Button(controls, text=tr("prepare"), command=self.prepare)
+        self.prepare_button.pack(side="left")
+        self.cancel_button = ttk.Button(
+            controls, text=tr("cancel_preparation"), command=self.cancel, state="disabled"
+        )
+        self.cancel_button.pack(side="left", padx=8)
+        self.play_button = ttk.Button(controls, text=tr("play"), command=self.play)
+        self.play_button.pack(side="left")
+        ttk.Button(
+            controls,
+            text=tr("saves_folder"),
+            command=lambda: self.open_directory(user_directory() / "save"),
+        ).pack(side="right")
+        ttk.Button(
+            controls,
+            text=tr("run_logs"),
+            command=lambda: self.open_directory(user_directory() / "logs"),
+        ).pack(side="right", padx=8)
+        ttk.Button(controls, text=tr("task_logs"), command=self.open_task_log).pack(side="right")
+        self.status = tk.StringVar(value=tr("select_inputs"))
+        ttk.Label(body, textvariable=self.status, wraplength=760).pack(anchor="w")
+        self.progress = ttk.Progressbar(body, mode="determinate", maximum=100)
+        self.progress.pack(fill="x", pady=(8, 12))
+        self.detail = tk.Text(body, height=9, wrap="word", state="disabled", font=("Consolas", 9))
+        self.detail.pack(fill="both", expand=True)
+        self.update_mode()
+        self.refresh_install()
+        root.update_idletasks()
+        width = min(max(920, root.winfo_reqwidth()), root.winfo_screenwidth() - 80)
+        height = min(max(700, root.winfo_reqheight()), root.winfo_screenheight() - 80)
+        root.geometry(f"{width}x{height}")
+        root.after(80, self.drain)
+
+    def browse(self, key, directory):
+        if directory:
+            path = filedialog.askdirectory(
+                parent=self.root, title=tr("choose_folder"), mustexist=key == "game"
+            )
+        else:
+            types = [(tr("game_files"), "*.nsp *.xci"), (tr("all_files"), "*")]
+            if key == "keys":
+                types = [(tr("key_files"), "*.keys"), (tr("all_files"), "*")]
+            path = filedialog.askopenfilename(
+                parent=self.root, title=tr("open_file"), filetypes=types
+            )
+        if path:
+            self.values[key].set(path)
+            if key == "install":
+                self.refresh_install()
+
+    def update_mode(self):
+        for key in ("source", "update", "keys", "game", "install"):
+            enabled = not self.busy and (
+                key == "install" or (key == "game") == (self.mode.get() == "game")
+            )
+            for widget in self.values[key + "_widgets"]:
+                widget.configure(state="normal" if enabled else "disabled")
+
+    def workspace(self):
+        value = self.values["install"].get().strip()
+        if not value or not Path(value).is_absolute():
+            raise ValueError(tr("absolute_install"))
+        return Path(value).resolve()
+
+    def refresh_install(self):
+        ready = False
+        try:
+            installed_release(self.workspace())
+            ready = True
+            self.status.set(tr("ready"))
+        except (OSError, ValueError, RuntimeError):
+            pass
+        if self.game is not None and self.game.poll() is None:
+            ready = False
+        self.play_button.configure(state="normal" if ready and not self.busy else "disabled")
+
+    def save_language(self, event=None):
+        try:
+            index = self.language.current()
+            if index >= 0:
+                self.settings.set("game.language", LANGUAGES[index][0])
+        except Exception as error:
+            self.error(error)
+
+    def set_busy(self, busy):
+        self.busy = busy
+        self.prepare_button.configure(state="disabled" if busy else "normal")
+        self.cancel_button.configure(state="normal" if busy and self.job else "disabled")
+        for widget in self.editable:
+            widget.configure(state="disabled" if busy else "normal")
+        self.update_mode()
+        self.refresh_install()
+
+    def prepare(self):
+        try:
+            workspace = self.workspace()
+            options = {
+                key: self.values[key].get().strip() for key in ("game", "source", "update", "keys")
+            }
+            if self.mode.get() == "game":
+                request = self.bundle.request(game=options["game"])
+            else:
+                request = self.bundle.request(
+                    source=options["source"], update=options["update"], keys=options["keys"]
+                )
+            self.settings.set("launcher.mode", self.mode.get())
+            for key in ("game", "source", "update", "keys", "install"):
+                self.settings.set("launcher." + key, self.values[key].get().strip())
+            self.job = PrepareJob(self.bundle, workspace, request, self.events.put)
+            self.set_busy(True)
+            self.status.set(tr("checking_setup"))
+            self.progress["value"] = 0
+            threading.Thread(target=self.job.run, daemon=True).start()
+        except Exception as error:
+            self.error(error)
+
+    def cancel(self):
+        if self.job:
+            self.job.cancel()
+            self.cancel_button.configure(state="disabled")
+            self.status.set(tr("cancelling_preparation"))
+
+    def play(self):
+        try:
+            workspace = self.workspace()
+        except Exception as error:
+            self.error(error)
+            return
+        self.set_busy(True)
+        self.status.set(tr("starting"))
+
+        def worker():
+            try:
+                game = start_game(workspace)
+                self.events.put({"type": "started", "game": game})
+            except Exception as error:
+                self.events.put({"type": "finished", "status": "failed", "message": str(error)})
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def append(self, text):
+        self.detail.configure(state="normal")
+        self.detail.insert("end", text[-16384:])
+        lines = int(self.detail.index("end-1c").split(".")[0])
+        if lines > 500:
+            self.detail.delete("1.0", f"{lines - 400}.0")
+        self.detail.see("end")
+        self.detail.configure(state="disabled")
+
+    def drain(self):
+        for _ in range(100):
+            try:
+                event = self.events.get_nowait()
+            except queue.Empty:
+                break
+            kind = event.get("type")
+            if kind == "stage":
+                stage = event_label("stage", event.get("stage", tr("preparation")))
+                status = event_label("status", event.get("status", ""))
+                message = tr("stage_status", stage=stage, status=status)
+                self.status.set(message)
+                self.append(message + "\n")
+                self.progress["value"] = 0 if event.get("status") == "running" else 100
+            elif kind == "progress":
+                total, completed = event.get("total", 0), event.get("completed", 0)
+                if total:
+                    self.progress["value"] = min(100, completed * 100 / total)
+                    stage = event_label("stage", event.get("operation", tr("preparation")))
+                    self.status.set(
+                        tr("stage_progress", stage=stage, completed=completed, total=total)
+                    )
+            elif kind == "output":
+                self.append(event.get("text", ""))
+            elif kind == "log":
+                self.log_path = Path(event["path"])
+            elif kind == "error":
+                self.append(event.get("message", tr("preparation_failed")) + "\n")
+            elif kind == "started":
+                self.game = event["game"]
+                self.set_busy(False)
+                self.status.set(tr("started"))
+            elif kind == "finished":
+                self.job = None
+                self.set_busy(False)
+                status = event.get("status")
+                result = {"complete": "prepared", "cancelled": "cancelled"}.get(status, "failed")
+                self.status.set(tr(result))
+                if event.get("message"):
+                    self.append(event["message"] + "\n")
+                if status == "complete":
+                    self.progress["value"] = 100
+            if self.closing and not self.busy:
+                self.root.destroy()
+                return
+        if self.game is not None and self.game.poll() is not None:
+            code = self.game.returncode
+            self.game = None
+            self.refresh_install()
+            if code:
+                self.status.set(tr("exited", code=code))
+        self.root.after(80, self.drain)
+
+    def error(self, error):
+        messagebox.showerror(tr("title"), str(error), parent=self.root)
+
+    def open_directory(self, directory):
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            os.startfile(directory)
+        except Exception as error:
+            self.error(error)
+
+    def open_task_log(self):
+        try:
+            if self.log_path and self.log_path.is_file():
+                os.startfile(self.log_path)
+            else:
+                self.open_directory(self.workspace() / "logs")
+        except Exception as error:
+            self.error(error)
+
+    def close(self):
+        if self.busy:
+            self.closing = True
+            self.cancel()
+        else:
+            self.root.destroy()
+
+
+def main():
+    ctypes.windll.user32.SetProcessDPIAware()
+    root = tk.Tk()
+    root.withdraw()
+    lock = None
+    try:
+        import msvcrt
+
+        user_directory().mkdir(parents=True, exist_ok=True)
+        lock = (user_directory() / "launcher.lock").open("a+b")
+        if not lock.seek(0, os.SEEK_END):
+            lock.write(b"\0")
+            lock.flush()
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise RuntimeError(tr("already_running")) from None
+        bundle = Bundle(Path(__file__).resolve().parents[2])
+        Launcher(root, bundle)
+        root.deiconify()
+        root.mainloop()
+        return 0
+    except Exception as error:
+        messagebox.showerror(tr("title"), str(error), parent=root)
+        return 1
+    finally:
+        if lock:
+            lock.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

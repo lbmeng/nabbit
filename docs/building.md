@@ -4,8 +4,8 @@
 
 Use a separate Ninja build directory for each configuration. Run commands
 from the root of the checkout. Keep local inputs, generated files and
-downloads out of version control. See [building the game](#building-the-game)
-for the optional target that uses an imported directory.
+downloads out of version control. The [game build](#building-the-game)
+uses an imported directory and does not require a launcher build.
 The [preparation worker](preparing.md) can also build and publish a local
 installation directly from your checkout.
 
@@ -15,6 +15,7 @@ installation directly from your checkout.
 | `build/nstool` | Import backend and its dependencies |
 | `build/game` | Static game executable and generated images |
 | `build/asan` | Standalone AddressSanitizer probe |
+| `build/launcher` | Launcher executable before packaging |
 
 ## Prerequisites
 
@@ -89,6 +90,23 @@ git ls-files -z -- 'tests/*.py' 'tools/*.py' | xargs -0 -r ruff check
 To format individual files, run `clang-format -i path/to/file.c` or
 `ruff format path/to/file.py`. Review lint diagnostics separately and
 keep standalone scripts able to load their local modules in isolation.
+
+## Building the launcher
+
+Build the launcher separately when working on its desktop interface.
+The native target also builds the configuration library.
+
+### Windows
+
+```powershell
+cmake -S . -B build/launcher -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Release" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
+  "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
+  "-DBUILD_TESTING=OFF"
+cmake --build build/launcher --target nabbit-launcher --parallel 4
+```
 
 ## Building the import backend
 

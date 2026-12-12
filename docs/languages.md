@@ -1,6 +1,6 @@
 # Game languages
 
-Set `game.language` in `settings.ini` before starting the game.
+Select a language in the launcher. Changes take effect at the next launch.
 
 If you have not saved a preference, **System default** follows the
 Windows display language. Regional date and number formats do not
@@ -11,8 +11,10 @@ supported language.
 
 ## Included translations
 
-The imported game declares the supported languages. The verified
-base 1.0.0 resources contain these 15 language variants:
+The launcher's **Game language** selector has a fixed list of the 15
+choices below plus **System default**. The game checks the saved choice
+against the language mask in `control.nacp` at startup. The base game
+(1.0.0) declares all 15 variants in the table.
 
 | Language | Preference code |
 | --- | --- |
@@ -34,8 +36,8 @@ base 1.0.0 resources contain these 15 language variants:
 
 These use the game's existing text, graphics and fonts. No language pack,
 new translation, firmware installation or rebuilding is needed to switch.
-Brazilian Portuguese is supported only for a build whose game metadata supports
-it; it is absent from the base 1.0.0 resources.
+Brazilian Portuguese (`pt-BR`) is absent from the launcher and the
+base game.
 
 ## Validation status
 

@@ -48,3 +48,8 @@ def tr(key, **values):
     if LANGUAGE == "zh":
         message = CHINESE.get(key, message)
     return message.format(**values)
+
+
+def event_label(kind, code):
+    key = f"{kind}.{code}"
+    return tr(key) if key in ENGLISH else code
