@@ -113,6 +113,7 @@ static void check_rumble(Rumble *record)
 int main(void)
 {
     nabbit_options_load();
+    nabbit_controls_init();
     CHECK(SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"));
     CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD", "Nabbit virtual", true));
     CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD_POSITIONAL", "1", true));

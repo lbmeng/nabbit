@@ -13,6 +13,7 @@ add_library(nabbit-game-graphics OBJECT
   src/game/graphics/cache.c
   src/game/graphics/gamepad.c
   ${NABBIT_DESKTOP_SOURCES}
+  src/game/graphics/controls.c
   src/game/graphics/catalog.c
   src/game/graphics/prepare.c
   src/game/graphics/report_sink_${NABBIT_PLATFORM}.c

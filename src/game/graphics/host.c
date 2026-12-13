@@ -52,6 +52,7 @@ void nabbit_ui_init(void)
     if (!window)
         FATAL("SDL window: %s\n", SDL_GetError());
     update_window_state();
+    nabbit_controls_init();
     nabbit_gamepad_init();
     nabbit_window_controls_init(window, release_game_input);
     atexit(nabbit_gamepad_quit);

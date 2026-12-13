@@ -16,6 +16,10 @@ static void check_button(unsigned bit, SDL_Scancode primary, int secondary)
     bool keys[SDL_SCANCODE_COUNT] = {0};
     int32_t sticks[4];
     uint64_t mask = UINT64_C(1) << bit;
+    CHECK(nabbit_controls_default(bit, 0) == (int)primary);
+    CHECK(nabbit_controls_default(bit, 1) == secondary);
+    CHECK(nabbit_controls_binding(bit, 0) == (int)primary);
+    CHECK(nabbit_controls_binding(bit, 1) == secondary);
     keys[primary] = true;
     CHECK(nabbit_controls_read(keys, 0, true, sticks) == mask);
     if (!secondary)
@@ -48,10 +52,16 @@ static void check_defaults(void)
     check_button(13, SDL_SCANCODE_UP, 0);
     check_button(14, SDL_SCANCODE_RIGHT, 0);
     check_button(15, SDL_SCANCODE_DOWN, 0);
+
+    // Right stick directions have no default keys
+    for (unsigned action = 20; action < 24; ++action)
+        for (unsigned slot = 0; slot < 2; ++slot)
+            CHECK(nabbit_controls_binding(action, slot) == 0);
 }
 
 int main(void)
 {
+    nabbit_controls_init();
     bool keys[SDL_SCANCODE_COUNT] = {0};
     int32_t sticks[4] = {1, 2, 3, 4};
     CHECK(nabbit_controls_read(keys, 0, true, sticks) == 0);
@@ -127,6 +137,37 @@ int main(void)
     keys[SDL_SCANCODE_UNKNOWN] = keys[SDL_SCANCODE_Z] = keys[SDL_SCANCODE_X] = true;
     keys[SDL_SCANCODE_F] = keys[SDL_SCANCODE_G] = keys[SDL_SCANCODE_RSHIFT] = true;
     CHECK(nabbit_controls_read(keys, SDL_BUTTON_X1MASK | SDL_BUTTON_X2MASK, true, sticks) == 0);
+    CHECK(!sticks[0] && !sticks[1] && !sticks[2] && !sticks[3]);
+
+    // Rebinding one slot leaves the other slot and the reset target intact
+    CHECK(nabbit_controls_bind(1, 0, SDL_SCANCODE_Z));
+    CHECK(!nabbit_controls_bind(25, 0, SDL_SCANCODE_Z));
+    CHECK(!nabbit_controls_bind(1, 0, SDL_SCANCODE_COUNT));
+    CHECK(!nabbit_controls_bind(1, 2, -6));
+    CHECK(nabbit_controls_read(keys, 0, true, sticks) == 2);
+    nabbit_controls_init();
+    CHECK(nabbit_controls_binding(1, 0) == SDL_SCANCODE_Z);
+    CHECK(nabbit_controls_binding(1, 1) == SDL_SCANCODE_SPACE);
+    CHECK(nabbit_controls_default(1, 0) == SDL_SCANCODE_K);
+    CHECK(nabbit_controls_read(keys, 0, true, sticks) == 2);
+    CHECK(nabbit_controls_bind(21, 0, -SDL_BUTTON_X1));
+    CHECK(nabbit_controls_read(keys, SDL_BUTTON_X1MASK, true, sticks) == ((UINT64_C(1) << 21) | 2));
+    CHECK(sticks[3] == 32767);
+    CHECK(nabbit_controls_bind(3, 1, SDL_SCANCODE_R));
+    nabbit_controls_init();
+    CHECK(nabbit_controls_binding(3, 0) == SDL_SCANCODE_J);
+    CHECK(nabbit_controls_binding(3, 1) == SDL_SCANCODE_R);
+    memset(keys, 0, sizeof keys);
+    keys[SDL_SCANCODE_R] = true;
+    CHECK(nabbit_controls_read(keys, SDL_BUTTON_MMASK, true, sticks) == 8);
+    CHECK(nabbit_controls_read(keys, 0, true, sticks) == 8);
+    keys[SDL_SCANCODE_R] = false;
+    CHECK(nabbit_controls_read(keys, SDL_BUTTON_MMASK, true, sticks) == 0);
+    CHECK(nabbit_controls_reset());
+    nabbit_controls_init();
+    check_defaults();
+    keys[SDL_SCANCODE_Z] = keys[SDL_SCANCODE_R] = true;
+    CHECK(nabbit_controls_read(keys, SDL_BUTTON_X1MASK, true, sticks) == 0);
     puts("Default controls: movement, walk, chords, alternate bindings and focus checks passed");
     return 0;
 }
