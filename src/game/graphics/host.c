@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "rt.h"
+#include "options.h"
 #include "controls.h"
 #include "gamepad.h"
 #include "window_controls.h"
@@ -28,8 +29,8 @@ static void release_game_input(void)
 {
     int32_t sticks[4] = {0};
     for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player) {
-        nabbit_input_update_player(player, player == 0 || nabbit_gamepad_connected(player), 0,
-                                   sticks);
+        bool keyboard = player + 1 == (unsigned)nabbit_option_get(NABBIT_KEYBOARD_PLAYER);
+        nabbit_input_update_player(player, keyboard || nabbit_gamepad_connected(player), 0, sticks);
         nabbit_gamepad_rumble_player(player, false, 0, SDL_GetTicksNS());
     }
 }
@@ -44,6 +45,7 @@ static SDL_WindowFlags update_window_state(void)
 
 void nabbit_ui_init(void)
 {
+    nabbit_options_load();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         FATAL("SDL initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit", 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
@@ -57,6 +59,7 @@ void nabbit_ui_init(void)
 
 void nabbit_ui_init_for_preparation(void)
 {
+    nabbit_options_load();
     if (!SDL_Init(SDL_INIT_VIDEO))
         FATAL("SDL preparation initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit graphics preparation", 64, 64,
@@ -97,30 +100,32 @@ void nabbit_ui_run(void)
             input_replay_free(replay);
             rt_exit(0);
         }
-        uint64_t buttons = 0;
-        int32_t sticks[4] = {0};
         bool focused = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
-        if (!replay) {
-            buttons = nabbit_controls_read(SDL_GetKeyboardState(NULL),
-                                           SDL_GetMouseState(NULL, NULL), focused, sticks);
-            int32_t pad_sticks[4];
-            uint64_t pad_buttons = nabbit_gamepad_read(focused, pad_sticks);
-            buttons = nabbit_controls_merge(buttons, sticks, pad_buttons, pad_sticks);
-        }
+        uint64_t replay_buttons = 0;
         if (replay) {
-            buttons = input_replay_buttons(replay, g_present_count);
-            if (buttons != previous_buttons)
+            replay_buttons = input_replay_buttons(replay, g_present_count);
+            if (replay_buttons != previous_buttons)
                 LOG("[input] replay frame %llu buttons %#llx\n",
-                    (unsigned long long)g_present_count, (unsigned long long)buttons);
-            previous_buttons = buttons;
+                    (unsigned long long)g_present_count, (unsigned long long)replay_buttons);
+            previous_buttons = replay_buttons;
         }
-        nabbit_input_update(buttons, sticks);
-        nabbit_gamepad_rumble(focused && !replay, nabbit_input_rumble(), SDL_GetTicksNS());
-        for (unsigned player = 1; player < NABBIT_LOCAL_PLAYERS; ++player) {
-            uint64_t held = nabbit_gamepad_read_player(player, focused && !replay, sticks);
-            held |= nabbit_stick_buttons(sticks);
-            nabbit_input_update_player(player, !replay && nabbit_gamepad_connected(player), held,
-                                       sticks);
+        for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player) {
+            uint64_t held = 0;
+            int32_t sticks[4] = {0};
+            bool keyboard = player + 1 == (unsigned)nabbit_option_get(NABBIT_KEYBOARD_PLAYER);
+            bool connected = keyboard || nabbit_gamepad_connected(player);
+            if (replay) {
+                connected = player == 0;
+                held = player == 0 ? replay_buttons : 0;
+            } else {
+                if (keyboard)
+                    held = nabbit_controls_read(SDL_GetKeyboardState(NULL),
+                                                SDL_GetMouseState(NULL, NULL), focused, sticks);
+                int32_t pad_sticks[4];
+                uint64_t buttons = nabbit_gamepad_read_player(player, focused, pad_sticks);
+                held = nabbit_controls_merge(held, sticks, buttons, pad_sticks);
+            }
+            nabbit_input_update_player(player, connected, held, sticks);
             nabbit_gamepad_rumble_player(player, focused && !replay,
                                          nabbit_input_rumble_player(player), SDL_GetTicksNS());
         }

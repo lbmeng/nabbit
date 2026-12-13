@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "gamepad.h"
+#include "options.h"
 
 #define MAX_PADS 8
 typedef struct {
@@ -256,8 +257,9 @@ uint64_t nabbit_gamepad_read_player(unsigned player, bool focused, int32_t stick
         SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX),
         -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY),
     };
+    int deadzone = nabbit_option_get(NABBIT_DEADZONE);
     for (unsigned i = 0; i < 4; ++i) {
-        int value = axes[i] > -3000 && axes[i] < 3000 ? 0 : axes[i];
+        int value = axes[i] > -deadzone && axes[i] < deadzone ? 0 : axes[i];
         sticks[i] = value < -32767 ? -32767 : value > 32767 ? 32767 : value;
     }
     return held;
@@ -280,6 +282,8 @@ void nabbit_gamepad_rumble_player(unsigned player, bool enabled, uint32_t streng
         return;
     if (!enabled)
         strength = 0;
+    unsigned percent = (unsigned)nabbit_option_get(NABBIT_RUMBLE);
+    strength = ((strength >> 16) * percent / 100) << 16 | ((strength & 0xffff) * percent / 100);
     bool wireless = SDL_GetGamepadConnectionState(pad) == SDL_JOYSTICK_CONNECTION_WIRELESS;
     bool change;
     if (!strength || !state->rumble_sent) {

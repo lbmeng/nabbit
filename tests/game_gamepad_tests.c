@@ -3,6 +3,7 @@
 
 #include "graphics/controls.h"
 #include "graphics/gamepad.h"
+#include "options.h"
 
 #define CHECK(value)                                                                 \
     do {                                                                             \
@@ -111,6 +112,7 @@ static void check_rumble(Rumble *record)
 
 int main(void)
 {
+    nabbit_options_load();
     CHECK(SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"));
     CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD", "Nabbit virtual", true));
     CHECK(SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NABBIT_PAD_POSITIONAL", "1", true));
@@ -191,6 +193,22 @@ int main(void)
     clear_pad(first);
 
     check_rumble(&first_rumble);
+    CHECK(nabbit_option_set(NABBIT_DEADZONE, 10000));
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTX, 9000));
+    pump();
+    CHECK(read_pad(sticks) == 0 && sticks[0] == 0);
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTX, 12000));
+    pump();
+    CHECK(read_pad(sticks) == 0 && sticks[0] == 12000);
+    CHECK(nabbit_option_set(NABBIT_DEADZONE, 3000));
+    clear_pad(first);
+    CHECK(nabbit_option_set(NABBIT_RUMBLE, 50));
+    nabbit_gamepad_rumble(true, 0x40002000, UINT64_C(2000000000));
+    CHECK(first_rumble.strength == 0x20001000);
+    CHECK(nabbit_option_set(NABBIT_RUMBLE, 0));
+    nabbit_gamepad_rumble(true, UINT32_MAX, UINT64_C(2000000001));
+    CHECK(first_rumble.strength == 0);
+    CHECK(nabbit_option_set(NABBIT_RUMBLE, 100));
     // Hotplug assigns a stable player without stealing another player's input
     SDL_Joystick *second = attach("Nabbit virtual Xbox two", &second_rumble);
     CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));

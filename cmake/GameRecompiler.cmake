@@ -46,7 +46,7 @@ target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contrac
   -fno-math-errno -Wno-parentheses-equality -Wno-unused-value)
 target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_options(nabbit-game PRIVATE -static "-Wl,--stack,268435456")
-target_link_libraries(nabbit-game PRIVATE bcrypt winpthread nabbit-settings)
+target_link_libraries(nabbit-game PRIVATE bcrypt winpthread nabbit-options)
 include("${CMAKE_SOURCE_DIR}/cmake/GameGraphics.cmake")
 nabbit_add_game_audio()
 option(NABBIT_GAME_ASAN "Instrument game graphics and audio host code with AddressSanitizer" OFF)

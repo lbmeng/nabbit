@@ -28,7 +28,7 @@ get_target_property(NABBIT_RENDERER_SOURCES nabbit-game-graphics SOURCES)
 include("${CMAKE_SOURCE_DIR}/cmake/ShaderIdentity.cmake")
 target_compile_definitions(nabbit-game-graphics PRIVATE "SHADER_ID=\"${NABBIT_SHADER_ID}\"")
 target_compile_options(nabbit-game-graphics PRIVATE -O2 -fno-strict-aliasing -ffp-contract=off)
-target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files SDL3::SDL3-static)
+target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files SDL3::SDL3-static nabbit-options)
 add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)
 target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
 target_link_libraries(nabbit-game PRIVATE "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
