@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "options.h"
 
 typedef struct { int fsr, msaa, loading_indicator, shader_prewarm; } Config;
 extern Config g_config;
@@ -9,7 +10,7 @@ extern volatile float g_preview_box_aspect[4];
 extern volatile uint64_t g_preview_box_present[4], g_preview_cam_present;
 enum { FXAA_ORIGINAL, FXAA_311 };
 enum { HDR_FORMAT_AUTO, HDR_FORMAT_HDR10, HDR_FORMAT_SCRGB };
-static inline int config_live_msaa(void) { return 1; }
+static inline int config_live_msaa(void) { return nabbit_option_get(NABBIT_MSAA); }
 static inline int config_live_vsync(void) { return 1; }
 static inline int config_live_fxaa(void) { return 0; }
 static inline int config_live_fxaa_mode(void) { return FXAA_ORIGINAL; }

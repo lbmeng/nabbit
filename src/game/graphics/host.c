@@ -48,6 +48,7 @@ static SDL_WindowFlags update_window_state(void)
 void nabbit_ui_init(void)
 {
     nabbit_options_load();
+    g_config.msaa = config_live_msaa();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         FATAL("SDL initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit", nabbit_option_get(NABBIT_WINDOW_WIDTH),
@@ -67,6 +68,7 @@ void nabbit_ui_init(void)
 void nabbit_ui_init_for_preparation(void)
 {
     nabbit_options_load();
+    g_config.msaa = config_live_msaa();
     if (!SDL_Init(SDL_INIT_VIDEO))
         FATAL("SDL preparation initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit graphics preparation", 64, 64,

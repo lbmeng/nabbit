@@ -1997,6 +1997,11 @@ static void begin_pass(void) {
             pass_samples = msaa;
             pass_depth = ms_depth_fmt;
             pass_msaa = true;
+            static uint32_t reported_samples;
+            if (!(reported_samples & msaa)) {
+                reported_samples |= msaa;
+                LOG("[vk] scene MSAA %ux active (%ux%u)\n", msaa, minw, minh);
+            }
         }
     }
     for (uint32_t k = 0; k < nviews; k++) {
