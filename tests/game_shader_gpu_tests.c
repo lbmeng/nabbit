@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,7 @@
 #include <shaderc/shaderc.h>
 
 #include "nvn/maxwell/shader.h"
+#include "nvn/vulkan/builtin.h"
 
 #define CHECK(call)                                                                 \
     do {                                                                            \
@@ -160,7 +162,7 @@ static ShaderInfo *texture_shader(uint64_t operation, uint32_t coordinate, uint3
 
 static VkPipeline draw(VkRenderPass pass, VkFramebuffer framebuffer, VkPipelineLayout layout,
                        VkShaderModule vertex, VkShaderModule fragment, VkDescriptorSet set,
-                       uint32_t size, VkSampleCountFlagBits sample_count)
+                       uint32_t size, VkSampleCountFlagBits sample_count, uint32_t set_index)
 {
     VkPipelineShaderStageCreateInfo stages[] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -219,8 +221,8 @@ static VkPipeline draw(VkRenderPass pass, VkFramebuffer framebuffer, VkPipelineL
     vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     if (set)
-        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &set, 0,
-                                NULL);
+        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, set_index, 1,
+                                &set, 0, NULL);
     vkCmdDraw(command, 3, 1, 0, 0);
     vkCmdEndRenderPass(command);
     return pipeline;
@@ -255,6 +257,166 @@ static void readback(VkImage output, VkBuffer buffer)
                             .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1,
                          &host, 0, NULL, 0, NULL);
+}
+
+static void fxaa_probe(VkQueue queue, VkBuffer buffer, float *mapped)
+{
+    const VkFormat format = VK_FORMAT_R32G32B32A32_SFLOAT;
+    VkDeviceMemory input_memory, output_memory;
+    VkImage input =
+        make_image(format, 4, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                   VK_SAMPLE_COUNT_1_BIT, &input_memory);
+    VkImage output =
+        make_image(format, 4, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                   VK_SAMPLE_COUNT_1_BIT, &output_memory);
+    VkImageView views[] = {make_view(input, format), make_view(output, format)};
+    VkSamplerCreateInfo sampler_info = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+                                        .magFilter = VK_FILTER_LINEAR,
+                                        .minFilter = VK_FILTER_LINEAR,
+                                        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                                        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
+    VkSampler sampler;
+    CHECK(vkCreateSampler(device, &sampler_info, NULL, &sampler));
+    VkDescriptorSetLayoutBinding binding = {.binding = 0,
+                                            .descriptorType =
+                                                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                            .descriptorCount = 1,
+                                            .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
+    VkDescriptorSetLayoutCreateInfo set_info = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 1,
+        .pBindings = &binding};
+    VkDescriptorSetLayout set_layout;
+    CHECK(vkCreateDescriptorSetLayout(device, &set_info, NULL, &set_layout));
+    VkPipelineLayoutCreateInfo layout_info = {.sType =
+                                                  VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                                              .setLayoutCount = 1,
+                                              .pSetLayouts = &set_layout};
+    VkPipelineLayout layout;
+    CHECK(vkCreatePipelineLayout(device, &layout_info, NULL, &layout));
+    VkDescriptorPoolSize pool_size = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+    VkDescriptorPoolCreateInfo pool_info = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                                            .maxSets = 1,
+                                            .poolSizeCount = 1,
+                                            .pPoolSizes = &pool_size};
+    VkDescriptorPool pool;
+    CHECK(vkCreateDescriptorPool(device, &pool_info, NULL, &pool));
+    VkDescriptorSetAllocateInfo allocation = {.sType =
+                                                  VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                              .descriptorPool = pool,
+                                              .descriptorSetCount = 1,
+                                              .pSetLayouts = &set_layout};
+    VkDescriptorSet set;
+    CHECK(vkAllocateDescriptorSets(device, &allocation, &set));
+    VkDescriptorImageInfo image_info = {sampler, views[0],
+                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                                  .dstSet = set,
+                                  .descriptorCount = 1,
+                                  .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                  .pImageInfo = &image_info};
+    vkUpdateDescriptorSets(device, 1, &write, 0, NULL);
+    VkAttachmentDescription attachment = {.format = format,
+                                          .samples = VK_SAMPLE_COUNT_1_BIT,
+                                          .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                          .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+                                          .initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                          .finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkAttachmentReference reference = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass = {.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    .colorAttachmentCount = 1,
+                                    .pColorAttachments = &reference};
+    VkRenderPassCreateInfo pass_info = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+                                        .attachmentCount = 1,
+                                        .pAttachments = &attachment,
+                                        .subpassCount = 1,
+                                        .pSubpasses = &subpass};
+    VkRenderPass pass;
+    CHECK(vkCreateRenderPass(device, &pass_info, NULL, &pass));
+    VkFramebufferCreateInfo frame_info = {.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+                                          .renderPass = pass,
+                                          .attachmentCount = 1,
+                                          .pAttachments = &views[1],
+                                          .width = 4,
+                                          .height = 4,
+                                          .layers = 1};
+    VkFramebuffer framebuffer;
+    CHECK(vkCreateFramebuffer(device, &frame_info, NULL, &framebuffer));
+    VkShaderModule vertex = module(
+        "#version 450\nlayout(location=0)out vec2 uv;void main(){"
+        "vec2 p=vec2((gl_VertexIndex<<1)&2,gl_VertexIndex&2);uv=p;gl_Position=vec4(p*2-1,0,1);}",
+        shaderc_vertex_shader);
+    VkShaderModule fragment =
+        module(vk_builtin_source("present.frag.fxaa"), shaderc_fragment_shader);
+    const char *legacy[] = {"fxaa.frag", "fxaa.frag.models"};
+    for (unsigned i = 0; i < 2; ++i) {
+        VkShaderModule original = module(vk_builtin_source(legacy[i]), shaderc_fragment_shader);
+        vkDestroyShaderModule(device, original, NULL);
+    }
+    for (unsigned test = 0; test < 2; ++test) {
+        for (unsigned pixel = 0; pixel < 16; ++pixel) {
+            const float flat[] = {0.125f, 0.5f, 0.75f};
+            for (unsigned channel = 0; channel < 3; ++channel)
+                mapped[4 * pixel + channel] =
+                    test ? (pixel % 4 > pixel / 4 ? 1.0f : 0.0f) : flat[channel];
+            mapped[4 * pixel + 3] = test ? 0.4f : 0.2f + pixel * 0.03f;
+        }
+        start_commands();
+        barrier(input, test ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        VkBufferImageCopy copy = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                  .imageExtent = {4, 4, 1}};
+        vkCmdCopyBufferToImage(command, buffer, input, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                               &copy);
+        barrier(input, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        barrier(output, test ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkPipeline pipeline =
+            draw(pass, framebuffer, layout, vertex, fragment, set, 4, VK_SAMPLE_COUNT_1_BIT, 0);
+        barrier(output, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        copy.bufferOffset = 256;
+        vkCmdCopyImageToBuffer(command, output, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1,
+                               &copy);
+        VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                                .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                                .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
+                             1, &host, 0, NULL, 0, NULL);
+        submit_commands(queue);
+        unsigned blended = 0;
+        for (unsigned pixel = 0; pixel < 16; ++pixel) {
+            for (unsigned channel = 0; channel < 3; ++channel) {
+                float value = mapped[64 + pixel * 4 + channel];
+                assert(isfinite(value) && value >= 0 && value <= 1);
+                if (!test)
+                    assert(fabsf(value - mapped[pixel * 4 + channel]) < 0.00001f);
+                else if (value > 0.001f && value < 0.999f)
+                    ++blended;
+            }
+            assert(mapped[64 + pixel * 4 + 3] == 1.0f);
+        }
+        if (test)
+            assert(blended > 0);
+        vkDestroyPipeline(device, pipeline, NULL);
+    }
+    puts(
+        "GPU readback verified presentation FXAA preserves flat RGB, smooths edges and writes opaque alpha");
+    vkDestroyShaderModule(device, vertex, NULL);
+    vkDestroyShaderModule(device, fragment, NULL);
+    vkDestroyFramebuffer(device, framebuffer, NULL);
+    vkDestroyRenderPass(device, pass, NULL);
+    vkDestroyDescriptorPool(device, pool, NULL);
+    vkDestroyPipelineLayout(device, layout, NULL);
+    vkDestroyDescriptorSetLayout(device, set_layout, NULL);
+    vkDestroySampler(device, sampler, NULL);
+    for (unsigned i = 0; i < 2; ++i)
+        vkDestroyImageView(device, views[i], NULL);
+    vkDestroyImage(device, input, NULL);
+    vkDestroyImage(device, output, NULL);
+    vkFreeMemory(device, input_memory, NULL);
+    vkFreeMemory(device, output_memory, NULL);
 }
 
 static void shared_probe(VkQueue queue, VkBuffer buffer, const uint32_t *mapped)
@@ -757,7 +919,7 @@ int main(void)
                     first ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             VkPipeline pipeline = draw(render_pass, framebuffer, layout, vertex, fragment, set, 1,
-                                       VK_SAMPLE_COUNT_1_BIT);
+                                       VK_SAMPLE_COUNT_1_BIT, 1);
             readback(output, buffer);
             submit_commands(queue);
             for (unsigned i = 0; i < 4; ++i) {
@@ -802,7 +964,7 @@ int main(void)
         start_commands();
         barrier(ms_image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkPipeline fill_pipeline =
-            draw(ms_pass, ms_framebuffer, layout, vertex, fill, VK_NULL_HANDLE, 4, samples);
+            draw(ms_pass, ms_framebuffer, layout, vertex, fill, VK_NULL_HANDLE, 4, samples, 1);
         barrier(ms_image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         submit_commands(queue);
@@ -816,7 +978,7 @@ int main(void)
             barrier(output, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             VkPipeline pipeline = draw(render_pass, framebuffer, layout, vertex, fragment, set, 1,
-                                       VK_SAMPLE_COUNT_1_BIT);
+                                       VK_SAMPLE_COUNT_1_BIT, 1);
             readback(output, buffer);
             submit_commands(queue);
             for (unsigned i = 0; i < 4; ++i) {
@@ -845,6 +1007,7 @@ int main(void)
         surface_probe(queue, buffer, (uint32_t *)mapped);
     else
         puts("Storage-image write-without-format feature unavailable: surface probe skipped");
+    fxaa_probe(queue, buffer, mapped);
     shaderc_compiler_release(compiler);
     vkDestroyShaderModule(device, vertex, NULL);
     vkDestroyFramebuffer(device, framebuffer, NULL);

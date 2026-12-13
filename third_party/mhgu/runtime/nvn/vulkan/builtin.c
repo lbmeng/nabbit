@@ -136,14 +136,23 @@ const char *vk_builtin_source_stage(const char *name, int *stage) {
     // fxaa_311). No sub-pixel blur and edge thresholds of 0.063 / 0.0312: edges smoothed, textures left sharp.
     // "fxaa.frag.models": the same over 3D models menus draw into the finished picture (exec.c models_fxaa_end): luma
     // from the colour, and only the pixels the models changed (binding 1: the picture before them) and their neighbours.
-    if (!strcmp(name, "fxaa.frag") || !strcmp(name, "fxaa.frag.models")) {
+    if (!strcmp(name, "fxaa.frag") || !strcmp(name, "fxaa.frag.models") || !strcmp(name, "present.frag.fxaa")) {
         *stage = STAGE_FRAGMENT;
-        static __thread char buf[6144];
-        snprintf(buf, sizeof buf, "#version 450\n%s%s", name[9] ? "#define MODELS\n" : "",
+        static __thread char buf[8192];
+        bool present = !strcmp(name, "present.frag.fxaa");
+        snprintf(buf, sizeof buf, "#version 450\n%s%s", present ? "#define PRESENT\n" : name[9] ? "#define MODELS\n" : "",
                "layout(set = 0, binding = 0) uniform sampler2D t;\n"
                "layout(location = 0) out vec4 o;\n"
+               "#ifdef PRESENT\n"
+               "layout(location = 0) in vec2 uv;\n"
+               "#define ALPHA(a) 1.0\n"
+               "#else\n"
+               "#define ALPHA(a) (a)\n"
+               "#endif\n"
                "#ifdef MODELS\n"
                "layout(set = 0, binding = 1) uniform sampler2D before;\n"
+               "#endif\n"
+               "#if defined(MODELS) || defined(PRESENT)\n"
                "#define LUMA(c) dot((c).rgb, vec3(0.299, 0.587, 0.114))\n"
                "#else\n"
                "#define LUMA(c) (c).a\n"
@@ -163,8 +172,13 @@ const char *vk_builtin_source_stage(const char *name, int *stage) {
                "    }\n"
                "  if (!changed) discard;\n"
                "#endif\n"
-               "  vec2 rcp = 1.0 / vec2(textureSize(t, 0)), pos = gl_FragCoord.xy * rcp;\n"
-               "#ifdef MODELS\n"
+               "  vec2 rcp = 1.0 / vec2(textureSize(t, 0));\n"
+               "#ifdef PRESENT\n"
+               "  vec2 pos = uv;\n"
+               "#else\n"
+               "  vec2 pos = gl_FragCoord.xy * rcp;\n"
+               "#endif\n"
+               "#if defined(MODELS) || defined(PRESENT)\n"
                "  float lumaM = AT(0, 0), lumaN = AT(0, -1), lumaS = AT(0, 1), lumaW = AT(-1, 0), lumaE = AT(1, 0);\n"
                "#else\n"  // (luma is alpha: two gathers instead of five reads for the pixels that end at the next test)
                "  vec4 se = textureGather(t, pos + 0.5 * rcp, 3), nw = textureGather(t, pos - 0.5 * rcp, 3);\n"
@@ -172,8 +186,8 @@ const char *vk_builtin_source_stage(const char *name, int *stage) {
                "#endif\n"
                "  float rangeMax = max(max(max(lumaN, lumaW), max(lumaE, lumaS)), lumaM);\n"
                "  float range = rangeMax - min(min(min(lumaN, lumaW), min(lumaE, lumaS)), lumaM);\n"
-               "  if (range < max(0.0312, rangeMax * 0.063)) { o = textureLod(t, pos, 0.0); return; }\n"
-               "#ifdef MODELS\n"
+               "  if (range < max(0.0312, rangeMax * 0.063)) { o = textureLod(t, pos, 0.0); o.a = ALPHA(o.a); return; }\n"
+               "#if defined(MODELS) || defined(PRESENT)\n"
                "  float lumaNW = AT(-1, -1), lumaSE = AT(1, 1);\n"
                "#else\n"
                "  float lumaNW = nw.w, lumaSE = se.y;\n"
@@ -205,7 +219,7 @@ const char *vk_builtin_source_stage(const char *name, int *stage) {
                "  float dstN = horzSpan ? pos.x - posN.x : pos.y - posN.y, dstP = horzSpan ? posP.x - pos.x : posP.y - pos.y;\n"
                "  bool goodSpan = ((dstN < dstP ? endN : endP) < 0.0) != (lumaM < lumaHalf);\n"
                "  float offset = (goodSpan ? 0.5 - min(dstN, dstP) / (dstN + dstP) : 0.0) * lengthSign;\n"
-               "  o = vec4(textureLod(t, pos + (horzSpan ? vec2(0.0, offset) : vec2(offset, 0.0)), 0.0).rgb, lumaM);\n"
+               "  o = vec4(textureLod(t, pos + (horzSpan ? vec2(0.0, offset) : vec2(offset, 0.0)), 0.0).rgb, ALPHA(lumaM));\n"
                "}\n");
         return buf;
     }

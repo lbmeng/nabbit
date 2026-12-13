@@ -5314,10 +5314,10 @@ static VkDescriptorSetLayout present_set_layout;
 // PRESENT_COMPOSE: the HDR picture from a graded frame (BT.2020, hdr.c) into the composition image as BT.709 (signed:
 // colours outside BT.709 kept), where the overlay is drawn over it in BT.709. PRESENT_OUT: straight into the HDR10 /
 // scRGB window image (vk_present_draw_hdr). rp: the render pass it is drawn in.
-enum { PRESENT_SDR, PRESENT_COMPOSE, PRESENT_OUT };
+enum { PRESENT_SDR, PRESENT_COMPOSE, PRESENT_OUT, PRESENT_FXAA };
 static VkPipeline present_pipeline(int kind, VkRenderPass rp) {
-    static VkPipeline pp[3];
-    static VkRenderPass made[3];
+    static VkPipeline pp[4];
+    static VkRenderPass made[4];
     if (pp[kind] && made[kind] == rp) return pp[kind];
     VkPipeline *p = &pp[kind];
     VkRenderPass *made_for = &made[kind];
@@ -5334,7 +5334,7 @@ static VkPipeline present_pipeline(int kind, VkRenderPass rp) {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT,
          .module = vk_builtin_shader("present.vert"), .pName = "main"},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-         .module = vk_builtin_shader(kind == PRESENT_OUT ? "present.frag.out" : kind == PRESENT_COMPOSE ? "present.frag.hdr"
+         .module = vk_builtin_shader(kind == PRESENT_FXAA ? "present.frag.fxaa" : kind == PRESENT_OUT ? "present.frag.out" : kind == PRESENT_COMPOSE ? "present.frag.hdr"
                                                                                                     : "present.frag"),
          .pName = "main"}};
     VkPipelineVertexInputStateCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
@@ -5357,6 +5357,7 @@ static VkPipeline present_pipeline(int kind, VkRenderPass rp) {
                                        .pColorBlendState = &cb, .pDynamicState = &dy, .layout = present_layout, .renderPass = rp};
     VK_CHECK(vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &pi, NULL, p));
     *made_for = rp;
+    if (kind == PRESENT_FXAA) LOG("[vk] presentation FXAA pipeline ready\n");
     return *p;
 }
 
@@ -5372,7 +5373,7 @@ static VkImageView raw_view(TexBackend *b) {
 void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, float vw, float vh) {
     if (!b || !b->image || (b->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT)) return;
     bool hdr = vk_hdr_presented_bt2020();
-    VkPipeline p = present_pipeline(hdr ? PRESENT_COMPOSE : PRESENT_SDR, vk_window_pass());
+    VkPipeline p = present_pipeline(hdr ? PRESENT_COMPOSE : nabbit_option_get(NABBIT_FXAA) ? PRESENT_FXAA : PRESENT_SDR, vk_window_pass());
     VkDescriptorSet ds = vk_alloc_set(present_set_layout);
     VkDescriptorImageInfo ii = {vk_default_sampler(true), raw_view(b), VK_IMAGE_LAYOUT_GENERAL};
     VkWriteDescriptorSet w = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = 0, .descriptorCount = 1,
