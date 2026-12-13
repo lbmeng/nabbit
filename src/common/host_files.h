@@ -33,3 +33,9 @@ bool host_replace_file(const HostChar *path, const void *header, size_t prefix, 
                        size_t size);
 
 bool host_native_path(HostChar *out, size_t capacity, const char *path);
+
+// The platform implementation receives a validated leaf name
+bool host_create_subdirectory(const char *name, char *path, size_t capacity);
+
+// Resolve and create one named subdirectory under the shared user root
+bool nabbit_user_subdirectory(const char *name, char *path, size_t capacity);

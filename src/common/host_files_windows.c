@@ -1,5 +1,6 @@
 #include <limits.h>
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 
 #include "host_error.h"
@@ -180,4 +181,26 @@ bool host_native_path(wchar_t *out, size_t capacity, const char *path)
     if (!capacity || capacity > INT_MAX)
         return host_failure(HOST_SMALL);
     return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, out, (int)capacity) > 0;
+}
+
+bool host_create_subdirectory(const char *name, char *path, size_t capacity)
+{
+    wchar_t wide[HOST_PATH_CAP];
+    size_t suffix = *name ? strlen(name) + 1 : 0;
+    if (suffix >= HOST_PATH_CAP)
+        return host_failure(ERROR_FILENAME_EXCED_RANGE);
+    if (!host_user_root(wide, HOST_PATH_CAP - suffix))
+        return false;
+    size_t used = wcslen(wide);
+    if (*name)
+        wide[used++] = L'\\';
+    while (*name)
+        wide[used++] = (unsigned char)*name++;
+    wide[used] = 0;
+    int required = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
+    if (!required || (size_t)required > capacity)
+        return host_failure(HOST_SMALL);
+    if (!host_make_dirs(wide))
+        return false;
+    return WideCharToMultiByte(CP_UTF8, 0, wide, -1, path, (int)capacity, NULL, NULL) != 0;
 }

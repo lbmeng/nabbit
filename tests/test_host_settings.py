@@ -23,6 +23,9 @@ def main():
         setting = user / "settings.ini"
         assert setting.read_bytes() == b"schema=1\ngame.language=zh-Hans\n"
         run("get", "game.language", "zh-Hans")
+        run("directories", "", "")
+        assert (user / "screenshots").is_dir()
+        assert not (user.parent / "escape").exists()
         run("default", "game.language", "ja")
         run("get", "game.language", "zh-Hans")
         run("default", "window.fullscreen", "0")

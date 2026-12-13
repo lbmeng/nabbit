@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "host_files.h"
 #include "settings.h"
 
 #define CHECK(test)                                                                        \
@@ -17,7 +18,22 @@ int main(int argc, char **argv)
 {
     CHECK(argc >= 4);
     char value[NABBIT_SETTING_VALUE_CAP] = "unchanged";
-    if (!strcmp(argv[1], "get")) {
+    if (!strcmp(argv[1], "directories")) {
+        HostChar tiny[2];
+        CHECK(!host_native_path(tiny, 0, "x"));
+        CHECK(!host_native_path(tiny, 1, "x"));
+        CHECK(host_native_path(tiny, 2, "x"));
+        char path[8192] = "unchanged";
+        CHECK(!nabbit_user_subdirectory("../escape", path, sizeof path));
+        CHECK(!strcmp(path, "unchanged"));
+        CHECK(!nabbit_user_subdirectory("screenshots", path, 1));
+        CHECK(!strcmp(path, "unchanged"));
+        CHECK(nabbit_user_subdirectory("screenshots", path, sizeof path));
+        CHECK(strstr(path, "\\screenshots"));
+        wchar_t wide[4096];
+        CHECK(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 4096));
+        CHECK(GetFileAttributesW(wide) & FILE_ATTRIBUTE_DIRECTORY);
+    } else if (!strcmp(argv[1], "get")) {
         CHECK(nabbit_settings_get(argv[2], value, sizeof value));
         CHECK(!strcmp(value, argv[3]));
     } else if (!strcmp(argv[1], "missing")) {
