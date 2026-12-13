@@ -170,8 +170,10 @@ uint32_t vk_tex_texel_size(const TexBackend *b);
 void vk_tex_decode(const TexBackend *b, const uint8_t *blocks, uint32_t w, uint32_t h, uint8_t *out);
 
 TexBackend *vk_tex(NvnTexture *t, bool for_render);  // uploads CPU contents before transferring GPU ownership
-// Resolution scaling (textures.c): b's image is larger than the guest's texture (b->sx / b->sy above 1)
-static inline bool vk_tex_scaled(const TexBackend *b) { return b && b->sx > 1.0f; }
+// Resolution scaling keeps guest coordinates for images of a different size
+static inline bool vk_tex_scaled(const TexBackend *b) {
+    return b && b->sx > 0.0f && b->sy > 0.0f && (b->sx != 1.0f || b->sy != 1.0f);
+}
 static inline float vk_tex_sx(const TexBackend *b) { return b && b->sx > 0.0f ? b->sx : 1.0f; }
 static inline float vk_tex_sy(const TexBackend *b) { return b && b->sy > 0.0f ? b->sy : 1.0f; }
 VkFormat vk_format(uint32_t nvn_format);

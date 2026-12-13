@@ -26,6 +26,17 @@ static SDL_Window *window;
 static SDL_AtomicInt window_away = {1};
 static int exit_code = 1;
 
+static void graphics_options(void)
+{
+    g_config.msaa = config_live_msaa();
+    g_render_host[1] = (uint32_t)nabbit_option_get(NABBIT_RESOLUTION);
+    g_render_host[0] = g_render_host[1] * 16 / 9;
+    g_rscale[0] = (float)g_render_host[0] / (float)g_render_size[0];
+    g_rscale[1] = (float)g_render_host[1] / (float)g_render_size[1];
+    LOG("[graphics] internal resolution %ux%u (guest %ux%u)\n", g_render_host[0], g_render_host[1],
+        g_render_size[0], g_render_size[1]);
+}
+
 static void release_game_input(void)
 {
     int32_t sticks[4] = {0};
@@ -48,7 +59,7 @@ static SDL_WindowFlags update_window_state(void)
 void nabbit_ui_init(void)
 {
     nabbit_options_load();
-    g_config.msaa = config_live_msaa();
+    graphics_options();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         FATAL("SDL initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit", nabbit_option_get(NABBIT_WINDOW_WIDTH),
@@ -68,7 +79,7 @@ void nabbit_ui_init(void)
 void nabbit_ui_init_for_preparation(void)
 {
     nabbit_options_load();
-    g_config.msaa = config_live_msaa();
+    graphics_options();
     if (!SDL_Init(SDL_INIT_VIDEO))
         FATAL("SDL preparation initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit graphics preparation", 64, 64,

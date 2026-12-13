@@ -247,7 +247,7 @@ void vk_defer_view(VkImageView v) { vk_framebuffers_forget_view(v); defer((Dead)
 void vk_defer_framebuffer(VkFramebuffer f) { defer((Dead){.fb = f}); }
 void vk_defer_buffer(VkBuffer b, VmaAllocation mem) { defer((Dead){.buf = b, .mem = mem}); }
 
-// ---- resolution scaling (config.c: g_rscale above 1)
+// ---- resolution scaling (g_rscale maps guest pixels onto host images)
 // The game renders at g_render_size; its screen-sized render targets are made g_rscale times larger here, and exec.c
 // maps the guest's pixel units onto them (viewports, scissors, copies, the shaders' texel coordinates and FragCoord
 // through the rscale table). Scaled: 2D render targets (NVN's COMPRESSIBLE flag, which every target the game makes has
@@ -255,7 +255,7 @@ void vk_defer_buffer(VkBuffer b, VmaAllocation mem) { defer((Dead){.buf = b, .me
 // bloom chain: rounded down, or up). Not the shadow maps (their own sizes) nor the handheld-size twins the game makes
 // at the same storage (1280x720 and its halvings: never rendered to while docked).
 static bool tex_scalable(const NvnTexture *t) {
-    if (g_rscale[0] <= 1.0f && g_rscale[1] <= 1.0f) return false;
+    if (g_rscale[0] == 1.0f && g_rscale[1] == 1.0f) return false;
     if (t->target != 1 || t->samples > 1 || !(t->flags & 8) || !t->width || !t->height) return false;
     for (int k = 0; k < 8; k++) {
         uint32_t m = (1u << k) - 1, w0 = g_render_size[0] >> k, h0 = g_render_size[1] >> k;
