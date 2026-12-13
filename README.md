@@ -39,6 +39,7 @@ Enter opens the game's pause menu. See the
 [default controls](docs/settings.md#default-controls) for the other
 keys and mouse alternatives.
 Press **F11** to toggle borderless fullscreen on the current display.
+Window bounds and fullscreen selection are retained across runs.
 Xbox PC controllers use Switch button positions by default. Press
 LB + RB at the title, move with the left stick or D-pad, use A to jump/back,
 B to confirm, X to run, and Menu to pause. Controllers can be connected

@@ -49,7 +49,9 @@ void nabbit_ui_init(void)
     nabbit_options_load();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         FATAL("SDL initialization: %s\n", SDL_GetError());
-    window = SDL_CreateWindow("Nabbit", 1280, 720, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+    window = SDL_CreateWindow("Nabbit", nabbit_option_get(NABBIT_WINDOW_WIDTH),
+                              nabbit_option_get(NABBIT_WINDOW_HEIGHT),
+                              SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
     if (!window)
         FATAL("SDL window: %s\n", SDL_GetError());
     update_window_state();
