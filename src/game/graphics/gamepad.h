@@ -17,3 +17,7 @@ bool nabbit_gamepad_connected(unsigned player);
 SDL_JoystickID nabbit_gamepad_device(unsigned player);
 unsigned nabbit_gamepad_devices(SDL_JoystickID *ids, unsigned capacity);
 bool nabbit_gamepad_assign(SDL_JoystickID id, unsigned player);
+// -1 selects the default, 0 unbinds, buttons use SDL + 1, triggers use 100/101
+int nabbit_gamepad_binding(SDL_JoystickID id, unsigned action);
+bool nabbit_gamepad_bind(SDL_JoystickID id, unsigned action, int code);
+bool nabbit_gamepad_reset(SDL_JoystickID id);

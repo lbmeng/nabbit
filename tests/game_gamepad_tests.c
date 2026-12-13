@@ -210,6 +210,26 @@ int main(void)
     nabbit_gamepad_rumble(true, UINT32_MAX, UINT64_C(2000000001));
     CHECK(first_rumble.strength == 0);
     CHECK(nabbit_option_set(NABBIT_RUMBLE, 100));
+    SDL_JoystickID first_id = SDL_GetJoystickID(first);
+    CHECK(nabbit_gamepad_bind(first_id, 0, SDL_GAMEPAD_BUTTON_SOUTH + 1));
+    CHECK(nabbit_gamepad_bind(first_id, 1, 0));
+    CHECK(!nabbit_gamepad_bind(first_id, 16, 0));
+    CHECK(!nabbit_gamepad_bind(first_id, 0, 99));
+    CHECK(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    pump();
+    CHECK(read_pad(sticks) == 1);
+    nabbit_gamepad_quit();
+    nabbit_gamepad_init();
+    CHECK(nabbit_gamepad_binding(first_id, 0) == SDL_GAMEPAD_BUTTON_SOUTH + 1);
+    CHECK(read_pad(sticks) == 1);
+    CHECK(nabbit_gamepad_bind(first_id, 0, 100));
+    CHECK(read_pad(sticks) == 0);
+    CHECK(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 32767));
+    pump();
+    CHECK(read_pad(sticks) == 0x101);
+    CHECK(nabbit_gamepad_reset(first_id));
+    CHECK(read_pad(sticks) == 0x102);
+    clear_pad(first);
     // Hotplug assigns a stable player without stealing another player's input
     SDL_Joystick *second = attach("Nabbit virtual Xbox two", &second_rumble);
     CHECK(SDL_SetJoystickVirtualButton(second, SDL_GAMEPAD_BUTTON_EAST, true));

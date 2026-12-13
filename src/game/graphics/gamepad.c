@@ -4,6 +4,7 @@
 // Source: runtime/host_input.c; license: third_party/mhgu/LICENSE
 
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,6 +20,7 @@ typedef struct {
     bool rumble_failed;
     int player;
     char setting_key[NABBIT_SETTING_KEY_CAP];
+    int bindings[16];
 } Pad;
 static Pad pads[MAX_PADS];
 static Pad *players[NABBIT_GAMEPAD_PLAYERS];
@@ -48,6 +50,48 @@ static int preferred_player(const Pad *pad)
         && !text[1])
         return text[0] - '1';
     return -2;
+}
+
+static bool valid_binding(long code)
+{
+    return (code >= -1 && code <= SDL_GAMEPAD_BUTTON_COUNT) || code == 100 || code == 101;
+}
+
+static void load_bindings(Pad *pad)
+{
+    for (unsigned i = 0; i < 16; ++i)
+        pad->bindings[i] = -1;
+    char key[NABBIT_SETTING_KEY_CAP], text[NABBIT_SETTING_VALUE_CAP], *p = text;
+    snprintf(key, sizeof key, "%s.map", pad->setting_key);
+    if (!nabbit_settings_get(key, text, sizeof text))
+        return;
+    int parsed[16];
+    for (unsigned i = 0; i < 16; ++i) {
+        char *end;
+        errno = 0;
+        long code = strtol(p, &end, 10);
+        if (errno || p == end || !valid_binding(code) || *end != (i == 15 ? 0 : ',')) {
+            fprintf(stderr, "[input] invalid gamepad bindings; using defaults\n");
+            return;
+        }
+        parsed[i] = (int)code;
+        p = end + 1;
+    }
+    memcpy(pad->bindings, parsed, sizeof parsed);
+}
+
+static bool save_bindings(Pad *pad, const int selected[16])
+{
+    char key[NABBIT_SETTING_KEY_CAP], text[NABBIT_SETTING_VALUE_CAP];
+    snprintf(key, sizeof key, "%s.map", pad->setting_key);
+    size_t used = 0;
+    for (unsigned i = 0; i < 16; ++i)
+        used +=
+            (size_t)snprintf(text + used, sizeof text - used, "%s%d", i ? "," : "", selected[i]);
+    if (!nabbit_settings_set(key, text))
+        return false;
+    memcpy(pad->bindings, selected, sizeof pad->bindings);
+    return true;
 }
 
 static void stop_pad(Pad *pad)
@@ -84,6 +128,34 @@ static int find_pad(SDL_JoystickID id)
         if (pads[i].pad && SDL_GetGamepadID(pads[i].pad) == id)
             return (int)i;
     return -1;
+}
+
+int nabbit_gamepad_binding(SDL_JoystickID id, unsigned action)
+{
+    int index = find_pad(id);
+    return index >= 0 && action < 16 ? pads[index].bindings[action] : -1;
+}
+
+bool nabbit_gamepad_bind(SDL_JoystickID id, unsigned action, int code)
+{
+    int index = find_pad(id);
+    if (index < 0 || action >= 16 || !valid_binding(code))
+        return false;
+    int next[16];
+    memcpy(next, pads[index].bindings, sizeof next);
+    next[action] = code;
+    return save_bindings(&pads[index], next);
+}
+
+bool nabbit_gamepad_reset(SDL_JoystickID id)
+{
+    int index = find_pad(id);
+    if (index < 0)
+        return false;
+    int next[16];
+    for (unsigned i = 0; i < 16; ++i)
+        next[i] = -1;
+    return save_bindings(&pads[index], next);
 }
 
 static bool assign_pad(SDL_JoystickID id, unsigned player, bool persist)
@@ -175,6 +247,7 @@ static void open_pad(SDL_JoystickID id)
     }
     pads[index] = (Pad){.pad = opened, .opened_ns = SDL_GetTicksNS(), .player = -1};
     device_key(&pads[index]);
+    load_bindings(&pads[index]);
     if (opening_batch)
         return;
     int preferred = preferred_player(&pads[index]);
@@ -332,6 +405,17 @@ uint64_t nabbit_gamepad_read_player(unsigned player, bool focused, int32_t stick
         held |= UINT64_C(1) << 8;
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000)
         held |= UINT64_C(1) << 9;
+    for (unsigned action = 0; action < 16; ++action) {
+        int code = players[player]->bindings[action];
+        if (code < 0)
+            continue;
+        bool active =
+            code >= 100 ? SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER + code - 100) > 8000
+                        : code > 0 && SDL_GetGamepadButton(pad, code - 1);
+        held &= ~(UINT64_C(1) << action);
+        if (active)
+            held |= UINT64_C(1) << action;
+    }
     int axes[] = {
         SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX),
         -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY),
