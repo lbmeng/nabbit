@@ -38,3 +38,5 @@ bool nabbit_option_valid(NabbitOption option, int value);
 bool nabbit_option_set(NabbitOption option, int value);
 void nabbit_audio_device_get(char *name, size_t capacity);
 bool nabbit_audio_device_set(const char *name);
+void nabbit_options_focus(bool focused);
+float nabbit_audio_gain(void);

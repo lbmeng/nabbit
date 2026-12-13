@@ -102,6 +102,7 @@ static void check_decode(void)
 
 int main(void)
 {
+    nabbit_options_load();
     CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, 0x10000, MEM_RESERVE | MEM_COMMIT,
                        PAGE_READWRITE)
           == (void *)(uintptr_t)GUEST_BASE);
@@ -114,6 +115,43 @@ int main(void)
     request.cmd = 8;
     audio_device(NULL, &request, &response);
     CHECK(response.data_size == 4 && *(float *)response.data == volume);
+    CHECK(SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy"));
+    CHECK(audio_start());
+    CHECK(output_channels() == 2);
+    CHECK(nabbit_option_set(NABBIT_AUDIO_CHANNELS, 6));
+    CHECK(output_channels() == 6);
+    float channels[] = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f}, converted[6] = {0};
+    to_device(channels, converted, 1, 6);
+    CHECK(!memcmp(channels, converted, sizeof channels));
+    to_device(channels, converted, 1, 2);
+    CHECK(fabsf(converted[0] - (0.1f + 0.707f * 0.8f + 0.251f * 0.4f)) < 0.0001f);
+    CHECK(fabsf(converted[1] - (0.2f + 0.707f * 0.9f + 0.251f * 0.4f)) < 0.0001f);
+    char name[1024];
+    CHECK(wanted_device(name, sizeof name) == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+    int count = 0;
+    SDL_AudioDeviceID *devices = SDL_GetAudioPlaybackDevices(&count);
+    CHECK(devices && count > 0);
+    CHECK(nabbit_audio_device_set(SDL_GetAudioDeviceName(devices[0])));
+    CHECK(wanted_device(name, sizeof name) == devices[0]);
+    SDL_free(devices);
+    CHECK(nabbit_audio_device_set("Missing test device"));
+    CHECK(wanted_device(name, sizeof name) == 0);
+    CHECK(nabbit_audio_device_set(""));
+    SDL_AudioSpec spec = {SDL_AUDIO_F32, 6, 48000};
+    SDL_AudioStream *stream = open_device("test", wanted_device(name, sizeof name), name, &spec);
+    CHECK(stream);
+    CHECK(nabbit_option_set(NABBIT_VOLUME, 50));
+    apply_gain(stream);
+    CHECK(fabsf(SDL_GetAudioStreamGain(stream) - 0.55f) < 0.0001f);
+    CHECK(nabbit_option_set(NABBIT_BACKGROUND_MUTE, 1));
+    nabbit_options_focus(false);
+    apply_gain(stream);
+    CHECK(SDL_GetAudioStreamGain(stream) == 0);
+    nabbit_options_focus(true);
+    apply_gain(stream);
+    CHECK(fabsf(SDL_GetAudioStreamGain(stream) - 0.55f) < 0.0001f);
+    SDL_DestroyAudioStream(stream);
+    SDL_Quit();
     puts("Audio protocol bounds, PCM channels, ADPCM and device gain checks passed");
     return 0;
 }

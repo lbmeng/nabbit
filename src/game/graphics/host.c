@@ -40,6 +40,7 @@ static SDL_WindowFlags update_window_state(void)
     SDL_WindowFlags flags = SDL_GetWindowFlags(window);
     // SDL window queries stay on the UI thread; the renderer reads the snapshot
     SDL_SetAtomicInt(&window_away, (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0);
+    nabbit_options_focus((flags & SDL_WINDOW_INPUT_FOCUS) != 0);
     return flags;
 }
 

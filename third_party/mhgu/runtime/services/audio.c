@@ -10,6 +10,7 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "audio_validation.h"
+#include "options.h"
 
 // ------------------------------------------------------------------ audren: a CPU mixer modelled on
 // Ryujinx's AudioRenderer (VoiceState / DataSourceHelper / StateUpdater, copies in notes/ryujinx_audio).
@@ -1221,7 +1222,7 @@ static void to_device(const float *sink, float *out, uint32_t n, int channels) {
     }
 }
 
-static int output_channels(void) { return 2; }
+static int output_channels(void) { return nabbit_option_get(NABBIT_AUDIO_CHANNELS); }
 static void apply_gain(SDL_AudioStream *st);
 
 // SDL's audio, started (both services call this). Android: SDL opens AAudio with 20 ms periods unless told otherwise,
@@ -1242,7 +1243,7 @@ static bool audio_start(void) {
 // is plugged in, 0 while it isn't (no fallback to another device: sound comes back when it does). A device plugged
 // in again gets a new id, which is how the polling threads notice it.
 static SDL_AudioDeviceID wanted_device(char *name, size_t size) {
-    if (size) name[0] = 0;
+    nabbit_audio_device_get(name, size);
     if (!*name || !SDL_strcasecmp(name, "Default")) return SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
     int n = 0;
     SDL_AudioDeviceID *ids = SDL_GetAudioPlaybackDevices(&n), id = 0;  // (not the unplugged ones)
@@ -1304,7 +1305,7 @@ static Pacing pacing(Renderer *r, uint32_t N) {
 static void apply_gain(SDL_AudioStream *st) {
     static double env = -1;
     if (env < 0) env = getenv("NABBIT_AUDIO_GAIN") ? atof(getenv("NABBIT_AUDIO_GAIN")) : 1.0;
-    float g = (float)env * (atomic_load(&device_volume) * nabbit_applet_audio_gain());
+    float g = (float)env * (atomic_load(&device_volume) * nabbit_applet_audio_gain() * nabbit_audio_gain());
     if (st && SDL_GetAudioStreamGain(st) != g) SDL_SetAudioStreamGain(st, g);
 }
 

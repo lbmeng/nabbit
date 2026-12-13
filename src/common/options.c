@@ -33,6 +33,7 @@ const NabbitOptionInfo nabbit_option_info[NABBIT_OPTION_COUNT] = {
 static atomic_int values[NABBIT_OPTION_COUNT];
 static HostMutex audio_lock = HOST_MUTEX_INIT;
 static char audio_device[NABBIT_SETTING_VALUE_CAP];
+static atomic_bool host_focused = true;
 
 bool nabbit_option_valid(NabbitOption option, int value)
 {
@@ -119,4 +120,16 @@ bool nabbit_audio_device_set(const char *name)
     memcpy(audio_device, name, strlen(name) + 1);
     host_unlock(&audio_lock);
     return true;
+}
+
+void nabbit_options_focus(bool focused)
+{
+    atomic_store(&host_focused, focused);
+}
+
+float nabbit_audio_gain(void)
+{
+    if (nabbit_option_get(NABBIT_BACKGROUND_MUTE) && !atomic_load(&host_focused))
+        return 0;
+    return (float)nabbit_option_get(NABBIT_VOLUME) / 100;
 }
