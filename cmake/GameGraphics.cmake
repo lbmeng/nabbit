@@ -11,7 +11,7 @@ set(NABBIT_DESKTOP_SOURCES
 
 set(GAME_GRAPHICS_SOURCES)
 foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwell/translate.c
-    vulkan/device.c vulkan/exec.c vulkan/textures.c vulkan/shaders.c vulkan/spirv.c vulkan/vma.cpp)
+    vulkan/device.c vulkan/exec.c vulkan/textures.c vulkan/builtin.c vulkan/shaders.c vulkan/spirv.c vulkan/vma.cpp)
   list(APPEND GAME_GRAPHICS_SOURCES "${GAME_BACKEND}/runtime/nvn/${name}")
 endforeach()
 add_library(nabbit-game-graphics OBJECT
