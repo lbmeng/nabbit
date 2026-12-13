@@ -5,11 +5,22 @@
 #include "options.h"
 #include "settings.h"
 #include "screenshot.h"
+#include "pause.h"
 
 static SDL_Window *target;
 static bool pending;
 static uint64_t geometry_changed;
 static void (*release_controls)(void);
+
+static void toggle_pause(void)
+{
+    if (release_controls)
+        release_controls();
+    bool wanted = nabbit_pause_requested();
+    nabbit_pause_request(wanted ? NABBIT_PAUSE_REASON_MANUAL | NABBIT_PAUSE_REASON_BACKGROUND
+                                : NABBIT_PAUSE_REASON_MANUAL,
+                         !wanted);
+}
 
 static void save_geometry(void)
 {
@@ -96,6 +107,9 @@ void nabbit_window_controls_event(const SDL_Event *event)
         break;
     case SDL_SCANCODE_F12:
         nabbit_screenshot_request();
+        break;
+    case SDL_SCANCODE_PAUSE:
+        toggle_pause();
         break;
     default:
         break;
