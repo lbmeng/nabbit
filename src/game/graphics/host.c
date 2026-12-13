@@ -6,6 +6,7 @@
 #include "controls.h"
 #include "gamepad.h"
 #include "window_controls.h"
+#include "status_ui.h"
 #include "input_replay.h"
 #include "nvn/vulkan/hdr.h"
 
@@ -58,6 +59,8 @@ void nabbit_ui_init(void)
     nabbit_controls_init();
     nabbit_gamepad_init();
     nabbit_window_controls_init(window, release_game_input);
+    nabbit_status_init(window);
+    atexit(nabbit_status_quit);
     atexit(nabbit_gamepad_quit);
 }
 
@@ -98,6 +101,7 @@ void nabbit_ui_run(void)
                 nabbit_applet_request_exit();
         }
         nabbit_window_controls_update();
+        nabbit_status_update(vk_shader_jobs_pending());
         SDL_WindowFlags flags = update_window_state();
         if (nabbit_applet_exit_ready()) {
             nabbit_window_controls_quit();

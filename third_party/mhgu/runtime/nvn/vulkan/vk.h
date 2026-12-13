@@ -205,6 +205,7 @@ int vk_pages_changed(uint64_t addr, uint64_t size, uint32_t since, uint32_t *now
 
 // ---- shaders (shaders.c)
 VkShaderModule vk_compile_glsl(const char *src, int stage, const char *name);  // NULL on failure (logged)
+uint32_t vk_shader_jobs_pending(void);
 VkShaderModule vk_builtin_shader(const char *name);  // internal shaders (clear, present)
 const char *vk_builtin_source(const char *name);     // (the GLSL of one)
 

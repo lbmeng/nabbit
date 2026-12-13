@@ -1,7 +1,11 @@
 include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
 
 set(NABBIT_DESKTOP_SOURCES
-  src/game/graphics/window_controls.c)
+  src/game/graphics/window_controls.c
+  src/game/graphics/gamepad.c
+  src/game/graphics/controls.c
+  src/game/graphics/status_ui.c
+  src/game/graphics/status_overlay_${NABBIT_PLATFORM}.c)
 
 set(GAME_GRAPHICS_SOURCES)
 foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwell/translate.c
@@ -11,9 +15,7 @@ endforeach()
 add_library(nabbit-game-graphics OBJECT
   src/game/graphics/host.c
   src/game/graphics/cache.c
-  src/game/graphics/gamepad.c
   ${NABBIT_DESKTOP_SOURCES}
-  src/game/graphics/controls.c
   src/game/graphics/catalog.c
   src/game/graphics/prepare.c
   src/game/graphics/report_sink_${NABBIT_PLATFORM}.c
@@ -33,7 +35,7 @@ target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files SDL3::SDL3-
 add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)
 target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
 target_link_libraries(nabbit-game PRIVATE "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
-  "${GAME_VULKAN_IMPORT}")
+  "${GAME_VULKAN_IMPORT}" gdi32)
 set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"

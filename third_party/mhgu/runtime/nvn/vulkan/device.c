@@ -24,6 +24,7 @@
 #include "hdr.h"
 #include "vk.h"
 #include "graphics/cache.h"
+#include "graphics/status_ui.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
 #include "second_display.h"
@@ -983,6 +984,7 @@ static void frame_end(const char *shot_path) {
                            .swapchainCount = 1, .pSwapchains = &g_vk.swapchain, .pImageIndices = &img};
     step_begin(STEP_PRESENT);
     VkResult r = vkQueuePresentKHR(g_vk.queue, &pi);
+    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) nabbit_status_presented(plat_now_ns());
     step_end();
     // (Android says SUBOPTIMAL whenever the system turns the image: a new swapchain would be no better. A new
     // window size is caught in frame_begin.)

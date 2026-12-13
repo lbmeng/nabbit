@@ -622,6 +622,7 @@ typedef struct { Job *head, *tail, *lhead, *ltail; pthread_mutex_t lock; pthread
 static JobQueue compile_q = {NULL, NULL, NULL, NULL, PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, false};
 static JobQueue translate_q = {NULL, NULL, NULL, NULL, PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, false};
 static _Atomic uint32_t pending_jobs;
+uint32_t vk_shader_jobs_pending(void) { return atomic_load(&pending_jobs); }
 static _Atomic uint32_t prepared_pipeline_builds;
 
 static void *worker(void *a) {
