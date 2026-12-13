@@ -9,6 +9,7 @@
 
 #include "gamepad.h"
 #include "options.h"
+#include "settings.h"
 
 #define MAX_PADS 8
 typedef struct {
@@ -17,10 +18,37 @@ typedef struct {
     uint32_t rumble_sent;
     bool rumble_failed;
     int player;
+    char setting_key[NABBIT_SETTING_KEY_CAP];
 } Pad;
 static Pad pads[MAX_PADS];
 static Pad *players[NABBIT_GAMEPAD_PLAYERS];
 static bool positional = true;
+static bool opening_batch;
+
+static void device_key(Pad *pad)
+{
+    char guid[33];
+    SDL_GUIDToString(SDL_GetGamepadGUIDForID(SDL_GetGamepadID(pad->pad)), guid, sizeof guid);
+    const char *identity = SDL_GetGamepadSerial(pad->pad);
+    if (!identity || !*identity)
+        identity = SDL_GetGamepadPath(pad->pad);
+    if (!identity || !*identity)
+        identity = SDL_GetGamepadName(pad->pad);
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (const unsigned char *p = (const unsigned char *)(identity ? identity : ""); *p; ++p)
+        hash = (hash ^ *p) * UINT64_C(1099511628211);
+    snprintf(pad->setting_key, sizeof pad->setting_key, "input.pad.%s.%016llx", guid,
+             (unsigned long long)hash);
+}
+
+static int preferred_player(const Pad *pad)
+{
+    char text[16];
+    if (nabbit_settings_get(pad->setting_key, text, sizeof text) && text[0] >= '0' && text[0] <= '4'
+        && !text[1])
+        return text[0] - '1';
+    return -2;
+}
 
 static void stop_pad(Pad *pad)
 {
@@ -58,15 +86,43 @@ static int find_pad(SDL_JoystickID id)
     return -1;
 }
 
-bool nabbit_gamepad_assign(SDL_JoystickID id, unsigned player)
+static bool assign_pad(SDL_JoystickID id, unsigned player, bool persist)
 {
     int index = find_pad(id);
     if (index < 0 || player >= NABBIT_GAMEPAD_PLAYERS)
         return false;
     Pad *pad = &pads[index], *previous = players[player];
-    if (pad == previous)
-        return true;
+    bool unchanged = pad == previous;
+    if (unchanged)
+        previous = NULL;
     int old_player = pad->player;
+    if (persist) {
+        bool distinguishable = true;
+        for (unsigned i = 0; i < MAX_PADS; ++i)
+            if (pads[i].pad && &pads[i] != pad && !strcmp(pads[i].setting_key, pad->setting_key))
+                distinguishable = false;
+        if (previous)
+            for (unsigned i = 0; i < MAX_PADS; ++i)
+                if (pads[i].pad && &pads[i] != previous
+                    && !strcmp(pads[i].setting_key, previous->setting_key))
+                    distinguishable = false;
+        if (distinguishable) {
+            char selection[2] = {(char)('1' + player), 0},
+                 old_selection[2] = {(char)('1' + old_player), 0};
+            NabbitSetting changes[] = {
+                {pad->setting_key, selection},
+                {previous ? previous->setting_key : "", old_selection},
+            };
+            if (!nabbit_settings_set_many(changes, previous ? 2 : 1)) {
+                SDL_SetError("Cannot save controller assignment");
+                return false;
+            }
+        } else
+            fprintf(stderr,
+                    "[input] indistinguishable controllers: assignment lasts until disconnect\n");
+    }
+    if (unchanged)
+        return true;
     stop_pad(pad);
     if (previous) {
         stop_pad(previous);
@@ -83,11 +139,16 @@ bool nabbit_gamepad_assign(SDL_JoystickID id, unsigned player)
     return true;
 }
 
+bool nabbit_gamepad_assign(SDL_JoystickID id, unsigned player)
+{
+    return assign_pad(id, player, true);
+}
+
 static void join_pad(SDL_JoystickID id)
 {
     for (unsigned player = 0; player < NABBIT_GAMEPAD_PLAYERS; ++player)
         if (!players[player]) {
-            nabbit_gamepad_assign(id, player);
+            assign_pad(id, player, false);
             return;
         }
 }
@@ -113,7 +174,14 @@ static void open_pad(SDL_JoystickID id)
         return;
     }
     pads[index] = (Pad){.pad = opened, .opened_ns = SDL_GetTicksNS(), .player = -1};
-    join_pad(id);
+    device_key(&pads[index]);
+    if (opening_batch)
+        return;
+    int preferred = preferred_player(&pads[index]);
+    if (preferred >= 0 && !players[preferred])
+        assign_pad(id, (unsigned)preferred, false);
+    else if (preferred != -1)
+        join_pad(id);
     if (pads[index].player < 0)
         log_pad(id, "gamepad open (waiting for a free player)");
 }
@@ -149,8 +217,21 @@ void nabbit_gamepad_init(void)
     positional = !mode || atoi(mode) != 0;
     int count = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    opening_batch = true;
     for (int i = 0; i < count; ++i)
         open_pad(ids[i]);
+    opening_batch = false;
+    // Restore explicit choices before automatically filling unused players
+    for (unsigned i = 0; i < MAX_PADS; ++i) {
+        if (!pads[i].pad || pads[i].player >= 0)
+            continue;
+        int preferred = preferred_player(&pads[i]);
+        if (preferred >= 0 && !players[preferred])
+            assign_pad(SDL_GetGamepadID(pads[i].pad), (unsigned)preferred, false);
+    }
+    for (unsigned i = 0; i < MAX_PADS; ++i)
+        if (pads[i].pad && pads[i].player < 0 && preferred_player(&pads[i]) != -1)
+            join_pad(SDL_GetGamepadID(pads[i].pad));
     SDL_free(ids);
 }
 

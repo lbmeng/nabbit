@@ -270,6 +270,11 @@ int main(void)
     nabbit_gamepad_quit();
     CHECK(first_rumble.strength == 0 && third_rumble.strength == 0 && fourth_rumble.strength == 0);
     nabbit_gamepad_init();
+    CHECK(nabbit_gamepad_device(1) == SDL_GetJoystickID(first));
+    CHECK(nabbit_gamepad_assign(SDL_GetJoystickID(first), 0));
+    nabbit_gamepad_quit();
+    nabbit_gamepad_init();
+    CHECK(nabbit_gamepad_device(0) == SDL_GetJoystickID(first));
     detach(first);
     detach(third);
     detach(fourth);
