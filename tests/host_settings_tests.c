@@ -44,6 +44,20 @@ int main(int argc, char **argv)
         CloseHandle(file);
     } else if (!strcmp(argv[1], "default")) {
         CHECK(nabbit_settings_set_default(argv[2], argv[3]));
+    } else if (!strcmp(argv[1], "batch")) {
+        NabbitSetting changes[] = {{"batch.first", "1"}, {"batch.second", "2"}};
+        CHECK(nabbit_settings_set_many(changes, 2));
+        changes[0].value = "changed";
+        changes[1].key = "invalid key";
+        CHECK(!nabbit_settings_set_many(changes, 2));
+        CHECK(nabbit_settings_get("batch.first", value, sizeof value) && !strcmp(value, "1"));
+        changes[1].key = "batch.first";
+        CHECK(!nabbit_settings_set_many(changes, 2));
+        CHECK(!nabbit_settings_set_many(NULL, 0));
+        changes[1].key = "batch.second";
+        CHECK(nabbit_settings_set_many(changes, 2));
+        CHECK(nabbit_settings_get("batch.first", value, sizeof value) && !strcmp(value, "changed"));
+        CHECK(nabbit_settings_get("batch.second", value, sizeof value) && !strcmp(value, "2"));
     } else if (!strcmp(argv[1], "many")) {
         for (unsigned i = 0; i < 24; ++i) {
             snprintf(value, sizeof value, "%u", i);

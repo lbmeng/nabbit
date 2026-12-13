@@ -177,10 +177,18 @@ static bool write_document(const HostChar *path, const Document *doc)
     return ok;
 }
 
-static bool update(const char *key, const char *value, bool only_missing)
+static bool update(const NabbitSetting *changes, size_t count, bool only_missing)
 {
-    if (!valid_key(key) || !strcmp(key, "schema") || !valid_value(value))
+    if (!changes || !count || count > ENTRY_CAP)
         return host_failure(HOST_INVALID);
+    for (size_t i = 0; i < count; ++i) {
+        if (!valid_key(changes[i].key) || !strcmp(changes[i].key, "schema")
+            || !valid_value(changes[i].value))
+            return host_failure(HOST_INVALID);
+        for (size_t j = 0; j < i; ++j)
+            if (!strcmp(changes[i].key, changes[j].key))
+                return host_failure(HOST_INVALID);
+    }
     HostChar root[HOST_PATH_CAP], path[HOST_PATH_CAP], lock_path[HOST_PATH_CAP];
     if (!host_user_root(root, HOST_PATH_CAP - 32) || !host_make_dirs(root)
         || !host_child_path(path, HOST_PATH_CAP, root, HOST_PATH(NABBIT_SETTINGS_FILE))
@@ -191,17 +199,20 @@ static bool update(const char *key, const char *value, bool only_missing)
         return false;
     Document *doc = malloc(sizeof *doc);
     bool ok = doc ? read_document(path, doc) : host_failure(HOST_NO_MEMORY);
-    if (ok) {
-        size_t index = find(doc, key);
+    bool changed = false;
+    for (size_t i = 0; ok && i < count; ++i) {
+        size_t index = find(doc, changes[i].key);
         if (index == ENTRY_CAP)
             ok = host_failure(HOST_TOO_LARGE);
         else if (!only_missing || index == doc->count) {
             if (index == doc->count)
                 ++doc->count;
-            doc->entries[index] = (Entry){key, value};
-            ok = write_document(path, doc);
+            doc->entries[index] = (Entry){changes[i].key, changes[i].value};
+            changed = true;
         }
     }
+    if (ok && changed)
+        ok = write_document(path, doc);
     unsigned long error = host_error_code();
     free(doc);
     host_close_file(lock);
@@ -212,10 +223,15 @@ static bool update(const char *key, const char *value, bool only_missing)
 
 bool nabbit_settings_set(const char *key, const char *value)
 {
-    return update(key, value, false);
+    return update(&(NabbitSetting){key, value}, 1, false);
+}
+
+bool nabbit_settings_set_many(const NabbitSetting *changes, size_t count)
+{
+    return update(changes, count, false);
 }
 
 bool nabbit_settings_set_default(const char *key, const char *value)
 {
-    return update(key, value, true);
+    return update(&(NabbitSetting){key, value}, 1, true);
 }

@@ -33,6 +33,7 @@ def main():
         run("set", "game.language", "en-US")
         run("get", "future.option", "retained=value#semicolon;")
         run("get", "audio.device", "")
+        run("batch", "", "")
         before = setting.read_bytes()
         for key, value in (
             ("../outside", "x"),

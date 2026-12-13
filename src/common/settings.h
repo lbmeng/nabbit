@@ -12,6 +12,10 @@ enum { NABBIT_SETTING_KEY_CAP = 64, NABBIT_SETTING_VALUE_CAP = 1024 };
 // Missing keys report ERROR_NOT_FOUND; unsupported schemas cannot be modified
 bool nabbit_settings_get(const char *key, char *value, size_t capacity);
 bool nabbit_settings_set(const char *key, const char *value);
+typedef struct {
+    const char *key, *value;
+} NabbitSetting;
+bool nabbit_settings_set_many(const NabbitSetting *changes, size_t count);
 
 // Initialize a missing key without replacing another process's selection
 bool nabbit_settings_set_default(const char *key, const char *value);
