@@ -13,6 +13,16 @@
     } while (0)
 
 pthread_mutex_t g_klock = PTHREAD_MUTEX_INITIALIZER;
+static Renderer *tick_renderer;
+static bool pause_audio;
+bool nabbit_pause_held(void)
+{
+    return pause_audio;
+}
+uint64_t nabbit_pause_clock_ns(void)
+{
+    return plat_now_ns();
+}
 void rt_fatal_trace(void)
 {
     abort();
@@ -28,12 +38,13 @@ uint64_t plat_now_ns(void)
 void plat_sleep_until_ns(uint64_t deadline)
 {
     (void)deadline;
-    abort();
+    CHECK(tick_renderer);
 }
 void kernel_signal(KEvent *event)
 {
     (void)event;
-    abort();
+    CHECK(tick_renderer);
+    tick_renderer->quit = true;
 }
 KEvent *kernel_create_event_pair(uint32_t *write, uint32_t *read)
 {
@@ -108,6 +119,17 @@ int main(void)
           == (void *)(uintptr_t)GUEST_BASE);
     check_buffers();
     check_decode();
+    Renderer paused = {.sample_count = 16,
+                       .sample_rate = 48000,
+                       .elapsed_frames = 7,
+                       .lock = PTHREAD_MUTEX_INITIALIZER};
+    pause_audio = true;
+    tick_renderer = &paused;
+    renderer_tick(&paused);
+    CHECK(paused.elapsed_frames == 7);
+    pthread_mutex_destroy(&paused.lock);
+    tick_renderer = NULL;
+    pause_audio = false;
     IpcResp response = {0};
     float volume = 1.1f;
     IpcReq request = {.cmd = 7, .data = (const uint8_t *)&volume, .data_size = 4};

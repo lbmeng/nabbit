@@ -15,3 +15,6 @@ set(NABBIT_HOST_SOURCES
   src/game/input.c
   "${GAME_BACKEND}/runtime/kernel.c"
   "${GAME_BACKEND}/runtime/ipc.c")
+
+add_library(nabbit-pause STATIC src/game/pause.c)
+target_include_directories(nabbit-pause PRIVATE src/game "${GAME_GENERATED}" "${GAME_BACKEND}/runtime")

@@ -6,6 +6,7 @@
 
 #include "../kernel.h"
 #include "nvn.h"
+#include "pause.h"
 
 static uint64_t next_debug_id = 1;
 static pthread_mutex_t texture_lifetime_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -744,6 +745,8 @@ NVN(nvnQueueAcquireTexture) {
     w->next = (w->next + 1) % (w->active ? w->active : 1);
     RET(0);
 }
+static void paused_present(void *texture) { backend_present(texture); }
+
 NVN(nvnQueuePresentTexture) {
     NvnWindow *w = HOST(NvnWindow, A(1));
     int i = (int)A(2);
@@ -751,8 +754,7 @@ NVN(nvnQueuePresentTexture) {
     NvnTexture *t = HOST(NvnTexture, w->textures[i]);
     plat_sleep_until_ns(present_deadline(&w->clock, plat_now_ns(), w->interval));
     backend_present(t);
-    // Pause/Suspend: the game held here, the picture shown again (not given to the plugins again: they would draw
-    // into it once more each time)
+    nabbit_pause_frame(nabbit_save_busy(), paused_present, t);
 }
 
 // ================================================================== small state objects

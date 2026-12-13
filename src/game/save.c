@@ -7,7 +7,7 @@
 
 extern const uint8_t nabbit_user_id[16];
 
-static unsigned open_files;
+static unsigned open_files, open_writers;
 static bool dirty;
 static pthread_mutex_t save_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -15,6 +15,14 @@ typedef struct {
     SaveHandle handle;
     uint32_t mode;
 } SaveFile;
+
+bool nabbit_save_busy(void)
+{
+    pthread_mutex_lock(&save_lock);
+    bool busy = dirty || open_writers;
+    pthread_mutex_unlock(&save_lock);
+    return busy;
+}
 
 uint64_t save_read_generation(SaveHandle file, char name[SAVE_GENERATION_CAP])
 {
@@ -76,6 +84,8 @@ static void file_close(Service *service)
         FATAL("cannot flush save file\n");
     save_close(file->handle);
     --open_files;
+    if (file->mode & 2)
+        --open_writers;
     pthread_mutex_unlock(&save_lock);
     free(file);
 }
@@ -205,6 +215,8 @@ static void filesystem_request(Service *service, IpcReq *req, IpcResp *resp)
             FATAL("cannot allocate save file state\n");
         *file = (SaveFile){handle, mode};
         ++open_files;
+        if (mode & 2)
+            ++open_writers;
         Service *object = service_new("IFile(save)", file_request, file);
         object->on_close = file_close;
         ipc_return_object(resp, object);

@@ -10,6 +10,7 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "audio_validation.h"
+#include "pause.h"
 #include "options.h"
 
 // ------------------------------------------------------------------ audren: a CPU mixer modelled on
@@ -1365,7 +1366,7 @@ static void *renderer_tick(void *arg) {
         }
         int64_t queued = r->stream && r->vt ? queued_frames(r) : -1;
         pthread_mutex_lock(&r->lock);
-        bool held = false;  // (Pause/Suspend: silence, every voice where it is until the game runs again)
+        bool held = nabbit_pause_held();
         if (r->state == 0 && !held) {
             double t0 = r->vt ? now_ms() : 0;
             render_frame(r, sink);
@@ -1953,11 +1954,19 @@ static void audout_open(AudioOut *a, SDL_AudioDeviceID dev, const char *name) {
     a->target = 2 * dev_frames * 2 * (int)a->channels;
 }
 
+static void audout_pause(AudioOut *a) {
+    if (!nabbit_pause_held()) return;
+    if (a->stream) SDL_PauseAudioStreamDevice(a->stream);
+    while (nabbit_pause_held() && !a->quit) SDL_Delay(5);
+    if (a->stream) SDL_ResumeAudioStreamDevice(a->stream);
+}
+
 static void *audout_thread(void *arg) {
     AudioOut *a = arg;
     uint32_t ch = a->channels ? a->channels : 2;
     uint64_t dev_poll = plat_now_ns() + DEVICE_POLL_NS;
     while (!a->quit) {
+        audout_pause(a);
         if (a->output && plat_now_ns() >= dev_poll) {  // [Audio] Device changed, or the chosen device (un)plugged
             char name[256];
             SDL_AudioDeviceID dev = wanted_device(name, sizeof name);
@@ -1974,12 +1983,15 @@ static void *audout_thread(void *arg) {
         if (a->stream) {
             apply_gain(a->stream);
             if (data) SDL_PutAudioStreamData(a->stream, (const void *)G2H((uint32_t)data), (int)size);
-            while (SDL_GetAudioStreamQueued(a->stream) > target && !a->quit) { struct timespec ts = {0, 1000000}; nanosleep(&ts, NULL); }
+            while (SDL_GetAudioStreamQueued(a->stream) > target && !a->quit) {
+                audout_pause(a);
+                SDL_Delay(1);
+            }
         } else {
-            uint64_t ns = frames * 1000000000ull / (a->rate ? a->rate : 48000);
-            struct timespec ts = {(time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull)};
-            nanosleep(&ts, NULL);
+            uint64_t end = nabbit_pause_clock_ns() + frames * 1000000000ull / (a->rate ? a->rate : 48000);
+            while (!a->quit && (nabbit_pause_held() || nabbit_pause_clock_ns() < end)) SDL_Delay(1);
         }
+        audout_pause(a);
         if (a->wav && data) { fwrite((const void *)G2H((uint32_t)data), 1, size, a->wav); a->wav_bytes += (uint32_t)size; }
         pthread_mutex_lock(&a->lock);
         if (a->queued && a->tags[0] == tag) {

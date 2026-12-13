@@ -88,16 +88,19 @@ int main(int argc, char **argv)
     memcpy(identity + 16, nabbit_user_id, 16);
     IpcReq request = {.data = identity, .data_size = sizeof identity};
     Service *fs = nabbit_open_save(&request);
+    CHECK(!nabbit_save_busy());
     for (unsigned i = 0; i < 2; ++i) {
         const char *name = i ? "/two.dat" : "/one.dat";
         if (!strcmp(argv[2], "create")) {
             uint64_t create[] = {0, 4};
             CHECK(call(fs, 0, create, sizeof create, name).result == 0);
             Service *file = open_file(fs, name, 3);
+            CHECK(nabbit_save_busy());
             ST32(0x2000, 0x12345678 + i);
             CHECK(transfer(file, true, 0, 4).result == 0);
             CHECK(call(fs, 10, NULL, 0, NULL).result == (2 | 6457 << 9));
             close_file(file);
+            CHECK(nabbit_save_busy());
         } else if (!strcmp(argv[2], "rollback")) {
             Service *file = open_file(fs, name, 3);
             ST32(0x2000, 0xdeadbeef);
@@ -105,6 +108,7 @@ int main(int argc, char **argv)
             close_file(file);
         } else {
             Service *file = open_file(fs, name, 1);
+            CHECK(!nabbit_save_busy());
             CHECK(transfer(file, false, 0, 4).result == 0);
             CHECK(LD32(0x2000) == 0x12345678 + i);
             IpcResp response = transfer(file, false, 3, 9);
@@ -113,8 +117,14 @@ int main(int argc, char **argv)
             close_file(file);
         }
     }
-    if (!strcmp(argv[2], "create"))
+    if (!strcmp(argv[2], "create")) {
         CHECK(call(fs, 10, NULL, 0, NULL).result == 0);
+        CHECK(!nabbit_save_busy());
+        Service *file = open_file(fs, "/one.dat", 2);
+        CHECK(nabbit_save_busy());
+        close_file(file);
+        CHECK(!nabbit_save_busy());
+    }
     static const char *bad[] = {"/../outside", "/a/../../outside", "/a\\b", "/C:other", "/NUL",
                                 "/a."};
     for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i)
