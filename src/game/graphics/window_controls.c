@@ -4,6 +4,7 @@
 #include "window_controls.h"
 #include "options.h"
 #include "settings.h"
+#include "screenshot.h"
 
 static SDL_Window *target;
 static bool pending;
@@ -89,8 +90,16 @@ void nabbit_window_controls_event(const SDL_Event *event)
     if (event->type != SDL_EVENT_KEY_DOWN || event->key.repeat
         || event->key.windowID != SDL_GetWindowID(target))
         return;
-    if (event->key.scancode == SDL_SCANCODE_F11)
+    switch (event->key.scancode) {
+    case SDL_SCANCODE_F11:
         pending = !pending;
+        break;
+    case SDL_SCANCODE_F12:
+        nabbit_screenshot_request();
+        break;
+    default:
+        break;
+    }
 }
 
 void nabbit_window_controls_update(void)

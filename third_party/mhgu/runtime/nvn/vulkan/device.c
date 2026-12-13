@@ -25,6 +25,7 @@
 #include "vk.h"
 #include "graphics/cache.h"
 #include "graphics/status_ui.h"
+#include "graphics/screenshot.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
 #include "second_display.h"
@@ -901,7 +902,8 @@ static bool frame_begin(bool direct) {
 }
 
 // A screenshot being written: the window image's pixels (B8G8R8A8 or R8G8B8A8), made RGBA and saved as PNG.
-typedef struct { char path[300]; uint8_t *px; uint32_t w, h; bool bgr; uint16_t *half; } ShotJob;
+typedef struct { char path[8192]; uint8_t *px; uint32_t w, h; bool bgr; uint16_t *half; } ShotJob;
+static atomic_uint shot_jobs;
 static float half_to_float(uint16_t h) {
     uint32_t e = (h >> 10) & 31, m = h & 1023;
     float v = e == 0 ? ldexpf((float)m, -24) : e == 31 ? 65504.0f : ldexpf((float)(m | 1024), (int)e - 25);
@@ -927,6 +929,7 @@ static void *shot_thread(void *arg) {
     }
     free(j->px);
     free(j);
+    atomic_fetch_sub(&shot_jobs, 1);
     return NULL;
 }
 
@@ -938,6 +941,9 @@ static void frame_end(const char *shot_path) {
     VkSpan shot = {0};
     uint32_t img = cur_frame.image;
     bool hdr = g_hdr_out != HDR_OUT_NONE;
+    uint32_t shot_width = hdr ? compose.width : g_vk.sc_extent.width;
+    uint32_t shot_height = hdr ? compose.height : g_vk.sc_extent.height;
+    bool shot_bgr = !hdr && (g_vk.sc_format == VK_FORMAT_B8G8R8A8_UNORM || g_vk.sc_format == VK_FORMAT_B8G8R8A8_SRGB);
     if (shot_path && hdr) {  // (HDR) the composition image (GENERAL): the SDR picture with the overlay
         uint32_t w = compose.width, h = compose.height;
         shot = vk_readback((uint64_t)w * h * 8);
@@ -1004,11 +1010,13 @@ static void frame_end(const char *shot_path) {
         vk_wait_seq(seq);
         ShotJob *j = malloc(sizeof *j);
         if (!j) { LOG("[vk] saving %s failed: out of memory\n", shot_path); return; }
-        j->w = hdr ? compose.width : g_vk.sc_extent.width, j->h = hdr ? compose.height : g_vk.sc_extent.height;
-        j->bgr = !hdr && (g_vk.sc_format == VK_FORMAT_B8G8R8A8_UNORM || g_vk.sc_format == VK_FORMAT_B8G8R8A8_SRGB);
+        // Presentation may rebuild the swapchain; use the copied image's extent
+        j->w = shot_width, j->h = shot_height;
+        j->bgr = shot_bgr;
         j->px = malloc((size_t)j->w * j->h * 4);
         j->half = hdr ? malloc((size_t)j->w * j->h * 8) : NULL;
         snprintf(j->path, sizeof j->path, "%s", shot_path);
+        atomic_fetch_add(&shot_jobs, 1);
         pthread_t th;
         if (hdr && !j->half) { free(j->px); j->px = NULL; }
         if (j->half) memcpy(j->half, shot.ptr, (size_t)j->w * j->h * 8);
@@ -1074,7 +1082,7 @@ void backend_present(NvnTexture *t) {
     // into the window image (hdr.c vk_hdr_out_params). MHGU_HDR_COMPOSE=1: always through the composition image.
     static int force_compose = -1;
     if (force_compose < 0) force_compose = getenv("NABBIT_HDR_COMPOSE") && atoi(getenv("NABBIT_HDR_COMPOSE"));
-    bool direct = g_hdr_out && !force_compose && !overlay_busy() && !g_shot_request[0] && g_burst_left <= 0 &&
+    bool direct = g_hdr_out && !force_compose && !overlay_busy() && !g_shot_request[0] && !nabbit_screenshot_pending() && g_burst_left <= 0 &&
                   !shot_frame(g_frames + 1);
     if (frame_begin(direct)) {
         static int last_direct = -1, nlog;
@@ -1095,13 +1103,15 @@ void backend_present(NvnTexture *t) {
                                 g_vk.sc_extent.width, g_vk.sc_extent.height};
             overlay_draw(vk_cmd(), &ot);  // (Forge plugins' ImGui overlay, over the game: runtime/overlay.cpp)
         }
-        char path[300];
+        char path[8192];
         if (!g_shot_request[0] && g_burst_left > 0) {
             g_burst_left--;
             snprintf(g_shot_request, sizeof g_shot_request, "shots/%s_%d.png", g_burst_name, g_burst_index++);
         }
-        bool shot = shot_frame(g_frames + 1) || g_shot_request[0];
-        if (shot) {
+        bool available = atomic_load(&shot_jobs) < 2;
+        bool requested = available && nabbit_screenshot_take(path, sizeof path);
+        bool shot = available && (requested || shot_frame(g_frames + 1) || g_shot_request[0]);
+        if (shot && !requested) {
             mkdir("shots");
             if (g_shot_request[0]) { snprintf(path, sizeof path, "%s", g_shot_request); g_shot_request[0] = 0; }
             else snprintf(path, sizeof path, "shots/frame_%05llu.png", (unsigned long long)(g_frames + 1));

@@ -5,7 +5,9 @@ set(NABBIT_DESKTOP_SOURCES
   src/game/graphics/gamepad.c
   src/game/graphics/controls.c
   src/game/graphics/status_ui.c
-  src/game/graphics/status_overlay_${NABBIT_PLATFORM}.c)
+  src/game/graphics/status_overlay_${NABBIT_PLATFORM}.c
+  src/game/graphics/screenshot.c
+  src/game/graphics/desktop_${NABBIT_PLATFORM}.c)
 
 set(GAME_GRAPHICS_SOURCES)
 foreach(name objects.c cmdbuf.c nvn_args.c tegra.c formats.c astc.c bcn.c maxwell/translate.c

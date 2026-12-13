@@ -20,6 +20,8 @@ enum { HOST_PATH_CAP = 2048, HOST_UTF8_PATH_CAP = 4 * HOST_PATH_CAP };
 #define HOST_LOG_LOCK "nabbit.lock"
 enum { HOST_LOG_COUNT = 5, HOST_LOG_SUFFIX_CAP = 32 };
 
+#define HOST_SCREENSHOT_DIR "screenshots"
+
 bool host_user_root(HostChar *path, size_t capacity);
 bool host_make_dirs(const HostChar *path);
 HostFile host_lock_file(const HostChar *path, bool wait);
