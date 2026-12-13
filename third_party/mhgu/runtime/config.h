@@ -17,5 +17,5 @@ static inline int config_live_fxaa_mode(void) { return FXAA_ORIGINAL; }
 static inline int config_live_hdr(void) { return 0; }
 static inline int config_live_hdr_format(void) { return HDR_FORMAT_AUTO; }
 static inline int config_live_hdr_scene(void) { return 0; }
-static inline int config_live_aniso(void) { return 1; }
+static inline int config_live_aniso(void) { return nabbit_option_get(NABBIT_ANISOTROPY); }
 static inline int config_live_smooth_gradients(void) { return 0; }

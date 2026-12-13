@@ -966,6 +966,11 @@ static float sampler_aniso(const NvnSamplerDesc *d, bool raise) {
     if (!af) return 1;  // (debug, the control file's "af 0": none at all, to compare)
     float a = d->max_aniso > 1 ? d->max_aniso : 1;
     if (raise && af > a && (d->min_filter == 3 || d->min_filter == 5) && !d->compare_mode) a = (float)af;
+    static uint32_t reported;
+    if (a > 1 && af > 1 && !(reported & (uint32_t)af)) {
+        reported |= (uint32_t)af;
+        LOG("[vk] anisotropic sampler %.0fx active\n", fminf(a, g_vk.max_aniso));
+    }
     return fminf(a, g_vk.max_aniso);
 }
 
