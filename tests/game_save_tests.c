@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "ipc.h"
+#include "active_profile.h"
 
 #define CHECK(value)                                            \
     do {                                                        \
@@ -11,7 +12,6 @@
             exit(1);                                            \
         }                                                       \
     } while (0)
-const uint8_t nabbit_user_id[16] = {'N', 'S', 'M', 'B', 'U', 'D', 'P', 'C', 1, 0, 0, 0, 0, 0, 0, 1};
 Service *nabbit_open_save(IpcReq *req);
 void rt_fatal_trace(void)
 {
@@ -80,6 +80,7 @@ static IpcResp transfer(Service *file, bool write, uint64_t offset, uint64_t siz
 int main(int argc, char **argv)
 {
     CHECK(argc == 3 && _putenv_s("NABBIT_USER_DIR", argv[1]) == 0);
+    nabbit_profile_init();
     CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, 0x10000, MEM_RESERVE | MEM_COMMIT,
                        PAGE_READWRITE)
           == (void *)(uintptr_t)GUEST_BASE);

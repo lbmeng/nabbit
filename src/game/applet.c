@@ -5,8 +5,8 @@
 
 #include "ipc.h"
 #include "language.h"
+#include "active_profile.h"
 
-const uint8_t nabbit_user_id[16] = {'N', 'S', 'M', 'B', 'U', 'D', 'P', 'C', 1, 0, 0, 0, 0, 0, 0, 1};
 static KEvent *focus_event;
 static uint32_t focus_handle;
 static bool pending_focus = true;

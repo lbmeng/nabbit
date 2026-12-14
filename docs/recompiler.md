@@ -79,8 +79,8 @@ generated code are local game content and must not be committed or published.
 
 The `set` service and applet language query use the same startup choice.
 See [game languages](languages.md) for preference handling and regional
-fallbacks. Account services use a local profile and never contact a
-Nintendo account.
+fallbacks. Account services reuse the selected local profile's launch UID
+without linking a network account.
 
 See [save generations](saves.md#save-generations) for how the host commits local account saves.
 

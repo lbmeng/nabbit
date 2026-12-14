@@ -3,6 +3,7 @@
 #include <wchar.h>
 
 #include "ipc.h"
+#include "active_profile.h"
 #include "save_storage.h"
 #include "host_files.h"
 
@@ -154,7 +155,10 @@ void save_initialize(void)
     wchar_t base[HOST_PATH_CAP];
     if (!host_user_root(base, HOST_PATH_CAP))
         FATAL("cannot resolve user directory\n");
-    join(root, base, SAVE_DIRECTORY L"\\" SAVE_TITLE L"\\4e534d42554450430100000000000001");
+    if (swprintf(root, HOST_PATH_CAP, L"%ls\\" SAVE_DIRECTORY L"\\" SAVE_TITLE L"\\%hs", base,
+                 nabbit_user_hex)
+        < 0)
+        FATAL("save path is too long\n");
     make_tree(root);
     wchar_t path[HOST_PATH_CAP];
     join(path, root, HOST_PATH(SAVE_LOCK_FILE));

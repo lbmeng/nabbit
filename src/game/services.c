@@ -3,6 +3,7 @@
 
 #include "ipc.h"
 #include "language.h"
+#include "active_profile.h"
 
 static void unsupported(Service *service, const IpcReq *request)
 {
@@ -220,8 +221,6 @@ SERVICE("set", settings)
     }
 }
 
-extern const uint8_t nabbit_user_id[16];
-
 static void user_profile(Service *service, IpcReq *req, IpcResp *resp)
 {
     switch (req->cmd) {
@@ -229,7 +228,7 @@ static void user_profile(Service *service, IpcReq *req, IpcResp *resp)
     case 1:
         memset(resp->data, 0, 0x38);
         memcpy(resp->data, nabbit_user_id, 16);
-        memcpy(resp->data + 24, "Player", 7);
+        memcpy(resp->data + 24, nabbit_user_name, sizeof nabbit_user_name);
         resp_size(resp, 0x38);
         if (req->cmd == 0) {
             IpcBuf *buffer = out_buf(req, 0);

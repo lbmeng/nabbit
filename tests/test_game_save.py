@@ -15,6 +15,23 @@ def main():
         generation = current.read_text(encoding="ascii")
         assert (current.parent / generation / "one.dat").read_bytes() == bytes.fromhex("78563412")
         original = current.read_bytes()
+        other = "1234567890abcdef1234567890abcdef"
+        first = "4e534d42554450430100000000000001"
+        catalog = f"1:1:{first}/506c61796572,{other}/" + "第二位玩家".encode().hex()
+        settings = Path(directory) / "settings.ini"
+        settings.write_text("schema=1\nprofiles.catalog=" + catalog + "\n", encoding="utf-8")
+        for action in ("create", "verify", "rollback", "verify"):
+            subprocess.run([executable, directory, action], check=True, timeout=10)
+        second = current.parent.parent / other / "current"
+        assert second.is_file() and current.read_bytes() == original
+        assert (second.parent / second.read_text() / "one.dat").read_bytes() == bytes.fromhex(
+            "78563412"
+        )
+        settings.write_text(
+            "schema=1\nprofiles.catalog=" + catalog.replace("1:1:", "1:0:", 1) + "\n",
+            encoding="utf-8",
+        )
+        subprocess.run([executable, directory, "verify"], check=True, timeout=10)
 
         target = current.parent / "target"
         target.mkdir()

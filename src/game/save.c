@@ -3,9 +3,8 @@
 #include <string.h>
 
 #include "ipc.h"
+#include "active_profile.h"
 #include "save_storage.h"
-
-extern const uint8_t nabbit_user_id[16];
 
 static unsigned open_files, open_writers;
 static bool dirty;

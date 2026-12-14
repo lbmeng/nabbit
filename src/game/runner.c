@@ -13,6 +13,7 @@
 #include "language.h"
 #include "language_setting.h"
 #include "log.h"
+#include "active_profile.h"
 #include "graphics/prepare.h"
 
 extern const uint32_t main_fn_addrs[], main_fn_count, sdk_fn_addrs[], sdk_fn_count;
@@ -197,6 +198,7 @@ int runner_main(int argc, char **argv)
     load_images(nabbit_image_directory);
     if (!GAME_STACK_SIZE || GAME_STACK_SIZE > 64 * 1024 * 1024 || GAME_STACK_SIZE % GUEST_PAGE_SIZE)
         runner_fail("unsupported main stack size");
+    nabbit_profile_init();
     nabbit_language_setting_load(GAME_LANGUAGE_MASK);
     nabbit_language_init(GAME_LANGUAGE_MASK, nabbit_language_setting());
     kernel_init();
