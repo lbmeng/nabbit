@@ -1,0 +1,62 @@
+{
+  "repository": "https://github.com/ocornut/imgui",
+  "tag": "v1.92.8",
+  "revision": "8936b58fe26e8c3da834b8f60b06511d537b4c63",
+  "archive": "https://codeload.github.com/ocornut/imgui/tar.gz/refs/tags/v1.92.8",
+  "archive_sha256": "fecb33d33930e12ff53a34064e9d3a06c8f7c3e04408f14cd36c80e3faac863b",
+  "normalization": "Strip trailing spaces and tabs",
+  "files": {
+    "LICENSE.txt": {
+      "upstream_sha256": "173506a2d6f7fb67990d257fb2507f188690eca39060c39469ae7bef43aae2a3",
+      "import_sha256": "173506a2d6f7fb67990d257fb2507f188690eca39060c39469ae7bef43aae2a3"
+    },
+    "backends/imgui_impl_vulkan.cpp": {
+      "upstream_sha256": "f3f77c762e998ef21d23d9586377edb3b9b754fe1d43aff38044cf0945928dae",
+      "import_sha256": "f3f77c762e998ef21d23d9586377edb3b9b754fe1d43aff38044cf0945928dae"
+    },
+    "backends/imgui_impl_vulkan.h": {
+      "upstream_sha256": "30ac4bf2ef0582b9c7c0f789a9b722f00a539fc028c83df4d186be02be176dd2",
+      "import_sha256": "30ac4bf2ef0582b9c7c0f789a9b722f00a539fc028c83df4d186be02be176dd2"
+    },
+    "imconfig.h": {
+      "upstream_sha256": "1353bfa59da16eec481723fd4e5d910356f0406b79e3c4142e0c9867bafffab5",
+      "import_sha256": "1353bfa59da16eec481723fd4e5d910356f0406b79e3c4142e0c9867bafffab5"
+    },
+    "imgui.cpp": {
+      "upstream_sha256": "4e81a96e5a7c05bca66697225d9a3e42f85139833cd0cceed37918862394e3f4",
+      "import_sha256": "4e81a96e5a7c05bca66697225d9a3e42f85139833cd0cceed37918862394e3f4"
+    },
+    "imgui.h": {
+      "upstream_sha256": "12790cf3bd0a074893c74f6707fe4169038b42ed5e04c71e7e4bf5030fa1f0ba",
+      "import_sha256": "04a3c671d2ca0a2ff8a6ae42ce8e9b61f88e3a23af74fd27935522266120c5e2"
+    },
+    "imgui_draw.cpp": {
+      "upstream_sha256": "1ab7e62bbe1f7aefbe70b7b2a58b7f7cfed7000a6a9b70a2842c1f1671c28189",
+      "import_sha256": "cacd891b1d7f36b9b736caa9ab7e5f0e952a62cc12a0e5316caffb1da3597760"
+    },
+    "imgui_internal.h": {
+      "upstream_sha256": "341e5a7656be0079e1aac3203d18eaea224d5a0f2b655fa88851a5f4f8c714ff",
+      "import_sha256": "cd9657491322f63765b112f5c4fadf3637f234d5750ab21859f989d6e5199946"
+    },
+    "imgui_tables.cpp": {
+      "upstream_sha256": "33b5146f5eb362605a166e532b336d1955579743eab719d96241a163a21222eb",
+      "import_sha256": "33b5146f5eb362605a166e532b336d1955579743eab719d96241a163a21222eb"
+    },
+    "imgui_widgets.cpp": {
+      "upstream_sha256": "ab471e013501084963b86240ad7b29246e52fa962c21fb20bf2d265a26110d4e",
+      "import_sha256": "ab471e013501084963b86240ad7b29246e52fa962c21fb20bf2d265a26110d4e"
+    },
+    "imstb_rectpack.h": {
+      "upstream_sha256": "889b396795202d1457560a797a7242e96f6f132d4b88ca2d69be58bf05e1771f",
+      "import_sha256": "30610736d083dbf39c29e2855b54b5173510ee0c5190c9091474f519117b71f0"
+    },
+    "imstb_textedit.h": {
+      "upstream_sha256": "a985f5fa0ed97353d493b497961e9eef52082edcd045cf6954b69990ec9d0741",
+      "import_sha256": "a985f5fa0ed97353d493b497961e9eef52082edcd045cf6954b69990ec9d0741"
+    },
+    "imstb_truetype.h": {
+      "upstream_sha256": "c51a0f7e7ea760f2366bd3752635ec58e21fccfec4a832501639990ba6ce0528",
+      "import_sha256": "c51a0f7e7ea760f2366bd3752635ec58e21fccfec4a832501639990ba6ce0528"
+    }
+  }
+}

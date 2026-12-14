@@ -1,5 +1,13 @@
 include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
 
+add_library(nabbit-imgui STATIC
+  third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
+  third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp
+  third_party/imgui/backends/imgui_impl_vulkan.cpp)
+target_include_directories(nabbit-imgui PUBLIC third_party/imgui PRIVATE "${NABBIT_VULKAN_INCLUDE_DIR}")
+target_compile_definitions(nabbit-imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
+  IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
+
 set(NABBIT_DESKTOP_SOURCES
   src/game/graphics/window_controls.c
   src/game/graphics/gamepad.c
@@ -42,6 +50,9 @@ set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"
     "$<TARGET_FILE_DIR:nabbit-game>/licenses"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${CMAKE_SOURCE_DIR}/third_party/imgui/LICENSE.txt"
+    "$<TARGET_FILE_DIR:nabbit-game>/licenses/DearImGui.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"
     "$<TARGET_FILE_DIR:nabbit-game>/licenses/VulkanMemoryAllocator.txt" VERBATIM)
