@@ -599,17 +599,19 @@ static bool surface_lost;
 
 // The window's render passes, one per (format, load, final layout), kept for good: the overlay and the present
 // pipeline are remade when the pass they were made for changes, which a destroyed pass's handle, reused, would hide.
-// clear: cleared first (the game's picture is drawn into it), else every pixel is drawn (HDR: hdr.c).
-static VkRenderPass window_pass(VkFormat fmt, bool clear, VkImageLayout final) {
-    typedef struct { VkFormat fmt; bool clear; VkImageLayout final; VkRenderPass rp; } Made;
+// A screenshot needs a second pass that preserves the game image under the settings
+static VkRenderPass window_pass(VkFormat fmt, VkAttachmentLoadOp load, VkImageLayout final) {
+    typedef struct { VkFormat fmt; VkAttachmentLoadOp load; VkImageLayout final; VkRenderPass rp; } Made;
     static Made made[8];
     static int nmade;
     for (int i = 0; i < nmade; i++)
-        if (made[i].fmt == fmt && made[i].clear == clear && made[i].final == final) return made[i].rp;
+        if (made[i].fmt == fmt && made[i].load == load && made[i].final == final) return made[i].rp;
     VkAttachmentDescription a = {.format = fmt, .samples = VK_SAMPLE_COUNT_1_BIT,
-                                 .loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                 .loadOp = load,
                                  .storeOp = VK_ATTACHMENT_STORE_OP_STORE, .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-                                 .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+                                 .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                                 .initialLayout = load == VK_ATTACHMENT_LOAD_OP_LOAD
+                                     ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
                                  .finalLayout = final};
     VkAttachmentReference ref = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkSubpassDescription sp = {.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &ref};
@@ -622,7 +624,7 @@ static VkRenderPass window_pass(VkFormat fmt, bool clear, VkImageLayout final) {
                                  .subpassCount = 1, .pSubpasses = &sp, .dependencyCount = 1, .pDependencies = &dep};
     VkRenderPass rp;
     VK_CHECK(vkCreateRenderPass(g_vk.dev, &ci, NULL, &rp));
-    if (nmade < 8) made[nmade++] = (Made){fmt, clear, final, rp};
+    if (nmade < 8) made[nmade++] = (Made){fmt, load, final, rp};
     return rp;
 }
 
@@ -702,12 +704,12 @@ static bool create_swapchain(void) {
     g_hdr_out = out;
     // (HDR: the game draws into the composition image, which stays in GENERAL to be sampled)
     VkFormat wfmt = out ? COMPOSE_FORMAT : sf.format;
-    VkRenderPass pass = window_pass(wfmt, true, out ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    VkRenderPass pass = window_pass(wfmt, VK_ATTACHMENT_LOAD_OP_CLEAR, out ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     if (pass != sc_pass || !out) compose_free();  // (its framebuffer was made for the old pass)
     sc_pass = pass;
     if (out) {
-        hdr_pass = window_pass(sf.format, false, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-        hdr_clear_pass = window_pass(sf.format, true, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);  // (compatible: hdr_fb serves both)
+        hdr_pass = window_pass(sf.format, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        hdr_clear_pass = window_pass(sf.format, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);  // (compatible: hdr_fb serves both)
     }
     g_vk.sc_format = sf.format;
     g_vk.sc_extent = ext;
@@ -839,7 +841,7 @@ static void step_end(void) {
 // Acquire the next window image and begin its render pass (cleared to black). false: nothing to draw into.
 // direct (HDR): the HDR window image's own pass instead of the composition image's, for a frame nothing is drawn over
 // (cur_frame.direct says whether it is: not once HDR turned off here).
-static bool frame_begin(bool direct) {
+static bool frame_begin(bool direct, uint64_t timeout) {
     cur_frame.ok = cur_frame.direct = false;
     if (ui_window_away()) return false;
     int w, h;
@@ -865,7 +867,7 @@ static bool frame_begin(bool direct) {
     if (!acquire_sem[slot]) acquire_sem[slot] = binary_semaphore();
     vk_wait_seq(slot_seq[slot]);
     step_begin(STEP_ACQUIRE);
-    VkResult r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, UINT64_MAX, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
+    VkResult r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, timeout, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
     step_end();
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         step_begin(STEP_SWAPCHAIN);
@@ -874,7 +876,7 @@ static bool frame_begin(bool direct) {
         // A zero-size surface leaves the old swapchain unusable until restoration
         if (!ready) return false;
         step_begin(STEP_ACQUIRE);
-        r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, UINT64_MAX, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
+        r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, timeout, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
         step_end();
         // Window state can change again between rebuilding and acquiring
         if (r == VK_ERROR_OUT_OF_DATE_KHR) return false;
@@ -882,6 +884,7 @@ static bool frame_begin(bool direct) {
 #ifdef __ANDROID__
     if (r == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; }
 #endif
+    if (r == VK_NOT_READY || r == VK_TIMEOUT) return false;
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { LOG("[vk] acquire failed: %d\n", r); return false; }
     cur_frame.acquired = acquire_sem[slot];
     slot_seq[slot] = vk_pending_seq();
@@ -933,10 +936,17 @@ static void *shot_thread(void *arg) {
     return NULL;
 }
 
-// End the window image's render pass and present it. shot_path: also save the window image as PNG.
-static void frame_end(const char *shot_path) {
+static void draw_settings(VkCommandBuffer cb) {
+    OverlayTarget target = {g_vk.inst, g_vk.phys, g_vk.dev, g_vk.qfam, g_vk.queue, g_vk.pcache, sc_pass,
+                            g_vk.sc_extent.width, g_vk.sc_extent.height, FRAMES};
+    overlay_draw(cb, &target);
+}
+
+// End the window pass and present it, optionally saving the game image before the settings
+static void frame_end(const char *shot_path, bool game_frame) {
     if (!cur_frame.ok) return;
     VkCommandBuffer cb = vk_cmd();
+    if (!cur_frame.direct && !shot_path) draw_settings(cb);
     vkCmdEndRenderPass(cb);
     VkSpan shot = {0};
     uint32_t img = cur_frame.image;
@@ -975,11 +985,23 @@ static void frame_end(const char *shot_path) {
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
         VkBufferImageCopy rg = {.bufferOffset = shot.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {w, h, 1}};
         vkCmdCopyImageToBuffer(cb, g_vk.sc_images[img], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shot.buf, 1, &rg);
+        bool menu = overlay_busy();
         b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        b.dstAccessMask = 0;
+        b.dstAccessMask = menu ? VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT : 0;
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+        b.newLayout = menu ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             menu ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                             0, 0, NULL, 0, NULL, 1, &b);
+        if (menu) {
+            // LOAD is compatible with sc_pass, so reuse both the framebuffer and the ImGui pipeline
+            VkRenderPass pass = window_pass(g_vk.sc_format, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+            VkRenderPassBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = pass,
+                                        .framebuffer = sc_fb[img], .renderArea = {{0, 0}, g_vk.sc_extent}};
+            vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
+            draw_settings(cb);
+            vkCmdEndRenderPass(cb);
+        }
     }
     if (!done_sem[img]) done_sem[img] = binary_semaphore();
     uint64_t seq = vk_pending_seq();
@@ -990,7 +1012,7 @@ static void frame_end(const char *shot_path) {
                            .swapchainCount = 1, .pSwapchains = &g_vk.swapchain, .pImageIndices = &img};
     step_begin(STEP_PRESENT);
     VkResult r = vkQueuePresentKHR(g_vk.queue, &pi);
-    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) nabbit_status_presented(plat_now_ns());
+    if (game_frame && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) nabbit_status_presented(plat_now_ns());
     step_end();
     // (Android says SUBOPTIMAL whenever the system turns the image: a new swapchain would be no better. A new
     // window size is caught in frame_begin.)
@@ -1055,16 +1077,6 @@ static bool shot_frame(uint64_t f) {
     return false;
 }
 
-// A Forge plugin's registered texture (overlay_user_texture_add) as ImGui samples it: current (uploaded, or resolved
-// from its multisampled image), a 2D view with the registered NVNtextureView. Outside a render pass.
-static VkImageView user_tex_view(uint32_t tex, const void *view) {
-    if (!tex || !kernel_mapped(tex, 8)) return VK_NULL_HANDLE;
-    NvnTexture *t = HOST(NvnTexture, tex);  // (0 once nvnTextureFinalize ran)
-    if (!t) return VK_NULL_HANDLE;
-    vk_ms_resolve(vk_tex(t, false));
-    return vk_view(t, (const NvnTextureView *)view, view != NULL, false, TEXTYPE_2D);
-}
-
 void backend_present(NvnTexture *t) {
     vk_lock();
     if (vk_hdr_tracking()) vk_hdr_present(t);  // (HDR: learns the frame's full-screen image, hdr.c)
@@ -1073,7 +1085,6 @@ void backend_present(NvnTexture *t) {
     b->presented = true;
     vk_end_pass();
     vk_ms_resolve(b);
-    overlay_user_textures_prepare(user_tex_view);  // (Forge plugins' textures for ImGui, drawn by overlay_draw)
     if (g_hdr_out) vk_hdr_analyze(vk_cmd(), b);  // ([HDR] Analysis: measured before it is drawn, hdr.c)
     extern char g_shot_request[256];  // (runtime/host_input.c: MHGU_CONTROL "shot <name>")
     extern char g_burst_name[200];
@@ -1084,7 +1095,7 @@ void backend_present(NvnTexture *t) {
     if (force_compose < 0) force_compose = getenv("NABBIT_HDR_COMPOSE") && atoi(getenv("NABBIT_HDR_COMPOSE"));
     bool direct = g_hdr_out && !force_compose && !overlay_busy() && !g_shot_request[0] && !nabbit_screenshot_pending() && g_burst_left <= 0 &&
                   !shot_frame(g_frames + 1);
-    if (frame_begin(direct)) {
+    if (frame_begin(direct, UINT64_MAX)) {
         static int last_direct = -1, nlog;
         if (g_hdr_out && last_direct != (int)cur_frame.direct && nlog < 20) {
             nlog++;
@@ -1099,9 +1110,6 @@ void backend_present(NvnTexture *t) {
             vk_present_draw_hdr(vk_cmd(), hdr_clear_pass, b, (float)((ww - vw) / 2), (float)((wh - vh) / 2), (float)vw, (float)vh);
         } else {
             vk_present_draw(vk_cmd(), b, (float)((ww - vw) / 2), (float)((wh - vh) / 2), (float)vw, (float)vh);
-            OverlayTarget ot = {g_vk.inst, g_vk.phys, g_vk.dev, g_vk.qfam, g_vk.queue, g_vk.pcache, sc_pass,
-                                g_vk.sc_extent.width, g_vk.sc_extent.height};
-            overlay_draw(vk_cmd(), &ot);  // (Forge plugins' ImGui overlay, over the game: runtime/overlay.cpp)
         }
         char path[8192];
         if (!g_shot_request[0] && g_burst_left > 0) {
@@ -1116,7 +1124,7 @@ void backend_present(NvnTexture *t) {
             if (g_shot_request[0]) { snprintf(path, sizeof path, "%s", g_shot_request); g_shot_request[0] = 0; }
             else snprintf(path, sizeof path, "shots/frame_%05llu.png", (unsigned long long)(g_frames + 1));
         }
-        frame_end(shot ? path : NULL);
+        frame_end(shot ? path : NULL, true);
     } else {
         vk_submit_extra(VK_NULL_HANDLE, VK_NULL_HANDLE);
     }
@@ -1169,6 +1177,7 @@ static void exit_handler(void) {
     }
     if (g_vk.dev) {
         vkDeviceWaitIdle(g_vk.dev);
+        overlay_shutdown();
         if (!pipeline_cache_finalized) vk_save_pipeline_cache();
     }
     fflush(stdout);
@@ -1262,11 +1271,8 @@ static void *loading_thread(void *arg) {
     for (;;) {
         vk_lock();
         bool game = g_frames != 0;
-        if (!game && frame_begin(false)) {
-            OverlayTarget ot = {g_vk.inst, g_vk.phys, g_vk.dev, g_vk.qfam, g_vk.queue, g_vk.pcache, sc_pass,
-                                g_vk.sc_extent.width, g_vk.sc_extent.height};
-            overlay_loading(vk_cmd(), &ot);
-            frame_end(NULL);
+        if (!game && frame_begin(false, UINT64_MAX)) {
+            frame_end(NULL, false);
             n++;
         }
         vk_unlock();

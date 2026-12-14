@@ -11,11 +11,17 @@ typedef struct {
     VkQueue queue;
     VkPipelineCache cache;
     VkRenderPass pass;
-    uint32_t width, height;
+    uint32_t width, height, frames;
 } OverlayTarget;
 
-static inline bool overlay_busy(void) { return false; }
-static inline void overlay_draw(VkCommandBuffer cb, const OverlayTarget *target) { (void)cb; (void)target; }
-static inline void overlay_loading(VkCommandBuffer cb, const OverlayTarget *target) { (void)cb; (void)target; }
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool overlay_busy(void);
+void overlay_draw(VkCommandBuffer cb, const OverlayTarget *target);
+void overlay_shutdown(void);
+#ifdef __cplusplus
+}
+#endif
+
 static inline void overlay_notice(const char *title, const char *message) { fprintf(stderr, "%s: %s\n", title, message); }
-static inline void overlay_user_textures_prepare(VkImageView (*view_of)(uint32_t, const void *)) { (void)view_of; }
