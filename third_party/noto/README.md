@@ -14,3 +14,11 @@ The inputs are face 2 of the following collections from Ubuntu's
 | --- | --- |
 | NotoSansCJK-Regular.ttc | `b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a` |
 | NotoSansCJK-Bold.ttc | `faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb` |
+
+Use fontTools 4.69.1 and the encoder from the [Dear ImGui 1.92.8
+archive](../imgui/UPSTREAM.json). From the repository root run
+
+```sh
+c++ -O2 "$IMGUI_SOURCE/misc/fonts/binary_to_compressed_c.cpp" -o "$WORK/binary_to_compressed_c"
+python3 -B tools/subset_settings_fonts.py /usr/share/fonts/opentype/noto "$WORK/binary_to_compressed_c"
+```
