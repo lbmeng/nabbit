@@ -8,6 +8,11 @@ target_include_directories(nabbit-imgui PUBLIC third_party/imgui PRIVATE "${NABB
 target_compile_definitions(nabbit-imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
   IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
 
+add_library(nabbit-settings-panel STATIC src/game/graphics/settings_panel.cpp src/game/graphics/settings_art.cpp)
+target_include_directories(nabbit-settings-panel PRIVATE third_party/noto)
+target_link_libraries(nabbit-settings-panel PRIVATE nabbit-imgui SDL3::SDL3-static)
+add_dependencies(nabbit-settings-panel nabbit-graphics-dependencies)
+
 set(NABBIT_DESKTOP_SOURCES
   src/game/graphics/window_controls.c
   src/game/graphics/gamepad.c
@@ -45,7 +50,7 @@ target_compile_options(nabbit-game-graphics PRIVATE -O2 -fno-strict-aliasing -ff
 target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files nabbit-imgui SDL3::SDL3-static nabbit-options)
 add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)
 target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
-target_link_libraries(nabbit-game PRIVATE nabbit-imgui "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
+target_link_libraries(nabbit-game PRIVATE nabbit-settings-panel nabbit-imgui "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
   "${GAME_VULKAN_IMPORT}" gdi32)
 set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
 add_custom_command(TARGET nabbit-game POST_BUILD
@@ -54,6 +59,9 @@ add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "${CMAKE_SOURCE_DIR}/third_party/imgui/LICENSE.txt"
     "$<TARGET_FILE_DIR:nabbit-game>/licenses/DearImGui.txt"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${CMAKE_SOURCE_DIR}/third_party/noto/LICENSE.txt"
+    "$<TARGET_FILE_DIR:nabbit-game>/licenses/NotoSansCJK.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"
     "$<TARGET_FILE_DIR:nabbit-game>/licenses/VulkanMemoryAllocator.txt" VERBATIM)
