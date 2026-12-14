@@ -15,6 +15,7 @@ add_dependencies(nabbit-settings-panel nabbit-graphics-dependencies)
 
 set(NABBIT_DESKTOP_SOURCES
   src/game/graphics/window_controls.c
+  src/game/graphics/settings_ui.c
   src/game/graphics/gamepad.c
   src/game/graphics/controls.c
   src/game/graphics/status_ui.c
@@ -51,7 +52,7 @@ target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files nabbit-imgu
 add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)
 target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
 target_link_libraries(nabbit-game PRIVATE nabbit-settings-panel nabbit-imgui "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
-  "${GAME_VULKAN_IMPORT}" gdi32)
+  "${GAME_VULKAN_IMPORT}" shell32 gdi32)
 set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
 add_custom_command(TARGET nabbit-game POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"

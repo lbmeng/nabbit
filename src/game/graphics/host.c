@@ -6,6 +6,7 @@
 #include "controls.h"
 #include "gamepad.h"
 #include "window_controls.h"
+#include "settings_ui.h"
 #include "status_ui.h"
 #include "pause.h"
 #include "input_replay.h"
@@ -64,6 +65,7 @@ void nabbit_ui_init(void)
 {
     nabbit_options_load();
     graphics_options();
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         FATAL("SDL initialization: %s\n", SDL_GetError());
     window = SDL_CreateWindow("Nabbit", nabbit_option_get(NABBIT_WINDOW_WIDTH),
@@ -110,14 +112,17 @@ void nabbit_ui_run(void)
         LOG("[input] frame-based replay enabled\n");
     }
     uint64_t previous_buttons = 0;
+    bool previously_paused = false;
     for (;;) {
         while (SDL_PollEvent(&event)) {
-            nabbit_window_controls_event(&event);
             nabbit_gamepad_event(&event);
             if (event.type == SDL_EVENT_QUIT) {
                 nabbit_pause_shutdown();
                 nabbit_applet_request_exit();
             }
+            if (nabbit_settings_ui_event(&event))
+                continue;
+            nabbit_window_controls_event(&event);
         }
         nabbit_window_controls_update();
         nabbit_status_update(vk_shader_jobs_pending());
@@ -128,7 +133,11 @@ void nabbit_ui_run(void)
             rt_exit(0);
         }
         bool paused = nabbit_pause_requested() || nabbit_pause_held();
-        bool focused = (flags & SDL_WINDOW_INPUT_FOCUS) != 0 && !paused;
+        if (previously_paused && !paused)
+            nabbit_settings_ui_guard();
+        previously_paused = paused;
+        bool focused =
+            (flags & SDL_WINDOW_INPUT_FOCUS) != 0 && !nabbit_settings_ui_active() && !paused;
         uint64_t replay_buttons = 0;
         if (replay) {
             replay_buttons = input_replay_buttons(replay, g_present_count);

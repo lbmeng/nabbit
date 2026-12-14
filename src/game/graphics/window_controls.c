@@ -4,6 +4,7 @@
 #include "window_controls.h"
 #include "options.h"
 #include "settings.h"
+#include "settings_ui.h"
 #include "screenshot.h"
 #include "pause.h"
 
@@ -16,6 +17,7 @@ static void toggle_pause(void)
 {
     if (release_controls)
         release_controls();
+    nabbit_settings_ui_guard();
     bool wanted = nabbit_pause_requested();
     nabbit_pause_request(wanted ? NABBIT_PAUSE_REASON_MANUAL | NABBIT_PAUSE_REASON_BACKGROUND
                                 : NABBIT_PAUSE_REASON_MANUAL,
@@ -89,8 +91,15 @@ void nabbit_window_controls_init(SDL_Window *window, void (*release_input)(void)
 {
     target = window;
     release_controls = release_input;
+    SDL_SetWindowTitle(window, "Nabbit    ·    F10  Settings");
+    nabbit_settings_ui_init(window);
     restore_geometry();
     pending = nabbit_option_get(NABBIT_FULLSCREEN) != 0;
+}
+
+void nabbit_window_toggle_fullscreen(void)
+{
+    pending = !pending;
 }
 
 void nabbit_window_controls_event(const SDL_Event *event)
@@ -102,8 +111,13 @@ void nabbit_window_controls_event(const SDL_Event *event)
         || event->key.windowID != SDL_GetWindowID(target))
         return;
     switch (event->key.scancode) {
+    case SDL_SCANCODE_F10:
+        if (release_controls)
+            release_controls();
+        nabbit_settings_ui_show();
+        break;
     case SDL_SCANCODE_F11:
-        pending = !pending;
+        nabbit_window_toggle_fullscreen();
         break;
     case SDL_SCANCODE_F12:
         nabbit_screenshot_request();
@@ -118,6 +132,7 @@ void nabbit_window_controls_event(const SDL_Event *event)
 
 void nabbit_window_controls_update(void)
 {
+    nabbit_settings_ui_update((SDL_GetWindowFlags(target) & SDL_WINDOW_INPUT_FOCUS) != 0);
     if (geometry_changed && SDL_GetTicksNS() - geometry_changed >= 500000000ull) {
         save_geometry();
         geometry_changed = 0;
@@ -141,6 +156,7 @@ void nabbit_window_controls_update(void)
 
 void nabbit_window_controls_quit(void)
 {
+    nabbit_settings_ui_quit();
     if (geometry_changed)
         save_geometry();
     geometry_changed = 0;

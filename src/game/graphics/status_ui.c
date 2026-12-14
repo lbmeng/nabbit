@@ -4,6 +4,7 @@
 #include "status_ui.h"
 #include "status_overlay.h"
 #include "options.h"
+#include "settings_ui.h"
 #include "pause.h"
 
 static SDL_Window *game;
@@ -31,7 +32,7 @@ void nabbit_status_update(uint32_t shader_jobs)
     bool show_fps = nabbit_option_get(NABBIT_SHOW_FPS) != 0;
     bool paused = nabbit_pause_requested() || nabbit_pause_held();
     if ((!show_fps && !shader_jobs && !paused) || !(flags & SDL_WINDOW_INPUT_FOCUS)
-        || (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))) {
+        || nabbit_settings_ui_active() || (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))) {
         status_overlay_show(NULL);
         return;
     }
@@ -52,7 +53,8 @@ void nabbit_status_update(uint32_t shader_jobs)
     char text[STATUS_TEXT_CAP];
     if (paused)
         snprintf(text, sizeof text, "%s",
-                 nabbit_pause_held() ? "已暂停  |  Pause 继续" : "等待当前帧或存档完成后暂停");
+                 nabbit_pause_held() ? "已暂停  |  Pause 继续 / F10 设置"
+                                     : "等待当前帧或存档完成后暂停");
     else if (show_fps)
         snprintf(text, sizeof text, "%.1f FPS  |  %.2f ms  |  编译：%u", fps,
                  atomic_load(&frame_time) / 1e6, shader_jobs);

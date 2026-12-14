@@ -9,6 +9,38 @@
 
 static char selected[8] = "auto";
 
+const char *const nabbit_language_labels[NABBIT_APPLICATION_LANGUAGE_COUNT + 1] = {
+    "跟随系统 / System default",
+    "English (US)",
+    "English (UK)",
+    "日本語",
+    "Français (France)",
+    "Deutsch",
+    "Español (Latinoamérica)",
+    "Español (España)",
+    "Italiano",
+    "Nederlands",
+    "Français (Canada)",
+    "Português (Portugal)",
+    "Русский",
+    "한국어",
+    "繁體中文",
+    "简体中文",
+    "Português (Brasil)"};
+
+int nabbit_language_setting_index(void)
+{
+    const char *code = nabbit_language_setting();
+    if (!strcmp(code, "zh-CN"))
+        code = "zh-Hans";
+    if (!strcmp(code, "zh-TW"))
+        code = "zh-Hant";
+    for (int i = 0; i < NABBIT_APPLICATION_LANGUAGE_COUNT; ++i)
+        if (!strcmp(code, nabbit_language_codes[nabbit_application_languages[i]]))
+            return i + 1;
+    return 0;
+}
+
 static bool valid(const char *code, uint32_t supported)
 {
     return code
