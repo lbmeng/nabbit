@@ -3,7 +3,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from link_fixtures import linked_entry
+from nabbit_tools import saves
 
 
 def main():
@@ -31,6 +33,14 @@ def main():
             "schema=1\nprofiles.catalog=" + catalog.replace("1:1:", "1:0:", 1) + "\n",
             encoding="utf-8",
         )
+        subprocess.run([executable, directory, "verify"], check=True, timeout=10)
+
+        with saves._lock(current.parent):
+            result = subprocess.run(
+                [executable, directory, "verify"], capture_output=True, timeout=10
+            )
+            assert result.returncode != 0 and b"already in use" in result.stderr
+            assert current.read_bytes() == original
         subprocess.run([executable, directory, "verify"], check=True, timeout=10)
 
         target = current.parent / "target"
