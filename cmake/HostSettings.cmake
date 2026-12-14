@@ -9,6 +9,10 @@ target_link_libraries(nabbit-options PUBLIC nabbit-settings)
 target_compile_features(nabbit-options PRIVATE c_std_11)
 target_compile_definitions(nabbit-options PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
+add_library(nabbit-profiles STATIC src/common/profiles.c)
+target_link_libraries(nabbit-profiles PUBLIC nabbit-settings bcrypt)
+target_compile_features(nabbit-profiles PRIVATE c_std_11)
+
 if(BUILD_TESTING)
   add_executable(nabbit-settings-tests tests/host_settings_tests.c)
   target_link_libraries(nabbit-settings-tests PRIVATE nabbit-settings)
