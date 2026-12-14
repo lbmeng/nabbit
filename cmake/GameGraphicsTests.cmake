@@ -27,6 +27,15 @@ target_include_directories(nabbit-shader-catalog-tests PRIVATE src/game)
 add_test(NAME game-shader-catalog COMMAND "${Python3_EXECUTABLE}" -B
   "${CMAKE_SOURCE_DIR}/tests/test_game_shader_catalog.py" "$<TARGET_FILE:nabbit-shader-catalog-tests>")
 set_tests_properties(game-shader-catalog PROPERTIES TIMEOUT 15)
+add_library(nabbit-settings-fixture STATIC
+  ${NABBIT_DESKTOP_SOURCES} src/game/language.c src/game/language_setting.c)
+target_include_directories(nabbit-settings-fixture PUBLIC src/game)
+target_link_libraries(nabbit-settings-fixture PUBLIC nabbit-settings-panel SDL3::SDL3-static nabbit-options nabbit-pause shell32 gdi32)
+add_executable(nabbit-settings-ui-tests tests/game_settings_ui_tests.c)
+target_link_libraries(nabbit-settings-ui-tests PRIVATE nabbit-settings-fixture)
+add_test(NAME game-settings-ui COMMAND "${Python3_EXECUTABLE}" -B
+  "${CMAKE_SOURCE_DIR}/tests/run_settings_ui_test.py" "$<TARGET_FILE:nabbit-settings-ui-tests>")
+set_tests_properties(game-settings-ui PROPERTIES TIMEOUT 15)
 add_executable(nabbit-spirv-tests tests/game_spirv_tests.c "${GAME_BACKEND}/runtime/nvn/vulkan/spirv.c")
 target_include_directories(nabbit-spirv-tests PRIVATE "${GAME_BACKEND}/runtime/nvn/vulkan")
 add_test(NAME game-fragment-termination COMMAND nabbit-spirv-tests)
