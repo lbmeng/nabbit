@@ -60,6 +60,16 @@ fetch Khronos Vulkan-Headers `v1.3.290` at revision
 `b379292b2ab6df5771ba9870d53cf8b2c9295daf`. The headers supply API
 declarations under their `LICENSE.md`. Execution uses the host driver.
 
+## Settings panel
+
+The runtime builds the [Dear ImGui 1.92.8](https://github.com/ocornut/imgui/tree/8936b58fe26e8c3da834b8f60b06511d537b4c63)
+core and Vulkan backend from [local sources](../third_party/imgui/UPSTREAM.json).
+Nabbit handles SDL input and builds the panel on the window thread.
+The renderer consumes its draw lists on the existing Vulkan queue.
+The embedded [Noto Sans CJK SC subsets](../third_party/noto/README.md)
+cover the fixed labels in the panel. The game ships the licenses in
+`licenses/DearImGui.txt` and `licenses/NotoSansCJK.txt`.
+
 ## Import backend
 
 [NSTool v1.9.2](https://github.com/jakcron/nstool/releases/tag/v1.9.2) runs as

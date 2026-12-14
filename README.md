@@ -25,7 +25,9 @@ compiled at build time and runs with user-imported resources.
 
 Use the [launcher guide](docs/launcher.md) for an offline package.
 For a source build, launch the game executable directly.
-Game text follows the Windows display language unless you save a preference.
+Game text follows the Windows display language. Use
+**F10 → Language and Tools → Language** to choose a language for the
+next launch or restore **System default**.
 See [game languages](docs/languages.md) for available translations and settings.
 Firmware is optional: the EXE includes a generated MiiModel fallback with
 invisible Mii heads. It contains no firmware models or textures. Imported
@@ -40,11 +42,14 @@ Enter opens the game's pause menu. See the
 keys and mouse alternatives.
 Press **F11** to toggle borderless fullscreen on the current display.
 Window bounds and fullscreen selection are retained across runs.
+Open the in-game **Settings** panel with **F10** or **Start + Back** on a
+controller. Use **Tab** or the shoulder buttons to change sections.
+See [in-game settings](docs/settings.md) for controls and device behavior.
 Xbox PC controllers use Switch button positions by default. Press
 LB + RB at the title, move with the left stick or D-pad, use A to jump/back,
 B to confirm, X to run, and Menu to pause. Controllers can be connected
 before or after launch and join stable slots for up to four local players.
-See [controller options](docs/settings.md#xbox-pc-controllers)
+Use Settings to reassign devices. See [controller options](docs/settings.md#xbox-pc-controllers)
 for label-based mapping and device selection.
 
 The Windows game uses the GUI subsystem and opens no console window.
@@ -79,6 +84,9 @@ Thanks to the contributors to these projects.
   and SDL gamepad input and rumble,
   under the MIT license. Pinned sources live in `third_party/mhgu/`.
   Runtime adaptations live there and in `src/game/`.
+- [Dear ImGui](https://github.com/ocornut/imgui) supplies the settings UI
+  and Vulkan renderer under the MIT license. The embedded [Noto Sans CJK
+  subsets](third_party/noto/README.md) use the SIL Open Font License 1.1.
 - [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator)
   provides Vulkan memory allocation under the MIT license. Its source and separate
   license are retained with the pinned runtime.
@@ -94,6 +102,6 @@ Thanks to the contributors to these projects.
   windowing, audio and graphics dependencies. Each retains its license.
   The [build files](cmake/) pin versions and archive digests.
 
-The two source directories contain `UPSTREAM.json` files recording archive
-revisions, hashes, import scope, and file hashes. Pristine imports only add
-a final LF to files that lacked one; later adaptations have separate commits.
+The MHGURecomp, libpietendo and Dear ImGui source directories contain
+`UPSTREAM.json` files recording revisions, archive and file hashes, and any
+source normalization. Subsequent adaptations have separate commits.

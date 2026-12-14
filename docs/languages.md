@@ -1,6 +1,10 @@
 # Game languages
 
-Select a language in the launcher. Changes take effect at the next launch.
+Select a language in the launcher or under
+**F10 → Language and Tools → Language**.
+Click the arrows or press Left and Right to cycle through the available
+choices. Each change is saved for the next launch. The game continues
+while the panel is open, so use the title screen or press **Pause** first.
 
 If you have not saved a preference, **System default** follows the
 Windows display language. Regional date and number formats do not
@@ -12,9 +16,9 @@ supported language.
 ## Included translations
 
 The launcher's **Game language** selector has a fixed list of the 15
-choices below plus **System default**. The game checks the saved choice
-against the language mask in `control.nacp` at startup. The base game
-(1.0.0) declares all 15 variants in the table.
+choices below plus **System default**. The F10 panel reads the language
+mask from the imported game's `control.nacp` and skips unsupported
+choices. The base game (1.0.0) declares all 15 variants in the table.
 
 | Language | Preference code |
 | --- | --- |
@@ -37,7 +41,7 @@ against the language mask in `control.nacp` at startup. The base game
 These use the game's existing text, graphics and fonts. No language pack,
 new translation, firmware installation or rebuilding is needed to switch.
 Brazilian Portuguese (`pt-BR`) is absent from the launcher and the
-base game.
+base game. The F10 panel offers it only if the game declares support.
 
 ## Validation status
 
@@ -48,12 +52,12 @@ One Japanese-language run logged `game=ja` but displayed English title text;
 the cause remains under investigation. Other translations still need
 gameplay validation.
 
-The automated tests cover supported choices, saved settings and deferred
-application at startup. They do not inspect the game's translated text.
+The automated tests cover supported languages, saved settings and changes
+applied at startup. They do not inspect the game's translated text.
 
 ## Saved preference
 
-The game stores `game.language` in `%LOCALAPPDATA%/Nabbit/settings.ini`.
+The panel saves `game.language` in `%LOCALAPPDATA%/Nabbit/settings.ini`.
 When `NABBIT_USER_DIR` is set, it uses `settings.ini` in that directory instead.
 The preference is separate from game saves and applies to all save slots
 within that user directory.
@@ -67,5 +71,5 @@ migration. Changes preserve unrelated settings.
 A missing preference uses System default. A malformed or unsupported preference
 also falls back to System default and is reported in the run log.
 A successful change replaces `settings.ini` atomically. A failed save
-leaves the previous selection intact. The run log records the
-preference and the effective game language.
+leaves the previous selection intact and displays an error. The run log
+records the preference and the effective game language.

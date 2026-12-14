@@ -37,8 +37,9 @@ Shader preparation builds baseline pipelines for the resources it found.
 The game compiles additional pipelines as it encounters new rendering
 states during play.
 
-Select the game language in the launcher. The change takes effect the
-next time you start the game.
+Choose the game language in the launcher or press **F10** and select
+**Language and Tools** in the game. The change takes effect the next
+time you start the game.
 
 By default, Nabbit stores settings, run logs, and saves in
 `%LOCALAPPDATA%\Nabbit`. Set `NABBIT_USER_DIR` to use a separate user

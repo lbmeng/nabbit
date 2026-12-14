@@ -1,49 +1,101 @@
-# Game controls
+# In-game settings
 
-## Default controls
+Adjust settings directly in the game.
+Press **F10** or **Start + Back** on a controller to open the panel
+in windowed or fullscreen mode. The game keeps running while the panel
+is open. The controls you use in the panel do not reach the game. Press
+**Pause** first if you want to freeze the game.
 
-**F11** toggles borderless fullscreen on the current display. Holding the
-key switches modes only once. The shortcut leaves game bindings intact.
+This guide gives the English equivalents of the Chinese control labels.
 
-HID publishes a full-size player-one controller through shared memory,
-leaving the SDK input reader intact. The keyboard uses SDL scancodes. Key
-names below refer to physical positions on a US QWERTY keyboard.
-
-| Switch input | Primary key | Alternate input |
+| Action | Keyboard | Controller (Xbox layout) |
 | --- | --- | --- |
-| Left stick | W / A / S / D | None |
-| D-pad | Arrow keys | None |
-| A | L | Right mouse button |
-| B | K | Space |
+| Switch categories | Tab / Shift + Tab | RB / LB |
+| Select an item | Up / Down | D-pad up / down |
+| Adjust a value or change an option | Left / Right | D-pad left / right |
+| Confirm | Enter | A (bottom) |
+| Reset the selected item | Home | X (left) |
+| Clear the selected binding | Delete | Y (top) |
+| Return to the game | Esc or F10 | B (right) |
+
+Click a category on the left, use the arrows or switches, or scroll
+the mouse wheel to select an item. Release a slider to save its value.
+In small windows the sidebar shows only icons. The heading on the
+right identifies the current category. Click **×** in the top right
+to close the panel. Release the controls before resuming play.
+
+Use **Window** to pause or resume the game, toggle fullscreen, or take
+a screenshot. Under **Language and Tools**, you can choose the game
+language and open the screenshot and log directories. Language and
+internal resolution changes take effect at the next launch.
+
+## Input
+
+Nabbit supports four local players. You can assign the keyboard to
+any player. Its input combines with that player's controller input.
+Additional controllers fill free player slots in order. Disconnecting
+one leaves the others in their assigned slots. Use **Configure Controller**
+to reassign a device. If the target player already has
+a controller, the two devices swap places.
+
+Nabbit pairs the controller GUID with its serial number when available.
+If the driver supplies no serial number, Nabbit uses the connection path
+instead. If neither is available, it uses the device name with the GUID.
+Changing the USB port or driver may cause Nabbit to treat the controller
+as a new device. If the driver cannot distinguish identical controllers,
+assignments last only for the current connection. The log records this
+limitation.
+
+### Default controls
+
+Key names refer to physical positions on a US QWERTY keyboard.
+The keyboard and mouse control player 1 by default. These bindings apply
+during play and in game menus. In the F10 panel, use **Enter** to confirm
+and **Tab** to change categories.
+
+| Game input | Primary | Secondary |
+| --- | --- | --- |
+| Left stick / D-pad | WASD / arrow keys | None |
+| A (confirm) | L | Right mouse button |
+| B (jump or back) | K | Space |
 | X | I | Left mouse button |
-| Y | J | Middle mouse button |
+| Y (run) | J | Middle mouse button |
 | L / R | Q / E | None |
 | ZL / ZR | U / O | None |
-| + | Enter | Keypad Enter |
+| + (pause menu) | Enter | Keypad Enter |
 | - | Backspace | None |
-| Left stick click | Left Ctrl | Right Ctrl |
-| Right stick click | Left Alt | Right Alt |
+| Left / right stick click | Left Ctrl / left Alt | Right Ctrl / right Alt |
+| Slow walk | Left Shift | None |
 | Right stick directions | Unbound | None |
 
-Hold Left Shift to reduce stick deflection to about half for slow walking.
-Diagonal stick input is normalized. Arrow keys send D-pad directions directly.
+Press **Q + E** together at the title screen. To run and jump to the
+right, hold **D + J** and tap **K**. Use **A** instead of **D** to go left.
 
-All buttons and axes clear when focus is lost. Keyboard, mouse and gamepad
-buttons combine; stick axes add and clamp to the Switch range before their
-direction bits are calculated. Native tests cover combined movement/actions,
-opposing directions, walk speed, alternate bindings, focus changes,
-shared-memory history wraparound, and deactivation. Mouse camera movement
-and MHGU-specific item-wheel actions are not implemented.
+Hold **Left Shift** to reduce stick deflection to about half. Diagonal
+movement is normalized. The arrow keys send D-pad directions directly.
+When multiple devices control one player, their buttons combine and
+stick inputs add up to the stick limit. Losing focus releases the inputs.
+
+### Rebinding the keyboard and mouse
+
+Each keyboard and mouse action has two binding slots. Actions include
+game buttons, directions on both sticks, and slow walking. Choose the
+action and its **Primary** or **Secondary** slot, confirm
+**Rebind Keyboard and Mouse**, then press the new key or mouse button. **Esc**
+cancels the change. **F10**, **F11**, **F12**, and **Pause** are reserved
+for host shortcuts.
+
+Press **Delete** to clear the selected binding. **Reset Item** restores
+the default for that slot. **Reset All Keyboard and Mouse Bindings**
+restores the table above. A saved keyboard map takes precedence over
+the defaults. Reset a single slot to keep the other custom bindings.
 
 ### Xbox PC controllers
 
-SDL3 handles Xbox PC controllers on Windows. The adapter reuses the pinned
-MHGURecomp gamepad lifecycle, selection, mappings, and rumble limiter.
-Controllers are detected at startup and on hotplug. Up to eight devices can
-be open, with stable independent slots for up to four local players.
-Disconnecting a device releases only its player's input and vibration.
-A waiting controller can join a free slot by pressing a button after the
-500 ms startup guard.
+Nabbit detects controllers at startup and when connected. It can open
+up to eight devices for four player slots. A waiting controller can join
+a free slot with a button press after the first 500 ms of its connection.
+Unplugging it stops its vibration and releases its input.
 
 | Xbox input | Switch input (default position mapping) |
 | --- | --- |
@@ -55,20 +107,20 @@ A waiting controller can join a free slot by pressing a button after the
 | Left / right stick | Left / right stick |
 | Left / right stick click | Left / right stick click |
 
-The default preserves Switch button positions, so the Xbox face-button
-letters differ from the game's prompts. Set `NABBIT_PAD_POSITIONAL=0` before
-launch for label mapping: Xbox A/B/X/Y then produce Switch A/B/X/Y.
-The default axis deadzone is 3000 out of 32767; triggers activate above
-8000, and stick-direction buttons activate past 16000 on either axis.
+The default preserves Switch button positions. To match button letters
+instead, set `NABBIT_PAD_POSITIONAL=0` before launch. Xbox A/B/X/Y then
+produce Switch A/B/X/Y unless a saved binding overrides the default.
+The default axis dead zone is 3,000 out of 32,767. Triggers activate
+above 8,000 and stick-direction buttons activate past 16,000 on either
+axis.
 
 Set `NABBIT_PAD` to a case-insensitive name substring such as `Xbox`, or a
 hexadecimal `vendor:product` pair, to limit which devices are opened.
-For example, in PowerShell:
+For example, set these variables in the terminal used to start Nabbit.
 
 ```powershell
 $env:NABBIT_PAD = 'Xbox'
 $env:NABBIT_PAD_POSITIONAL = '0'
-.\build\game\nabbit-game.exe
 ```
 
 For devices exposing SDL rumble, the game's low/high vibration amplitudes
@@ -79,3 +131,103 @@ Starts and stops are immediate. Strength changes are at least 50 ms apart
 3072 out of 65535. Sustained effects renew every 100 ms with a 200 ms timeout.
 Rumble stops on focus loss, controller switching, and shutdown. Disconnected
 devices are closed, and unsupported actuators are skipped.
+
+### Rebinding a controller
+
+You can bind the controller buttons and both triggers individually to
+game buttons. Nabbit saves a separate layout for each device.
+Select a game button on the diagram or use the Left and Right keys.
+Confirm **Rebind Controller**, then press the desired button or trigger.
+The default layout follows Switch button positions. Regardless of your
+game bindings, the panel uses the physical D-pad for navigation, the
+bottom button to confirm, and the right button to go back.
+
+Dead zone and rumble strength changes apply immediately to all
+controllers. Each player's input and rumble remain independent.
+
+## Audio and window controls
+
+Master volume and background muting take effect immediately. Switching
+audio devices takes about half a second. If the selected device
+disconnects, output pauses until it reconnects. With **System Default**,
+SDL follows the operating system's default output device.
+
+Choose stereo or 5.1 output. The game mixer keeps six channels, and SDL
+converts them to the device format. Selecting 5.1 on a stereo device
+cannot produce discrete surround channels. Local automated tests check
+six-channel ordering, stereo downmixing, and gain. Listening tests on
+a physical six-speaker setup are still needed.
+
+**F11** toggles borderless fullscreen. Nabbit saves the window position,
+size, and fullscreen state and restores them on the next launch. If the
+original monitor is unavailable, Nabbit moves the window back into view.
+Maximizing or minimizing the window preserves its normal size.
+
+Press **Pause** or choose **Pause Game** under **F10 → Window**.
+Press **Pause** again or choose **Resume Game** in the same place to
+continue. Pausing freezes the game clock and audio playback. The window,
+settings, fullscreen toggle, and screenshots remain available. Pausing
+does not create a save state.
+
+If a save is in progress or a transaction is still uncommitted, Nabbit
+waits for it to finish before pausing and displays a message while it
+waits.
+
+**Pause on Focus Loss** is off by default. When enabled, switching
+to another application pauses the game and switching back resumes it.
+Opening the in-game panel does not count as losing focus. A manual
+pause stays in effect when the window regains focus. Closing the window
+while paused resumes the game so it can process a normal exit request.
+
+**Show FPS / Frame Time** works in windowed and fullscreen modes. FPS
+counts frames successfully submitted for presentation. The time in
+milliseconds measures the interval between the two most recent
+presentation submissions, including waits and scheduling delays. The
+counter stops advancing while the window is minimized.
+
+The overlay appears only while the game window is visible, has input
+focus and the settings panel is closed. A pending or active pause takes
+priority over the counters. During play, the overlay shows the number
+of pending shader and pipeline jobs even with the FPS display off.
+The count describes only the current queue.
+
+Press **F12** to save the next game frame in the `screenshots` subdirectory
+of the user directory. Each filename includes a timestamp, process ID,
+and sequence number so repeated captures keep earlier files. The PNG
+comes from a Vulkan readback and excludes the settings panel and FPS
+overlay. Open the screenshot or log directory from
+**F10 → Language and Tools**.
+
+Nabbit stores `settings.ini` in the user directory, which defaults to
+`%LOCALAPPDATA%\Nabbit`. Set `NABBIT_USER_DIR` to choose another location.
+
+Nabbit writes settings atomically. If a write fails, the current settings
+stay in effect. Game saves are separate, so restoring the default bindings
+leaves your progress intact.
+
+## Graphics settings
+
+You can change MSAA, anisotropic filtering, and VSync while playing.
+MSAA multisamples 3D scenes whose render attachments support it. Nabbit
+reduces the sample count if the GPU cannot use the requested value.
+It does not force multisampling on every 2D interface. Anisotropic
+filtering improves eligible textures that use linear filtering when
+scaled down. Shadow comparisons and point sampling are unchanged.
+
+With VSync on, Nabbit prefers mailbox presentation and falls back to
+FIFO. With VSync off, it prefers immediate presentation. The game's
+own frame pacing and frame rate limit still apply.
+
+FXAA takes effect immediately on the final SDR image. It detects edges
+using brightness, so it also affects text and 2D elements. You can use
+it alongside MSAA. Turning FXAA off restores the original sampling
+during composition.
+
+Choose an internal resolution of 720p, 900p, 1080p, 1440p, or 2160p.
+Changes take effect at the next launch. The native rendering resolution
+is 1080p. Higher settings can supersample the image in a smaller window.
+Lower settings reduce the number of scene pixels.
+
+Window size is independent of internal resolution. The final image
+scales to fit the window. This setting selects a fixed resolution and
+does not enable dynamic resolution, FSR, or a high frame rate mode.

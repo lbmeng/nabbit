@@ -106,8 +106,11 @@ fallbacks and application-language bit order. `game-kernel` checks matching
 eight-byte system and applet language responses for all 16 application slots.
 
 `game-language-setting` checks persistence across processes, Unicode paths,
-invalid preferences and preservation after a failed replacement. It uses
-isolated directories and does not change the player's preference.
+invalid preferences and preservation after a failed replacement.
+`game-settings-ui` drives the shared ImGui panel with keyboard, mouse
+and virtual controller input. It checks rebinding and restoring each
+slot, reserved shortcuts, slider hit testing
+and language changes on the next initialization.
 
 ### Graphics and runtime
 
@@ -147,9 +150,12 @@ controller model, connection type, mapping option, and observed behavior.
 
 `game-default-controls` checks the keyboard and mouse bindings individually
 and together. It exercises both directions of a running jump, stick tilt,
-opposing directions and focus loss. For a keyboard-only check, press
-**Q + E** at the title, confirm with **L**, go back with **K**, then hold
-**J** and jump with **K** while moving left and right.
+opposing directions and focus loss. It also reloads saved bindings and
+verifies that a full reset restores the defaults.
+
+For a keyboard-only check, press **Q + E** at the title, confirm with
+**L**, go back with **K**, then hold **J** and jump with **K** while
+moving left and right.
 
 ## Cold and warm pipeline tests
 
