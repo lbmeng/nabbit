@@ -1168,7 +1168,8 @@ static SDL_AtomicInt vk_up;  // backend_init has finished (the loading screen wa
 // driver down while other threads are still inside nvnQueueSubmitCommands / vkWaitSemaphores (the exit-time
 // SIGSEGV in libnvidia-glcore). So: park the guest threads (vk_lock), drain what is in flight, let the GPU
 // finish, keep the pipeline cache - and leave with _exit, running no further teardown.
-static void exit_handler(void) {
+void backend_exit(void) {
+    if (!SDL_GetAtomicInt(&vk_up)) return;
     exiting = true;
     vk_exit_thread = pthread_self();
     if (g_vk.dev && g_vk_owner != pthread_self()) {  // (inside a submission already: the holder is us, don't self-lock)
@@ -1251,7 +1252,7 @@ void backend_init(void) {
     // MHGU_BOTTOM_HUD_TEST: its picture saved in shots/ without one)
     if (!bottom_hud_test_init()) second_display_apply();
 #endif
-    atexit(exit_handler);
+    atexit(backend_exit);
     pthread_t watch;
     if (pthread_create(&watch, NULL, stall_watch, NULL) == 0) pthread_detach(watch);
     SDL_SetAtomicInt(&vk_up, 1);

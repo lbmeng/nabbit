@@ -180,6 +180,8 @@ int rt_exit_status(void)
 void rt_exit(int code)
 {
     exit_code = code;
+    // Drain before exit() runs destructors registered by Vulkan layers on their first submission
+    backend_exit();
     exit(code);
 }
 void plat_error_box(const char *message)
