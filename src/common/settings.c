@@ -176,7 +176,8 @@ static bool write_document(const HostChar *path, const Document *doc)
     return ok;
 }
 
-static bool update(const NabbitSetting *changes, size_t count, bool only_missing)
+static bool update(const NabbitSetting *changes, size_t count, bool only_missing, bool compare,
+                   const char *expected)
 {
     if (!changes || !count || count > ENTRY_CAP)
         return host_failure(HOST_INVALID);
@@ -198,6 +199,12 @@ static bool update(const NabbitSetting *changes, size_t count, bool only_missing
         return false;
     Document *doc = malloc(sizeof *doc);
     bool ok = doc ? read_document(path, doc) : host_failure(HOST_NO_MEMORY);
+    if (ok && compare) {
+        size_t index = find(doc, changes[0].key);
+        bool exists = index < doc->count;
+        if (expected ? !exists || strcmp(expected, doc->entries[index].value) : exists)
+            ok = host_failure(HOST_RETRY);
+    }
     bool changed = false;
     for (size_t i = 0; ok && i < count; ++i) {
         size_t index = find(doc, changes[i].key);
@@ -222,15 +229,20 @@ static bool update(const NabbitSetting *changes, size_t count, bool only_missing
 
 bool nabbit_settings_set(const char *key, const char *value)
 {
-    return update(&(NabbitSetting){key, value}, 1, false);
+    return update(&(NabbitSetting){key, value}, 1, false, false, NULL);
 }
 
 bool nabbit_settings_set_many(const NabbitSetting *changes, size_t count)
 {
-    return update(changes, count, false);
+    return update(changes, count, false, false, NULL);
+}
+
+bool nabbit_settings_compare_exchange(const char *key, const char *expected, const char *value)
+{
+    return update(&(NabbitSetting){key, value}, 1, false, true, expected);
 }
 
 bool nabbit_settings_set_default(const char *key, const char *value)
 {
-    return update(&(NabbitSetting){key, value}, 1, true);
+    return update(&(NabbitSetting){key, value}, 1, true, false, NULL);
 }

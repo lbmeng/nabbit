@@ -74,6 +74,15 @@ int main(int argc, char **argv)
         CHECK(nabbit_settings_set_many(changes, 2));
         CHECK(nabbit_settings_get("batch.first", value, sizeof value) && !strcmp(value, "changed"));
         CHECK(nabbit_settings_get("batch.second", value, sizeof value) && !strcmp(value, "2"));
+        CHECK(!nabbit_settings_compare_exchange("batch.first", "stale", "lost"));
+        CHECK(GetLastError() == ERROR_RETRY);
+        CHECK(!nabbit_settings_compare_exchange("batch.first", NULL, "lost"));
+        CHECK(GetLastError() == ERROR_RETRY);
+        CHECK(nabbit_settings_get("batch.first", value, sizeof value) && !strcmp(value, "changed"));
+        CHECK(nabbit_settings_compare_exchange("batch.first", "changed", "new"));
+        CHECK(nabbit_settings_compare_exchange("batch.absent", NULL, "initial"));
+        CHECK(nabbit_settings_get("batch.absent", value, sizeof value)
+              && !strcmp(value, "initial"));
     } else if (!strcmp(argv[1], "many")) {
         for (unsigned i = 0; i < 24; ++i) {
             snprintf(value, sizeof value, "%u", i);

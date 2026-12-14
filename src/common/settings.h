@@ -16,6 +16,9 @@ typedef struct {
     const char *key, *value;
 } NabbitSetting;
 bool nabbit_settings_set_many(const NabbitSetting *changes, size_t count);
+// Atomically replace an observed value; NULL expects a missing key
+// A concurrent change reports ERROR_RETRY without modifying the document
+bool nabbit_settings_compare_exchange(const char *key, const char *expected, const char *value);
 
 // Initialize a missing key without replacing another process's selection
 bool nabbit_settings_set_default(const char *key, const char *value);
