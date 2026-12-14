@@ -4,6 +4,8 @@ MESSAGES = {
     "title": "Nabbit Launcher",
     "choose_folder": "Choose Folder",
     "open_file": "Open File",
+    "export_title": "Export Save",
+    "restore_title": "Restore Backup",
     "unreadable_manifest": "Cannot read the launcher manifest. Extract the complete package and try again.",
     "system_default": "System default",
     "stage.check-package": "Checking launcher files",
@@ -60,6 +62,59 @@ MESSAGES = {
     "failed": "Could not prepare or start the game. Check the details and logs before retrying.",
     "exited": "The game exited with code {code}. See the game logs for details.",
     "already_running": "A launcher is already running for this user directory. Switch to its window.",
+    "manage_profiles": "Profiles and Saves…",
+    "next_profile": "Next launch: {name}",
+    "saving": "Working on saves…",
+    "save_failed": "Save operation failed. See the error for details.",
+    "save_done": "Save operation complete.",
+    "profiles_title": "Profiles and Saves",
+    "create_profile": "New Profile…",
+    "rename_profile": "Rename…",
+    "select_profile": "Use Next Time",
+    "export_save": "Export ZIP…",
+    "backup_save": "Create Backup",
+    "restore_save": "Restore Backup…",
+    "import_save": "Import ZIP…",
+    "import_folder": "Import Save Folder…",
+    "clean_saves": "Clean Up Old Saves…",
+    "open_saves": "Open Save Folder",
+    "open_backups": "Open Backup Folder",
+    "close": "Close",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "profile_help": (
+        "Profile changes take effect the next time you start the game.\n"
+        "Close the game before managing its saves. Importing backs up existing progress first.\n"
+        "Choose the folder containing save files such as rp_savedata.dat."
+    ),
+    "default_profile": "{name} (default profile)",
+    "profile_note": "Next launch: {name}. Each profile has its own saves.",
+    "choose_profile": "Select a profile.",
+    "profile_name": "Profile name",
+    "enter_name": "Enter a name:",
+    "invalid_name": "Enter a name between 1 and 31 UTF-8 bytes.",
+    "save_error": "Operation failed. See the error for details.",
+    "save_zip": "Save ZIP",
+    "exported": "Exported to {path}",
+    "backed_up": "Backed up to {path}",
+    "import_title": "Import Save",
+    "import_confirm": (
+        "Use this save for “{name}”?\n"
+        "Existing progress will be backed up before switching to the imported save."
+    ),
+    "imported": "Import complete. The new save will be used on the next launch.",
+    "imported_backup": (
+        "Import complete. The new save will be used on the next launch.\n"
+        "Previous save backed up to {path}"
+    ),
+    "nabbit_zip": "Nabbit save ZIP",
+    "backup_zip": "Save backup",
+    "clean_title": "Clean Up Old Saves",
+    "clean_confirm": (
+        "Delete older saves? This keeps the current save and the four previous versions.\n"
+        "ZIP backups will be kept."
+    ),
+    "cleaned": "Old saves removed: {count}. The current save and ZIP backups were kept.",
     "invalid_package_path": "Invalid launcher package path",
     "package_escape": "A launcher file points outside the package",
     "package_link": "Launcher package paths cannot contain links",

@@ -1,0 +1,202 @@
+"""Exercise the launcher dialog with isolated profiles and synthetic saves."""
+
+import gc
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import tkinter as tk
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from nabbit_tools import i18n
+from launcher import Launcher
+from nabbit_tools.profiles import DEFAULT_PROFILE
+from nabbit_tools.saves import Saves
+
+LIBRARY = str(Path(sys.argv.pop(1)).resolve())
+
+
+class LauncherFixture(unittest.TestCase):
+    language = None
+
+    def setUp(self):
+        if self.language:
+            language = patch.object(i18n, "LANGUAGE", self.language)
+            language.start()
+            self.addCleanup(language.stop)
+        temporary = tempfile.TemporaryDirectory(prefix="nabbit-profile-ui-")
+        self.addCleanup(temporary.cleanup)
+        self.user = Path(temporary.name)
+        environment = patch.dict(os.environ, NABBIT_USER_DIR=str(self.user))
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.addCleanup(self.destroy_ui)
+        self.app = Launcher(self.root, SimpleNamespace(verify_file=lambda name: LIBRARY))
+        self.errors = []
+        self.app.error = self.errors.append
+        self.app.manage_profiles()
+        self.dialog = self.app.profile_dialog
+        self.dialog.root.withdraw()
+
+    def destroy_ui(self):
+        for callback in self.root.tk.call("after", "info"):
+            self.root.after_cancel(callback)
+        self.root.destroy()
+        self.dialog = self.app = self.root = None
+        # Collect Tk reference cycles on their owning thread before another worker starts
+        gc.collect()
+
+    def finish(self):
+        deadline = time.monotonic() + 10
+        while self.app.busy and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(0.01)
+        self.assertFalse(self.app.busy)
+        self.assertFalse(self.dialog.busy)
+        self.assertEqual(str(self.dialog.choice["state"]), "readonly")
+
+
+class EnglishLauncherTests(LauncherFixture):
+    language = "en"
+    start_label = "Start Game"
+    default_label = "System default"
+    open_title = "Open File"
+    directory_title = "Choose Folder"
+    keys_label = "Switch keys"
+    export_title = "Export Save"
+    profile_title = "Profiles and Saves"
+    toolchain = "Checking the toolchain"
+    source_check = "Verifying source files"
+    empty_save = "This profile has no committed save yet."
+    stage_label = "Compiling the game: In progress"
+
+    def test_game_preference_does_not_change_the_interface(self):
+        self.assertEqual(self.app.play_button["text"], self.start_label)
+        self.assertEqual(self.dialog.root.title(), self.profile_title)
+        self.assertEqual(self.app.language.get(), self.default_label)
+        self.assertIsNone(self.app.settings.get("game.language", None))
+        for index, code in ((2, "zh-Hant"), (3, "en-US"), (0, "auto")):
+            self.app.language.current(index)
+            self.app.save_language()
+            self.assertEqual(self.app.settings.get("game.language"), code)
+            self.assertEqual(self.app.play_button["text"], self.start_label)
+        self.dialog.backup()
+        self.finish()
+        self.assertEqual([str(error) for error in self.errors], [self.empty_save])
+
+    def test_file_dialogs_use_translated_titles_and_filters(self):
+        with patch("launcher.filedialog.askopenfilename", return_value="") as select:
+            self.app.browse("keys", False)
+            self.assertEqual(select.call_args.kwargs["title"], self.open_title)
+            self.assertEqual(select.call_args.kwargs["filetypes"][0], (self.keys_label, "*.keys"))
+        with patch("launcher.filedialog.askdirectory", return_value="") as directory:
+            self.app.browse("install", True)
+            self.assertEqual(directory.call_args.kwargs["title"], self.directory_title)
+        with patch("nabbit_tools.profile_ui.filedialog.asksaveasfilename", return_value="") as save:
+            self.dialog.export()
+            self.assertEqual(save.call_args.kwargs["title"], self.export_title)
+        self.assertFalse(self.app.busy)
+
+    def test_name_prompt_accepts_literal_user_text(self):
+        def accept(dialog):
+            self.assertEqual(dialog.title(), i18n.tr("profile_name"))
+            dialog.ok()
+
+        with patch("nabbit_tools.profile_ui.ProfileNameDialog.wait_window", side_effect=accept):
+            self.assertEqual(self.dialog.name("玩家 {name}"), "玩家 {name}")
+        with patch(
+            "nabbit_tools.profile_ui.ProfileNameDialog.wait_window",
+            side_effect=lambda dialog: dialog.cancel(),
+        ):
+            self.assertIsNone(self.dialog.name("Player"))
+
+    def test_progress_uses_local_labels_and_keeps_tool_output(self):
+        self.app.events.put(dict(type="stage", stage="compile", status="running"))
+        self.app.drain()
+        self.assertEqual(self.app.status.get(), self.stage_label)
+        self.assertIn(self.stage_label, self.app.detail.get("1.0", "end"))
+        for stage, label in (
+            ("check-toolchain", self.toolchain),
+            ("verify-source", self.source_check),
+        ):
+            self.app.events.put(dict(type="progress", operation=stage, completed=1, total=4))
+            self.app.drain()
+            self.assertIn(label, self.app.status.get())
+            self.assertIn("1 / 4", self.app.status.get())
+            self.assertEqual(float(self.app.progress["value"]), 25)
+        self.app.events.put(dict(type="output", text="test {raw} 日志\n"))
+        self.app.drain()
+        self.assertIn("test {raw} 日志\n", self.app.detail.get("1.0", "end"))
+
+
+class ChineseLauncherTests(EnglishLauncherTests):
+    language = "zh"
+    start_label = "开始游戏"
+    default_label = "跟随系统"
+    open_title = "选择文件"
+    directory_title = "选择目录"
+    keys_label = "Switch 密钥"
+    export_title = "导出存档"
+    profile_title = "档案与存档"
+    toolchain = "校验编译工具链"
+    source_check = "复核编译输入"
+    empty_save = "此档案还没有已提交的存档。"
+    stage_label = "编译游戏：进行中"
+
+
+class ProfileUiTests(LauncherFixture):
+    def test_create_rename_select_and_show_current_profile(self):
+        self.dialog.name = lambda initial="": "第二位玩家"
+        self.dialog.create()
+        self.assertEqual(len(self.dialog.entries), 2)
+        self.assertIn("第二位玩家", self.app.profile_name.get())
+        self.dialog.name = lambda initial="": "家人"
+        self.dialog.rename()
+        self.assertIn("家人", self.dialog.choice.get())
+        self.dialog.choice.current(0)
+        self.dialog.select()
+        self.assertEqual(self.app.profiles.read()["active"], DEFAULT_PROFILE)
+        self.assertIn("Player", self.app.profile_name.get())
+
+    def test_async_backup_export_and_restore(self):
+        store = Saves(self.user, DEFAULT_PROFILE)
+        generation = store.root / "gen-0000000000000001"
+        generation.mkdir(parents=True)
+        (generation / "rp_savedata.dat").write_bytes(b"synthetic progress")
+        (store.root / "current").write_text(generation.name)
+        self.dialog.backup()
+        self.assertTrue(self.dialog.busy)
+        self.dialog.close()
+        self.assertTrue(self.dialog.root.winfo_exists())
+        self.finish()
+        self.assertEqual(len(list(store.backups.glob("*.zip"))), 1)
+        export = self.user / "export.zip"
+        with patch(
+            "nabbit_tools.profile_ui.filedialog.asksaveasfilename", return_value=str(export)
+        ):
+            self.dialog.export()
+        self.finish()
+        self.assertTrue(export.is_file())
+        with patch("nabbit_tools.profile_ui.messagebox.askyesno", return_value=True):
+            self.dialog.restore(export)
+        self.finish()
+        self.assertEqual((store.root / "current").read_text(), "gen-0000000000000002")
+        self.assertFalse(self.errors)
+
+    def test_failed_operation_restores_controls(self):
+        self.dialog.backup()
+        self.finish()
+        self.assertEqual(len(self.errors), 1)
+        self.assertEqual(self.dialog.note.get(), i18n.tr("save_error"))
+        self.dialog.close()
+        self.assertIsNone(self.app.profile_dialog)
+
+
+if __name__ == "__main__":
+    unittest.main()

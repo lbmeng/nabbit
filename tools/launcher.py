@@ -22,6 +22,8 @@ from nabbit_tools.launcher import (
     start_game,
     user_directory,
 )
+from nabbit_tools.profiles import Profiles
+from nabbit_tools.profile_ui import ProfileDialog
 
 
 LANGUAGES = (
@@ -48,6 +50,8 @@ class Launcher:
     def __init__(self, root, bundle):
         self.root, self.bundle = root, bundle
         self.settings = Settings(bundle)
+        self.profiles = Profiles(self.settings)
+        self.profile_dialog = None
         self.events = queue.Queue(maxsize=256)
         self.job = None
         self.busy = False
@@ -127,6 +131,15 @@ class Launcher:
         self.language.pack(side="left", padx=8)
         self.language.bind("<<ComboboxSelected>>", self.save_language)
         ttk.Label(options, text=tr("next_launch")).pack(side="left")
+        profiles = ttk.Frame(body)
+        profiles.pack(fill="x", pady=(0, 12))
+        self.profile_name = tk.StringVar()
+        ttk.Label(profiles, textvariable=self.profile_name).pack(side="left")
+        self.profile_button = ttk.Button(
+            profiles, text=tr("manage_profiles"), command=self.manage_profiles
+        )
+        self.profile_button.pack(side="right")
+        self.refresh_profile()
         controls = ttk.Frame(body)
         controls.pack(fill="x", pady=(0, 12))
         self.prepare_button = ttk.Button(controls, text=tr("prepare"), command=self.prepare)
@@ -215,12 +228,43 @@ class Launcher:
 
     def set_busy(self, busy):
         self.busy = busy
+        self.profile_button.configure(state="disabled" if busy else "normal")
         self.prepare_button.configure(state="disabled" if busy else "normal")
         self.cancel_button.configure(state="normal" if busy and self.job else "disabled")
         for widget in self.editable:
             widget.configure(state="disabled" if busy else "normal")
         self.update_mode()
         self.refresh_install()
+
+    def refresh_profile(self):
+        data = self.profiles.read()
+        entry = next(entry for entry in data["profiles"] if entry["id"] == data["active"])
+        self.profile_name.set(tr("next_profile", name=entry["name"]))
+
+    def manage_profiles(self):
+        try:
+            if self.profile_dialog:
+                self.profile_dialog.root.lift()
+            else:
+                self.profile_dialog = ProfileDialog(self, user_directory())
+        except Exception as error:
+            self.error(error)
+
+    def maintenance(self, action, finished):
+        self.set_busy(True)
+        self.status.set(tr("saving"))
+
+        def worker():
+            result, error = None, None
+            try:
+                result = action()
+            except Exception as caught:
+                error = caught
+            self.events.put(
+                {"type": "maintenance", "result": result, "error": error, "finished": finished}
+            )
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def prepare(self):
         try:
@@ -310,6 +354,12 @@ class Launcher:
                 self.game = event["game"]
                 self.set_busy(False)
                 self.status.set(tr("started"))
+            elif kind == "maintenance":
+                self.set_busy(False)
+                event["finished"](event["result"], event["error"])
+                self.status.set(tr("save_failed") if event["error"] else tr("save_done"))
+                if event["error"] and not self.closing:
+                    self.error(event["error"])
             elif kind == "finished":
                 self.job = None
                 self.set_busy(False)

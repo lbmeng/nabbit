@@ -18,6 +18,9 @@ if(BUILD_TESTING)
   add_test(NAME host-profiles COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_profiles.py" "$<TARGET_FILE:nabbit-config>")
   set_tests_properties(host-profiles PROPERTIES TIMEOUT 20)
+  add_test(NAME launcher-profile-ui COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_profile_ui.py" "$<TARGET_FILE:nabbit-config>")
+  set_tests_properties(launcher-profile-ui PROPERTIES TIMEOUT 25)
   set_property(TEST launcher-workflow APPEND PROPERTY ENVIRONMENT
     "NABBIT_TEST_CONFIG=$<TARGET_FILE:nabbit-config>")
 endif()

@@ -47,6 +47,13 @@ directory. Preparation logs are in the `logs` subdirectory of the installation
 directory. Use the launcher buttons to open the log and save directories.
 Close the game before backing up your progress.
 
+Use **Profiles and Saves** to manage up to eight local profiles and to
+export, back up, or restore their progress. Existing progress stays in
+the default profile. Before importing a ZIP file or a raw save directory,
+Nabbit backs up the current progress. If validation fails, the original
+save remains active. Cleanup keeps the current save, the four most recent
+older generations, and all ZIP backups.
+
 The package includes specific versions of the build tools and graphics
 libraries. Leave the launcher directory intact. The integrity check
 rejects damaged or unexpected files. Your game files, keys, and saves
