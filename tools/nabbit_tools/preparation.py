@@ -125,6 +125,29 @@ def file_digest(path, check_cancelled=lambda: None):
     return digest.hexdigest()
 
 
+def installation_lock(root, busy="Another preparation or release operation owns this directory"):
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    lock = (root / "prepare.lock").open("a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            if not lock.seek(0, os.SEEK_END):
+                lock.write(b"\0")
+                lock.flush()
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        lock.close()
+        raise PreparationError(busy) from error
+    return lock
+
+
 class Task:
     def __init__(self, root, notify=lambda event: None):
         self.root = Path(root).resolve()
@@ -137,25 +160,7 @@ class Task:
         self.command_count = 0
 
     def __enter__(self):
-        self.root.mkdir(parents=True, exist_ok=True)
-        self.lock = (self.root / "prepare.lock").open("a+b")
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                if not self.lock.seek(0, os.SEEK_END):
-                    self.lock.write(b"\0")
-                    self.lock.flush()
-                self.lock.seek(0)
-                msvcrt.locking(self.lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            self.lock.close()
-            self.lock = None
-            raise PreparationError("Another preparation task owns this directory") from error
+        self.lock = installation_lock(self.root)
         try:
             try:
                 state = read_json(self.root / "prepare.json")

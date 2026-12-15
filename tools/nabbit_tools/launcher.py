@@ -12,8 +12,9 @@ import time
 import uuid
 
 from .i18n import tr
-from .preparation import atomic_json, read_json
+from .preparation import atomic_json, installation_lock, read_json
 from .process import Cancelled, CommandFailure, PreparationError, run_command
+from .releases import recover_activation, release_record
 
 
 def user_directory():
@@ -50,62 +51,22 @@ class Settings:
 
 
 def installed_release(workspace, verify=False, check=lambda: None):
-    from prepare_game import product_inventory
-
     workspace = Path(workspace).resolve()
     result = read_json(workspace / "current-build.json")
-    if (
-        not isinstance(result, dict)
-        or type(result.get("schema")) is not int
-        or result["schema"] != 1
-        or result.get("graphics_prepared") is not True
-        or not isinstance(result.get("files"), dict)
-        or not isinstance(result.get("graphics"), dict)
-        or not isinstance(result.get("directory"), str)
-    ):
-        raise PreparationError(tr("incomplete_release"))
-    # Both fields of a legacy pointer must describe the same installation
-    recorded = Path(result["directory"])
-    base = recorded.parent.parent if recorded.is_absolute() else Path()
-    if (
-        not recorded.name
-        or recorded.name in (".", "..")
-        or ":" in recorded.name
-        or "\\" in recorded.name
-        or ".." in recorded.parts
-        or recorded.parent != base / "releases"
-        or result["graphics"].get("runtime") != str(base / "runtime")
-    ):
-        raise PreparationError(tr("release_outside"))
-    directory = workspace / "releases" / recorded.name
-    runtime = workspace / "runtime"
-    if directory.resolve() != directory or runtime.resolve() != runtime or not runtime.is_dir():
-        raise PreparationError(tr("release_outside"))
-    result = dict(
-        result, directory=str(directory), graphics=dict(result["graphics"], runtime=str(runtime))
-    )
-    check()
-
-    class Verification:
-        check_cancelled = staticmethod(check)
-        emit = staticmethod(lambda *args, **kwargs: None)
-
-    if verify and product_inventory(directory, Verification()) != result["files"]:
-        raise PreparationError(tr("release_damaged"))
-    if not (directory / "nabbit-game.exe").is_file():
-        raise PreparationError(tr("missing_program"))
-    return result
+    return release_record(workspace, result, verify, check)
 
 
 def start_game(workspace):
-    release = installed_release(workspace, verify=True)
-    environment = dict(os.environ, NABBIT_USER_DIR=str(user_directory()))
-    return subprocess.Popen(
-        [str(Path(release["directory"]) / "nabbit-game.exe")],
-        cwd=release["graphics"]["runtime"],
-        env=environment,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
+    with installation_lock(workspace, tr("installation_busy")):
+        recover_activation(workspace)
+        release = installed_release(workspace, verify=True)
+        environment = dict(os.environ, NABBIT_USER_DIR=str(user_directory()))
+        return subprocess.Popen(
+            [str(Path(release["directory"]) / "nabbit-game.exe")],
+            cwd=release["graphics"]["runtime"],
+            env=environment,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
 
 
 def check_space(workspace, request):

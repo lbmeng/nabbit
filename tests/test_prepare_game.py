@@ -302,7 +302,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.graphics_commands, 2)
         self.assertEqual(second["directory"], first["directory"])
         self.assertEqual(second["graphics"]["driver_version"], 7)
-        self.assertEqual(read_json(self.workspace / "previous-build.json"), first)
+        self.assertFalse((self.workspace / "previous-build.json").exists())
 
     def test_sdk_inputs_are_verified_and_forwarded_to_cmake(self):
         sdk = self.root / "graphics SDK"

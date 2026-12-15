@@ -10,10 +10,11 @@ import sys
 import time
 
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
-from nabbit_tools.preparation import Task, atomic_json, file_digest, fingerprint, read_json
+from nabbit_tools.preparation import Task, file_digest, fingerprint, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_preparation import prepare_graphics
 from nabbit_tools.graphics_sdk import verify_sdk
+from nabbit_tools.releases import activate_release
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 FIELDS = {
@@ -448,12 +449,7 @@ class Preparation:
         return self.task.stage("publish", identity, action, self.valid_release)
 
     def activate(self, result):
-        current = self.root / "current-build.json"
-        if current.exists():
-            previous = read_json(current)
-            if previous != result:
-                atomic_json(self.root / "previous-build.json", previous)
-        atomic_json(current, result)
+        activate_release(self.root, result)
 
     def run(self):
         game = self.import_game()

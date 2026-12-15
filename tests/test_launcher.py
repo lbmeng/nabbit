@@ -133,7 +133,8 @@ class LauncherLanguageTests(unittest.TestCase):
     def test_progress_labels_cover_preparation_events(self):
         steps = (
             "check-package import configure compile collect-shaders prepare-graphics publish "
-            "check-game check-build check-source discover-shaders check-toolchain verify-source"
+            "check-game check-build check-source discover-shaders check-toolchain verify-source "
+            "rollback-graphics"
         ).split()
         for lang in ("en", "zh"):
             with patch.object(i18n, "LANGUAGE", lang):
