@@ -87,6 +87,8 @@ Thanks to the contributors to these projects.
 - [Dear ImGui](https://github.com/ocornut/imgui) supplies the settings UI
   and Vulkan renderer under the MIT license. The embedded [Noto Sans CJK
   subsets](third_party/noto/README.md) use the SIL Open Font License 1.1.
+- [Ryujinx](third_party/ryujinx/README.md) provides the reference
+  implementation for the audio Delay effect under the MIT license.
 - [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator)
   provides Vulkan memory allocation under the MIT license. Its source and separate
   license are retained with the pinned runtime.

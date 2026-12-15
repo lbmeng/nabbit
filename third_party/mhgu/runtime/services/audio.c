@@ -10,6 +10,7 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "audio_validation.h"
+#include "audio_delay.h"
 #include "pause.h"
 #include "options.h"
 
@@ -19,7 +20,7 @@
 // buffers; sub mixes route into their destination; the final mix feeds the device sink (5.1), which we fold
 // down to stereo or play as 5.1 ([Audio] Output) through an SDL audio stream. Splitters route voices / sub mixes to several destinations (MHGU
 // sends every voice through one). Effects: buffer mixer (1), Aux (2: send / return rings through which the game runs
-// its own CPU-side effects), reverb (4) and I3DL2 reverb (5), the types MHGU uses; others are ignored.
+// its own CPU-side effects), Delay (3), reverb (4) and I3DL2 reverb (5)
 #include <stdatomic.h>
 static _Atomic float device_volume = 1.0f;
 
@@ -806,6 +807,7 @@ struct Effect {
     uint32_t order;
     Reverb rv;
     I3dl2 i3;
+    NabbitDelay delay;
     struct { int8_t in[24], out[24]; float vol[24]; uint32_t n; } bm;  // BufferMixer (type 1)
     struct { int8_t in[24], out[24]; uint32_t ch, count_max, send, ret; } aux;  // Aux (type 2): guest info addresses
 };
@@ -896,8 +898,12 @@ static void aux_process(Effect *fx, Mix *m, uint32_t N, uint64_t frame, TraceSta
 }
 
 // Effect slot update from EffectInParameterVersion1 (0xC0 bytes: type, is_new, enabled, mix, buffers, order, data).
-static void effect_update(Effect *fx, const uint8_t *e) {
-    if (fx->type != e[0]) memset(&fx->rv.p, 0, sizeof fx->rv.p), fx->rv.ready = 0, fx->i3.ready = 0;
+static void effect_update(Effect *fx, const uint8_t *e, bool modern_channels) {
+    if (fx->type != e[0]) {
+        memset(&fx->rv.p, 0, sizeof fx->rv.p);
+        fx->rv.ready = fx->i3.ready = 0;
+        nabbit_delay_free(&fx->delay);
+    }
     fx->type = e[0];
     fx->enabled = e[2];
     memcpy(&fx->mix_id, e + 4, 4);
@@ -925,6 +931,15 @@ static void effect_update(Effect *fx, const uint8_t *e) {
                 (unsigned long long)ret, (unsigned long long)*(const uint64_t *)(e + 0x78));
         fx->aux.send = (uint32_t)send;
         fx->aux.ret = (uint32_t)ret;
+        return;
+    }
+    if (fx->type == 3) {
+        NabbitDelayParameters parameters;
+        memcpy(&parameters, e + 0x20, sizeof parameters);
+        if (!nabbit_delay_configure(&fx->delay, &parameters, e[1] || e[0x54] == 0, modern_channels)) {
+            nabbit_delay_free(&fx->delay);
+            LOG("[audren] invalid Delay parameters or allocation failure\n");
+        }
         return;
     }
     if (fx->type != 4 && fx->type != 5) return;
@@ -978,7 +993,7 @@ static void fx_order(Renderer *r) {
     uint32_t n = 0;
     for (uint32_t i = 0; i < r->effects; i++) {
         const Effect *fx = &r->fx[i];
-        bool does = (fx->type == 1 && fx->enabled) || fx->type == 2 || (fx->type == 4 && fx->rv.ready) ||
+        bool does = (fx->type == 1 && fx->enabled) || fx->type == 2 || (fx->type == 3 && fx->delay.ready) || (fx->type == 4 && fx->rv.ready) ||
                     (fx->type == 5 && fx->i3.ready);
         if (!does || fx->order >= r->effects) continue;
         uint32_t k = n++;  // (insertion: equal order numbers stay by slot)
@@ -1016,6 +1031,27 @@ static void apply_effects(Renderer *r, int32_t mix_id, Mix *m) {
             }
             if (fx->type == 2) {  // aux
                 if (!no_aux) aux_process(fx, m, N, r->elapsed_frames, r->vt ? &r->ts : NULL);
+                continue;
+            }
+            if (fx->type == 3) {
+                float *input[6], *output[6];
+                unsigned channels = fx->delay.parameters.channels;
+                bool valid = fx->delay.ready;
+                for (unsigned c = 0; c < channels; ++c) {
+                    unsigned in = fx->delay.input[c], out = fx->delay.output[c];
+                    if (in >= m->bufs || out >= m->bufs) { valid = false; break; }
+                    input[c] = m->buf + in * N;
+                    output[c] = m->buf + out * N;
+                }
+                if (valid && fx->enabled) nabbit_delay_process(&fx->delay, input, output, N);
+                else if (valid) {
+                    // Read all inputs before writing any aliased output channel
+                    for (uint32_t i = 0; i < N; ++i) {
+                        float values[6];
+                        for (unsigned c = 0; c < channels; ++c) values[c] = input[c][i];
+                        for (unsigned c = 0; c < channels; ++c) output[c][i] = values[c];
+                    }
+                }
                 continue;
             }
             if (!(fx->type == 4 && fx->rv.ready) && !(fx->type == 5 && fx->i3.ready)) continue;
@@ -1639,11 +1675,14 @@ static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
     for (uint32_t i = 0; i < neffects && o + 0x10 <= out->size; i++, o += 0x10) {
         const uint8_t *e = ein + i * 0xC0;
         op[o] = e[2] ? 3 : 4;  // EffectState Enabled / Disabled
-        if (i < r->effects) effect_update(&r->fx[i], e), r->fx_dirty = true;  // (fx_order at the next frame)
+        if (i < r->effects) {
+            effect_update(&r->fx[i], e, r->revision >= 0x30564552u + (11u << 24));
+            r->fx_dirty = true;
+        }
         static uint32_t seen_types;
         if (e[0] && e[0] < 32 && !(seen_types & (1u << e[0]))) {
             seen_types |= 1u << e[0];
-            bool known = e[0] == 1 || e[0] == 2 || e[0] == 4 || e[0] == 5;
+            bool known = e[0] >= 1 && e[0] <= 5;
             LOG("[audren] effect type %u used%s: slot %u mix %d enabled %u\n", e[0], known ? "" : " (not implemented)", i,
                 *(const int32_t *)(e + 4), e[2]);
         }
@@ -1927,6 +1966,7 @@ RT_ON_RESET(audio_reset) {
             if (r->stream) SDL_DestroyAudioStream(r->stream);
             if (r->wav) { wav_header(r->wav, r->wav_bytes, r->wav_ch); fclose(r->wav); }
             for (uint32_t m = 0; m < r->nmix; m++) free(r->mix[m].buf);
+            for (uint32_t effect = 0; effect < r->effects; ++effect) nabbit_delay_free(&r->fx[effect].delay);
             free(r->voice), free(r->chres), free(r->chst), free(r->mix), free(r->fx), free(r->vt);  // (reverb delay lines leak)
             free(r->fx_seq), free(r->fx_seq_mix), free(r->fx_seq_ord), free(r->sd_dirty);
             free(r);

@@ -249,5 +249,3 @@ covered used question blocks and progression into Acorn Plains-2.
 The player reached the Acorn Plains castle and confirmed smooth gameplay
 and correct graphics after the fragment-termination fix. That check did
 not establish castle completion or equivalent 1.0.2 gameplay on Windows.
-
-The audio Delay effect remains unsupported.

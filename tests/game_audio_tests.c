@@ -111,6 +111,52 @@ static void check_decode(void)
     CHECK(out[0] == 1 && out[1] == 2 && out[2] == 0 && out[3] == 0);
 }
 
+static void check_delay_effect(void)
+{
+    Effect effect = {0};
+    uint8_t wire[0xc0] = {3, 1, 1};
+    NabbitDelayParameters p = {.input = {0, 1},
+                               .output = {0, 1},
+                               .channels_max = 2,
+                               .channels = 2,
+                               .delay_max = 350,
+                               .delay_ms = 1,
+                               .sample_rate = 32000u << 14,
+                               .input_gain = 16384,
+                               .output_gain = 16384};
+    memcpy(wire + 0x20, &p, sizeof p);
+    effect_update(&effect, wire, false);
+    CHECK(effect.delay.ready);
+    uint32_t sequence[1], order[1];
+    int32_t mix_id[1];
+    Renderer renderer = {.effects = 1,
+                         .fx = &effect,
+                         .sample_count = 64,
+                         .fx_seq = sequence,
+                         .fx_seq_ord = order,
+                         .fx_seq_mix = mix_id};
+    float samples[128] = {1};
+    Mix mix = {.bufs = 2, .buf = samples};
+    fx_order(&renderer);
+    CHECK(renderer.nseq == 1);
+    apply_effects(&renderer, 0, &mix);
+    CHECK(samples[0] == 0 && samples[31] == 1 && samples[95] == 0);
+    wire[1] = 0;
+    wire[2] = 0;
+    wire[0x54] = 2;
+    p.output[0] = 1;
+    p.output[1] = 0;
+    memcpy(wire + 0x20, &p, sizeof p);
+    effect_update(&effect, wire, false);
+    samples[0] = 2;
+    samples[64] = 3;
+    apply_effects(&renderer, 0, &mix);
+    CHECK(samples[0] == 3 && samples[64] == 2);
+    wire[0] = 0;
+    effect_update(&effect, wire, false);
+    CHECK(!effect.delay.ready && !effect.delay.samples);
+}
+
 int main(void)
 {
     nabbit_options_load();
@@ -119,6 +165,7 @@ int main(void)
           == (void *)(uintptr_t)GUEST_BASE);
     check_buffers();
     check_decode();
+    check_delay_effect();
     Renderer paused = {.sample_count = 16,
                        .sample_rate = 48000,
                        .elapsed_frames = 7,

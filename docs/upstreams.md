@@ -60,6 +60,13 @@ fetch Khronos Vulkan-Headers `v1.3.290` at revision
 `b379292b2ab6df5771ba9870d53cf8b2c9295daf`. The headers supply API
 declarations under their `LICENSE.md`. Execution uses the host driver.
 
+## Ryujinx adaptations
+
+The game adapts the audio Delay effect.
+The [source notes](../third_party/ryujinx/README.md) identify the upstream
+revision and the files used. The game ships the
+[MIT license](../third_party/ryujinx/LICENSE.txt) as `licenses/Ryujinx.txt`.
+
 ## Settings panel
 
 The runtime builds the [Dear ImGui 1.92.8](https://github.com/ocornut/imgui/tree/8936b58fe26e8c3da834b8f60b06511d537b4c63)
