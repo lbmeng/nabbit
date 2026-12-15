@@ -188,6 +188,18 @@ MESSAGES = {
     "invalid_cleanup": "Invalid staging cleanup path",
     "min_generations": "Keep at least two committed generations",
     "invalid_generation": "Invalid old save generation",
+    "diagnostic_links": "Diagnostic paths cannot traverse links or reparse points",
+    "diagnostic_files": "Diagnostic inputs must be regular files",
+    "settings_size": "Settings exceed their size limit",
+    "diagnostic_extension": "Choose a .zip file for the diagnostic archive",
+    "diagnostic_readme": (
+        "Nabbit local diagnostics\n"
+        "\n"
+        "This ZIP contains selected settings, version and device details, and filtered excerpts from recent logs.\n"
+        "It excludes keys, game resources, generated code, screenshots, profile names, and saves.\n"
+        "Paths and long hexadecimal values in logs are redacted. These excerpts cover only part of each log.\n"
+        "The archive stays on this computer. No files were uploaded.\n"
+    ),
     "invalid_transition": "The interrupted release transition is invalid",
     "changed_transition": "The release changed outside its interrupted transition",
     "too_many_processes": "Too many processes to check active game releases",

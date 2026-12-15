@@ -53,6 +53,8 @@ if(BUILD_TESTING)
   add_test(NAME save-management COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_saves.py")
   add_test(NAME release-rollback COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_releases.py")
   set_tests_properties(release-rollback PROPERTIES TIMEOUT 30)
+  add_test(NAME diagnostic-export COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_diagnostics.py")
+  set_tests_properties(diagnostic-export PROPERTIES TIMEOUT 30)
   set_tests_properties(save-management PROPERTIES TIMEOUT 30)
   set_tests_properties(nso-inspection elf32-inspection game-relocations romfs-packing mii-fallback package-reading content-selection nstool-adapter game-import backend-download preparation-process preparation-state game-preparation resource-archives shader-resources shader-catalog graphics-sdk launcher-workflow PROPERTIES TIMEOUT 30
     ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools;TMPDIR=${CMAKE_BINARY_DIR}/test-tmp;TEMP=${CMAKE_BINARY_DIR}/test-tmp;TMP=${CMAKE_BINARY_DIR}/test-tmp;PYTHONDONTWRITEBYTECODE=1")

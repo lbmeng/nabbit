@@ -179,6 +179,18 @@ MESSAGES = {
     "invalid_cleanup": "暂存目录的清理路径无效。",
     "min_generations": "至少需要保留两个已提交的存档代际。",
     "invalid_generation": "旧存档代际无效。",
+    "diagnostic_links": "诊断文件路径不能经过链接或重解析点。",
+    "diagnostic_files": "诊断输入必须是常规文件。",
+    "settings_size": "设置文件超过大小限制。",
+    "diagnostic_extension": "请为诊断包选择扩展名为 .zip 的文件。",
+    "diagnostic_readme": (
+        "Nabbit 本地诊断包\n"
+        "\n"
+        "仅包含选定配置、版本与设备摘要，以及筛选后的日志尾部。\n"
+        "不包含密钥、游戏资源、生成代码、截图、档案名称或存档。\n"
+        "路径和日志中的长十六进制值已脱敏；日志并非完整记录。\n"
+        "此操作仅生成本地 ZIP，不会上传。\n"
+    ),
     "invalid_transition": "中断的版本切换记录无效。",
     "changed_transition": "版本切换中断后，安装内容已被其他操作修改。",
     "too_many_processes": "进程过多，无法确认哪些游戏版本正在运行。",
