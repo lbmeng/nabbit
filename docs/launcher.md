@@ -37,6 +37,17 @@ Shader preparation builds baseline pipelines for the resources it found.
 The game compiles additional pipelines as it encounters new rendering
 states during play.
 
+To update Nabbit, extract the new launcher into a fresh directory.
+Select your existing installation directory and game inputs, then choose
+**Prepare / Retry**. A successful update keeps the previous version.
+
+To roll back, close the game running from that installation and choose
+**Roll Back to Previous Version**. The launcher verifies the files and
+prepares graphics resources for the older version before switching.
+Choose **Cancel Operation** to stop. Cancellation or failure leaves the
+current version active. Roll back again to return to the newer version.
+Profiles, saves, and settings stay as they are.
+
 Choose the game language in the launcher or press **F10** and select
 **Language and Tools** in the game. The change takes effect the next
 time you start the game.

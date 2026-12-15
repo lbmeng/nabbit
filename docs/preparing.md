@@ -127,7 +127,8 @@ Preparation success is not gameplay validation or a claim that every draw
 state used by the whole game has been discovered.
 
 Failed scratch directories and old releases are retained for inspection.
-Automatic retention and recovery controls will be added with the launcher.
+The launcher can verify and switch to the previous release without changing
+profiles or saves.
 Game resources, private keys, generated game code, and these workspace files
 must remain outside source commits and redistributable application packages.
 

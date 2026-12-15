@@ -24,6 +24,8 @@ from nabbit_tools.launcher import (
 )
 from nabbit_tools.profiles import Profiles
 from nabbit_tools.profile_ui import ProfileDialog
+from nabbit_tools.releases import rollback_release
+from nabbit_tools.process import Cancelled
 
 
 LANGUAGES = (
@@ -54,6 +56,7 @@ class Launcher:
         self.profile_dialog = None
         self.events = queue.Queue(maxsize=256)
         self.job = None
+        self.operation_cancel = None
         self.busy = False
         self.closing = False
         self.game = None
@@ -161,6 +164,11 @@ class Launcher:
             command=lambda: self.open_directory(user_directory() / "logs"),
         ).pack(side="right", padx=8)
         ttk.Button(controls, text=tr("task_logs"), command=self.open_task_log).pack(side="right")
+        versions = ttk.Frame(body)
+        versions.pack(fill="x", pady=(0, 12))
+        self.rollback_button = ttk.Button(versions, text=tr("rollback"), command=self.rollback)
+        self.rollback_button.pack(side="left")
+        ttk.Label(versions, text=tr("rollback_hint"), wraplength=320).pack(side="left", padx=12)
         self.status = tk.StringVar(value=tr("select_inputs"))
         ttk.Label(body, textvariable=self.status, wraplength=760).pack(anchor="w")
         self.progress = ttk.Progressbar(body, mode="determinate", maximum=100)
@@ -208,15 +216,20 @@ class Launcher:
 
     def refresh_install(self):
         ready = False
+        rollback = False
         try:
-            installed_release(self.workspace())
+            workspace = self.workspace()
+            rollback = (workspace / "previous-build.json").is_file()
+            installed_release(workspace)
             ready = True
             self.status.set(tr("ready"))
         except (OSError, ValueError, RuntimeError):
             pass
         if self.game is not None and self.game.poll() is None:
             ready = False
+            rollback = False
         self.play_button.configure(state="normal" if ready and not self.busy else "disabled")
+        self.rollback_button.configure(state="normal" if rollback and not self.busy else "disabled")
 
     def save_language(self, event=None):
         try:
@@ -230,7 +243,12 @@ class Launcher:
         self.busy = busy
         self.profile_button.configure(state="disabled" if busy else "normal")
         self.prepare_button.configure(state="disabled" if busy else "normal")
-        self.cancel_button.configure(state="normal" if busy and self.job else "disabled")
+        self.cancel_button.configure(
+            state="normal" if busy and (self.job or self.operation_cancel) else "disabled"
+        )
+        self.cancel_button.configure(
+            text=tr("cancel_operation") if self.operation_cancel else tr("cancel_preparation")
+        )
         for widget in self.editable:
             widget.configure(state="disabled" if busy else "normal")
         self.update_mode()
@@ -250,9 +268,10 @@ class Launcher:
         except Exception as error:
             self.error(error)
 
-    def maintenance(self, action, finished):
+    def maintenance(self, action, finished, *, operation="save_action", cancel=None):
+        self.operation_cancel = cancel
         self.set_busy(True)
-        self.status.set(tr("saving"))
+        self.status.set(tr("working", operation=tr(operation)))
 
         def worker():
             result, error = None, None
@@ -261,10 +280,34 @@ class Launcher:
             except Exception as caught:
                 error = caught
             self.events.put(
-                {"type": "maintenance", "result": result, "error": error, "finished": finished}
+                {
+                    "type": "maintenance",
+                    "result": result,
+                    "error": error,
+                    "finished": finished,
+                    "operation": operation,
+                }
             )
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def rollback(self):
+        try:
+            workspace = self.workspace()
+            cancel = threading.Event()
+
+            def finished(result, error):
+                if error is None:
+                    self.status.set(tr("rolled_back"))
+
+            self.maintenance(
+                lambda: rollback_release(workspace, self.events.put, cancel.is_set),
+                finished,
+                operation="rollback_action",
+                cancel=cancel,
+            )
+        except Exception as error:
+            self.error(error)
 
     def prepare(self):
         try:
@@ -294,6 +337,10 @@ class Launcher:
             self.job.cancel()
             self.cancel_button.configure(state="disabled")
             self.status.set(tr("cancelling_preparation"))
+        elif self.operation_cancel:
+            self.operation_cancel.set()
+            self.cancel_button.configure(state="disabled")
+            self.status.set(tr("cancelling_operation"))
 
     def play(self):
         try:
@@ -355,10 +402,20 @@ class Launcher:
                 self.set_busy(False)
                 self.status.set(tr("started"))
             elif kind == "maintenance":
+                self.operation_cancel = None
                 self.set_busy(False)
+                operation = tr(event.get("operation", "operation"))
+                cancelled = isinstance(event["error"], Cancelled)
+                result = (
+                    "operation_cancelled"
+                    if cancelled
+                    else "operation_failed"
+                    if event["error"]
+                    else "operation_done"
+                )
+                self.status.set(tr(result, operation=operation))
                 event["finished"](event["result"], event["error"])
-                self.status.set(tr("save_failed") if event["error"] else tr("save_done"))
-                if event["error"] and not self.closing:
+                if event["error"] and not cancelled and not self.closing:
                     self.error(event["error"])
             elif kind == "finished":
                 self.job = None

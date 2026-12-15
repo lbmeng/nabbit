@@ -16,6 +16,7 @@ from nabbit_tools import i18n
 from launcher import Launcher
 from nabbit_tools.profiles import DEFAULT_PROFILE
 from nabbit_tools.saves import Saves
+from nabbit_tools.process import Cancelled
 
 LIBRARY = str(Path(sys.argv.pop(1)).resolve())
 
@@ -194,6 +195,32 @@ class ProfileUiTests(LauncherFixture):
         self.finish()
         self.assertEqual(len(self.errors), 1)
         self.assertEqual(self.dialog.note.get(), i18n.tr("save_error"))
+
+    def test_rollback_runs_off_the_ui_thread_and_restores_controls(self):
+        with patch("launcher.rollback_release", return_value={}) as rollback:
+            self.app.rollback()
+            self.finish()
+            rollback.assert_called_once()
+        self.assertEqual(self.app.status.get(), i18n.tr("rolled_back"))
+        self.assertIsNone(self.app.operation_cancel)
+        self.assertFalse(self.errors)
+
+    def test_cancelled_rollback_preserves_the_ready_state_without_error_dialog(self):
+        def rollback(workspace, notify, cancelled):
+            deadline = time.monotonic() + 5
+            while not cancelled() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            raise Cancelled("cancelled")
+
+        with patch("launcher.rollback_release", side_effect=rollback):
+            self.app.rollback()
+            self.app.cancel()
+            self.finish()
+        self.assertEqual(
+            self.app.status.get(),
+            i18n.tr("operation_cancelled", operation=i18n.tr("rollback_action")),
+        )
+        self.assertFalse(self.errors)
         self.dialog.close()
         self.assertIsNone(self.app.profile_dialog)
 
