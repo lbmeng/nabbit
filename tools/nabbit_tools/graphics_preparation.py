@@ -124,7 +124,7 @@ def prepare_graphics(game, built, content, task):
             last = now
             try:
                 report = checked_report(report_path, resource["programs"])
-            except FileNotFoundError:
+            except (FileNotFoundError, PermissionError):
                 return
             if report != previous:
                 task.emit(

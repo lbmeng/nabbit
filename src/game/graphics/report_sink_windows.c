@@ -39,8 +39,19 @@ bool report_sink_publish(ReportSink *sink, FILE *file)
     bool ok = !ferror(file) && !fflush(file) && !_commit(_fileno(file));
     if (fclose(file))
         ok = false;
-    if (ok)
-        ok = MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (ok) {
+        for (unsigned attempt = 0; attempt <= 20; ++attempt) {
+            if (MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                break;
+            DWORD error = GetLastError();
+            if ((error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION)
+                || attempt == 20) {
+                ok = false;
+                break;
+            }
+            Sleep(10);
+        }
+    }
     if (!ok)
         DeleteFileW(temporary);
     return ok;

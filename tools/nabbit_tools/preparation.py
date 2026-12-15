@@ -16,8 +16,39 @@ STATE_LIMIT = 1024 * 1024
 STATES = {"running", "complete", "failed", "cancelled"}
 
 
+def shared_reader(path):
+    if os.name != "nt":
+        return Path(path).open("rb")
+    import msvcrt
+    from ctypes import wintypes as w
+
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    api.CreateFileW.argtypes = [
+        w.LPCWSTR,
+        w.DWORD,
+        w.DWORD,
+        ctypes.c_void_p,
+        w.DWORD,
+        w.DWORD,
+        w.HANDLE,
+    ]
+    api.CreateFileW.restype = w.HANDLE
+    api.CloseHandle.argtypes = [w.HANDLE]
+    api.CloseHandle.restype = w.BOOL
+    # Keep the old file readable while an atomic publisher replaces its name
+    handle = api.CreateFileW(str(path), 0x80000000, 0x7, None, 3, 0x08000000, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        api.CloseHandle(handle)
+        raise
+    return os.fdopen(descriptor, "rb")
+
+
 def read_json(path, limit=STATE_LIMIT):
-    with Path(path).open("rb") as stream:
+    with shared_reader(path) as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
         raise PreparationError("Preparation state exceeds its size limit")
@@ -50,8 +81,13 @@ def atomic_json(path, value):
             api = ctypes.WinDLL("kernel32", use_last_error=True)
             api.MoveFileExW.argtypes = [w.LPCWSTR, w.LPCWSTR, w.DWORD]
             api.MoveFileExW.restype = w.BOOL
-            if not api.MoveFileExW(str(temporary), str(path), 0x9):
-                raise ctypes.WinError(ctypes.get_last_error())
+            for attempt in range(21):
+                if api.MoveFileExW(str(temporary), str(path), 0x9):
+                    break
+                error = ctypes.get_last_error()
+                if error not in (5, 32) or attempt == 20:
+                    raise ctypes.WinError(error)
+                time.sleep(0.01)
         else:
             os.replace(temporary, path)
             directory = os.open(path.parent, os.O_RDONLY)

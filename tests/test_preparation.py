@@ -5,10 +5,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
-from nabbit_tools.preparation import Task, atomic_json, file_digest, read_json
+from nabbit_tools.preparation import Task, atomic_json, file_digest, read_json, shared_reader
 from nabbit_tools.process import Cancelled, PreparationError
 
 
@@ -26,6 +27,30 @@ class PreparationTests(unittest.TestCase):
         artifact = self.root / "artifact"
         artifact.write_text("complete data\n", encoding="utf-8")
         return {"sha256": file_digest(artifact)}
+
+    def test_reader_allows_atomic_publication_without_changing_its_snapshot(self):
+        path = self.root / "progress.json"
+        atomic_json(path, {"ready": 1})
+        before = path.read_bytes()
+        errors, done = [], threading.Event()
+
+        def publish():
+            try:
+                atomic_json(path, {"ready": 2})
+            except Exception as error:
+                errors.append(error)
+            finally:
+                done.set()
+
+        with shared_reader(path) as reader:
+            worker = threading.Thread(target=publish)
+            worker.start()
+            done.wait(0.05)
+            self.assertEqual(reader.read(), before)
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(read_json(path), {"ready": 2})
 
     def valid(self, result):
         return file_digest(self.root / "artifact") == result["sha256"]
