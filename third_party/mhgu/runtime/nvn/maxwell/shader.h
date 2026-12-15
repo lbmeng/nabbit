@@ -6,10 +6,9 @@
 //  - hardware cbuf k -> binding k: `layout(std140, set=S, binding=k) uniform CB<k> { uvec4 cb<k>[N]; };`
 //    (anonymous block). N = max(cbuf_size[k] / 16, highest constant-index vec4 + 1), and at least 4096 when
 //    cbuf_dynamic has bit k (the renderer binds up to 64 KB). Register-indexed reads are clamped to N - 1.
-//  - global memory (LDG/STG) -> binding GMEM_BUFFER_INDEX (17):
-//    `layout(std430, set=S, binding=17) [readonly] buffer GMem { uint w[]; } gmem_;`, 32-bit words relative to
-//    maxwell_gmem_base. `readonly` unless the shader stores (needs vertexPipeline/fragmentStoresAndAtomics then);
-//    byte / short stores are atomicAnd + atomicOr on the containing word.
+//  - global memory (LDG/STG) uses a bounded address table at binding 20 and
+//    packed storage data at binding 21, relative to maxwell_gmem_base
+//    Byte and short stores use compare/exchange on the containing word
 //  - rscale table -> binding 18: `uniform RScale { vec4 rscale[65]; };` (std140, the MSL buffer 18 contents).
 //  - per-draw tint -> binding 19: `uniform Tint { vec4 ltint[2]; };` (fragment, when uses_tint).
 //  - texture slot i (ShaderInfo.tex[i]) -> binding 32 + i, a combined image sampler: sampler1D/2D/3D/Cube/
@@ -79,11 +78,8 @@ typedef struct {
     uint32_t attr_mask;     // vertex: input attributes; fragment: input varyings
     uint32_t out_mask;      // vertex: output varyings; fragment: render targets written
     bool writes_depth, uses_discard, writes_point_size;
-    bool uses_gmem;         // global memory access: bind the guest heap at GMEM_BUFFER_INDEX
-    bool uses_gmem_map;     // (GLSL compute only) gmem loads look their address up in GMap (uniform, binding
-                            // GMAP_BUFFER_INDEX) and read GFast (storage, GFAST_BUFFER_INDEX) - a device-local copy of the
-                            // dispatch's storage buffers - when found, stores too (copied back after the dispatch).
-                            // runtime/nvn/vulkan/exec.c
+    bool uses_gmem;         // global memory access
+    bool uses_gmem_map;     // GLSL accesses the packed storage buffers through GMap
     bool uses_gmem_store;   // writes global memory (STG)
     bool uses_tint;        // fragment: reads the per-draw tint (buffer 19, float4[2]) applied to color target 0
     bool uses_rscale;       // reads the resolution-scale table (fragment/compute buffer 18): float4 [0] = render
@@ -93,13 +89,12 @@ typedef struct {
     char error[256];        // set when translation fails
 } ShaderInfo;
 
-// Global memory (LDG/STG) is addressed through one buffer that wraps the guest heap.
+// Binding 17 remains reserved for the legacy heap buffer
 #define GMEM_BUFFER_INDEX 17
-// (GLSL compute, Vulkan) the fast copy of a dispatch's storage buffers: its address table and its data
+// Packed storage buffers for one draw or dispatch: address table and data
 #define GMAP_BUFFER_INDEX 20
 #define GFAST_BUFFER_INDEX 21
-#define GMAP_MAX 16  // ranges in the table (GMap { uvec4 gmap[GMAP_MAX + 1]; }: [i] = addr lo, addr hi, size, word offset;
-                     // [GMAP_MAX].x = count)
+#define GMAP_MAX 32  // [i] = heap offset, byte size, packed word offset; [GMAP_MAX].x = count
 extern uint64_t maxwell_gmem_base, maxwell_gmem_size;
 // Debug: when translating the shader whose code starts at maxwell_dbg_code, output register
 // maxwell_dbg_reg as captured after the instruction at maxwell_dbg_pc (greyscale, all targets).

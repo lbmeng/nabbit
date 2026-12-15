@@ -92,7 +92,8 @@ input prompts, and title-specific frame-rate hooks. HDR, upscaling, and extra
 anti-aliasing remain disabled.
 Global shader reads map NVN-bound storage to submission-owned host data
 with byte, halfword, word and vector loads. Unmapped or
-out-of-range loads return zero. Glyph vertices use this path. Unsupported
+out-of-range loads return zero. Glyph vertices use this path. The renderer synchronizes GPU storage
+writes and copies them back to mapped guest storage. Unsupported
 GPU storage writeback fails explicitly. SDL3 supplies the window and display
 events run at 60 Hz. NVN presentation intervals also pace the host. An interval of 1 means
 60 Hz, 2 means 30 Hz, and 0 is uncapped. Long loads and interval changes reset

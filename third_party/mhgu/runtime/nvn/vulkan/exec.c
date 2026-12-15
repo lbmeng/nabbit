@@ -238,6 +238,7 @@ void vk_full_barrier(VkCommandBuffer cb) {
 }
 
 static void guest_copy_new_submission(void);
+static void transient_flush(void);
 
 // Submit the pending work (if any). wait / signal: binary semaphores for presentation (may be null).
 void vk_submit_extra(VkSemaphore wait, VkSemaphore signal) {
@@ -272,6 +273,7 @@ void vk_submit_extra(VkSemaphore wait, VkSemaphore signal) {
         si.signalSemaphoreCount = signal ? 1 : 0;
         si.pSignalSemaphores = &signal;
     }
+    transient_flush();
     VK_CHECK(vkQueueSubmit(g_vk.queue, 1, &si, fence));
     gp_submission(signal ? 5 : 4);
     if (g_vk.fences) {
@@ -357,6 +359,12 @@ typedef struct { VkBuffer buf; VmaAllocation mem; uint8_t *ptr; uint64_t size, u
 static Chunk *chunks;
 static int nchunks, active = -1;
 
+static void transient_flush(void) {
+    for (int i = 0; i < nchunks; ++i)
+        if (chunks[i].seq == vk_pending_seq())
+            VK_CHECK(vmaFlushAllocation(g_vk.vma, chunks[i].mem, 0, chunks[i].used));
+}
+
 static int new_chunk(uint64_t size) {
     chunks = realloc(chunks, (nchunks + 1) * sizeof *chunks);
     Chunk *c = &chunks[nchunks];
@@ -403,20 +411,24 @@ VkSpan vk_transient_copy(const void *data, uint64_t size, uint64_t align) {
     return s;
 }
 
-// GPU -> CPU copies: one grow-only host-cached buffer (every user waits for the GPU and reads before the next one).
+// GPU -> CPU copies: invalidate after waiting, before reading the mapped bytes
+static VmaAllocation readback_mem;
+void vk_readback_invalidate(void) {
+    VK_CHECK(vmaInvalidateAllocation(g_vk.vma, readback_mem, 0, VK_WHOLE_SIZE));
+}
+
 VkSpan vk_readback(uint64_t size) {
     static VkBuffer buf;
-    static VmaAllocation mem;
     static uint8_t *ptr;
     static uint64_t cap;
     if (size > cap) {
-        if (buf) { vk_wait_seq(submit_seq); vmaDestroyBuffer(g_vk.vma, buf, mem); }
+        if (buf) { vk_wait_seq(submit_seq); vmaDestroyBuffer(g_vk.vma, buf, readback_mem); }
         cap = (size + (16 << 20) - 1) & ~((16ull << 20) - 1);
         VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = cap, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
                                       .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT};
         VmaAllocationInfo info;
-        VK_CHECK(vmaCreateBuffer(g_vk.vma, &bi, &ai, &buf, &mem, &info));
+        VK_CHECK(vmaCreateBuffer(g_vk.vma, &bi, &ai, &buf, &readback_mem, &info));
         ptr = info.pMappedData;
     }
     return (VkSpan){buf, 0, ptr};
@@ -1254,6 +1266,7 @@ static void dump_pass(void) {
         vkCmdCopyImageToBuffer(cb, b->image, VK_IMAGE_LAYOUT_GENERAL, out.buf, 1, &c);
         renderer_submit();
         vk_wait_seq(submit_seq);
+        vk_readback_invalidate();
         float *d = out.ptr;
         if (dfmt == VK_FORMAT_D24_UNORM_S8_UINT)  // (24-bit depth in the low bits of each word)
             for (uint64_t i = 0; i < (uint64_t)w * h; i++) d[i] = (float)(((const uint32_t *)out.ptr)[i] & 0xFFFFFF) / 16777215.0f;
@@ -1297,6 +1310,7 @@ static void dump_pass(void) {
     vkCmdCopyImageToBuffer(cb, b->image, VK_IMAGE_LAYOUT_GENERAL, out.buf, 1, &c);
     renderer_submit();
     vk_wait_seq(submit_seq);
+    vk_readback_invalidate();
     uint8_t *px = malloc((size_t)w * h * 4), *ax = malloc((size_t)w * h * 4);
     float maxv = 0;
     for (uint64_t i = 0; i < (uint64_t)w * h; i++) {
@@ -4021,39 +4035,99 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
     *out = (VkDescriptorImageInfo){smp, view, VK_IMAGE_LAYOUT_GENERAL};
 }
 
-static void storage_buffers(int stage, VkDescriptorBufferInfo *data, VkDescriptorBufferInfo *table) {
-    _Static_assert(GMAP_MAX == NABBIT_STORAGE_RANGES, "storage table capacity");
-    StorageRange ranges[NABBIT_STORAGE_RANGES];
-    for (unsigned i = 0; i < NABBIT_STORAGE_RANGES; ++i)
-        ranges[i] = (StorageRange){st.sbuf[stage][i].addr, st.sbuf[stage][i].size};
+typedef struct {
     StorageMap map;
-    if (!storage_map_build(&map, ranges, HEAP_BASE, HEAP_MAX, g_vk.props.limits.maxStorageBufferRange))
+    VkDescriptorBufferInfo data, table;
+    uint8_t *before;
+} StorageTransfer;
+
+static void storage_buffers(int stage, bool graphics, bool writes, StorageTransfer *transfer) {
+    _Static_assert(GMAP_MAX == NABBIT_STORAGE_RANGES, "storage table capacity");
+    StorageRange ranges[NABBIT_STORAGE_RANGES] = {0};
+    for (unsigned n = 0; n < (graphics ? 2u : 1u); ++n)
+        for (unsigned i = 0; i < NABBIT_STORAGE_BINDINGS; ++i) {
+            Range r = st.sbuf[stage + n][i];
+            ranges[n * NABBIT_STORAGE_BINDINGS + i] = (StorageRange){r.addr, r.size};
+        }
+    memset(transfer, 0, sizeof *transfer);
+    StorageMap *map = &transfer->map;
+    if (!storage_map_build(map, ranges, HEAP_BASE, HEAP_MAX, g_vk.props.limits.maxStorageBufferRange))
         FATAL("invalid shader storage buffer range\n");
-    VkSpan bytes = vk_transient(map.size ? map.size : 16, g_vk.props.limits.minStorageBufferOffsetAlignment);
-    memset(bytes.ptr, 0, map.size ? map.size : 16);
-    for (unsigned i = 0; i < map.entries[NABBIT_STORAGE_RANGES][0]; ++i) {
-        uint32_t *entry = map.entries[i];
+    uint64_t size = map->size ? map->size : 16;
+    VkSpan bytes = vk_transient(size, g_vk.props.limits.minStorageBufferOffsetAlignment);
+    memset(bytes.ptr, 0, size);
+    for (unsigned i = 0; i < map->entries[NABBIT_STORAGE_RANGES][0]; ++i) {
+        uint32_t *entry = map->entries[i];
         uint32_t address = HEAP_BASE + entry[0];
         if (!kernel_mapped(address, entry[1])) FATAL("unmapped shader storage buffer\n");
         memcpy((uint8_t *)bytes.ptr + 4ull * entry[2], G2H(address), entry[1]);
     }
-    *data = (VkDescriptorBufferInfo){bytes.buf, bytes.off, map.size ? map.size : 16};
-    *table = ubo_span(vk_transient_copy(map.entries, sizeof map.entries, 256), sizeof map.entries);
+    transfer->data = (VkDescriptorBufferInfo){bytes.buf, bytes.off, size};
+    transfer->table = ubo_span(vk_transient_copy(map->entries, sizeof map->entries, 256), sizeof map->entries);
+    if (!writes || !map->size) return;
+    transfer->before = malloc(size);
+    if (!transfer->before) FATAL("shader storage snapshot allocation failed\n");
+    memcpy(transfer->before, bytes.ptr, size);
+
+    // Writing commands finish synchronously, so the device-local buffer can be reused
+    static VkBuffer buffer;
+    static VmaAllocation memory;
+    static uint64_t capacity;
+    if (size > capacity) {
+        if (buffer) vmaDestroyBuffer(g_vk.vma, buffer, memory);
+        VkBufferCreateInfo info = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
+            .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+        VmaAllocationCreateInfo allocation = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        VK_CHECK(vmaCreateBuffer(g_vk.vma, &info, &allocation, &buffer, &memory, NULL));
+        capacity = size;
+    }
+    VkBufferCopy copy = {bytes.off, 0, size};
+    vkCmdCopyBuffer(vk_upload_cmd(), bytes.buf, buffer, 1, &copy);
+    transfer->data = (VkDescriptorBufferInfo){buffer, 0, size};
+}
+
+static void storage_writeback(StorageTransfer *transfer) {
+    if (!transfer->before) return;
+    vk_end_pass();
+    VkSpan result = vk_readback(transfer->map.size);
+    VkCommandBuffer cb = vk_cmd();
+    vk_full_barrier(cb);
+    VkBufferCopy copy = {transfer->data.offset, result.off, transfer->map.size};
+    vkCmdCopyBuffer(cb, transfer->data.buffer, result.buf, 1, &copy);
+    VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+        0, 1, &barrier, 0, NULL, 0, NULL);
+    renderer_submit();
+    vk_wait_seq(submit_seq);
+    if (vk_completed_seq() < submit_seq) FATAL("shader storage writeback did not complete\n");
+    vk_readback_invalidate();
+    for (unsigned i = 0; i < transfer->map.entries[NABBIT_STORAGE_RANGES][0]; ++i) {
+        const uint32_t *entry = transfer->map.entries[i];
+        uint32_t address = HEAP_BASE + entry[0];
+        if (!kernel_mapped(address, entry[1])) FATAL("unmapped shader storage writeback\n");
+        uint64_t offset = 4ull * entry[2];
+        storage_copy_changes(G2H(address), transfer->before + offset, (uint8_t *)result.ptr + offset, entry[1]);
+    }
+    free(transfer->before);
+    transfer->before = NULL;
+    guest_copy_new_submission();
+    snapshots_invalidate(NULL);
 }
 
 // Writes the descriptor set of one stage. gx..gz: compute group counts (driver constants).
 static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescriptorSetLayout layout, uint32_t set, int stage,
-                                 ShaderInfo *si, uint32_t gx, uint32_t gy, uint32_t gz) {
+                                 ShaderInfo *si, uint32_t gx, uint32_t gy, uint32_t gz, StorageTransfer *shared) {
     VkDescriptorSet ds = vk_alloc_set(layout);
     VkWriteDescriptorSet w[MAX_BIND];
     VkDescriptorBufferInfo bi[MAX_BIND];
     VkDescriptorImageInfo ii[MAX_BIND];
     int n = 0, rs_write = -1;
-    VkDescriptorBufferInfo storage_data = {0}, storage_table = {0};
+    StorageTransfer local = {0};
     if (si->uses_gmem_map) {
-        if (si->uses_gmem_store) FATAL("shader storage-buffer writes are not implemented\n");
-        storage_buffers(stage, &storage_data, &storage_table);
+        if (!shared) storage_buffers(stage, false, false, &local);
     }
+    StorageTransfer *storage = shared ? shared : &local;
     for (int i = 0; i < nbinds; i++) {
         const VkBindingInfo *b = &binds[i];
         if (b->set != set) continue;
@@ -4073,10 +4147,10 @@ static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescr
             bi[n] = cbuf_info(stage, si, (int)b->binding, gx, gy, gz);
             w[n].pBufferInfo = &bi[n];
         } else if (b->binding == GMAP_BUFFER_INDEX && b->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && si->uses_gmem_map) {
-            bi[n] = storage_table;
+            bi[n] = storage->table;
             w[n].pBufferInfo = &bi[n];
         } else if (b->binding == GFAST_BUFFER_INDEX && b->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && si->uses_gmem_map) {
-            bi[n] = storage_data;
+            bi[n] = storage->data;
             w[n].pBufferInfo = &bi[n];
         } else if (b->binding == FSR_CAP_OUT_BINDING && b->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {  // (FSR capture)
             bi[n] = vk_fsr_cap_buffer();
@@ -4211,7 +4285,6 @@ static CsProg *compute_program(NvnProgram *np) {
         set_state(&cp->p.state, 2, 0);
         return cp;
     }
-    if (cp->si->uses_gmem) LOG("[compute] %llx uses global memory (not available: zeros)\n", (unsigned long long)s5->code_addr);
     save_glsl(cp->si->msl, s5->code_addr, "cs");
     run_job(build_compute, cp);
     return cp;
@@ -4310,12 +4383,16 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     vk_full_barrier(cb);
     nfeedback = 0;
     draw_aniso = true;  // (compute: no derivatives, so anisotropy changes nothing; the sampler the game's other uses get)
-    VkDescriptorSet ds = stage_set(cp->p.nbinds, cp->p.binds, cp->p.set_layout[0], 0, 5, cp->si, gx, gy, gz);
+    StorageTransfer storage = {0};
+    if (cp->si->uses_gmem_store) storage_buffers(5, false, true, &storage);
+    VkDescriptorSet ds = stage_set(cp->p.nbinds, cp->p.binds, cp->p.set_layout[0], 0, 5, cp->si, gx, gy, gz,
+        cp->si->uses_gmem_store ? &storage : NULL);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->pipe);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->p.layout, 0, 1, &ds, 0, NULL);
     vkCmdDispatch(cb, gx, gy, gz);
     vk_full_barrier(cb);
     stat_dispatches++;
+    storage_writeback(&storage);
 }
 
 // ================================================================== draws
@@ -4841,8 +4918,15 @@ static void draw(CmdRec *r, bool indexed) {
 
     // ---- descriptor sets
     draw_aniso = k.depth_test;
-    VkDescriptorSet sets[2] = {stage_set(pr->nbinds, pr->binds, pr->set_layout[0], 0, 0, pr->vi, 0, 0, 0),
-                               stage_set(pr->nbinds, pr->binds, pr->set_layout[1], 1, 1, pr->fi, 0, 0, 0)};
+    StorageTransfer storage = {0}, *shared = NULL;
+    if (pr->vi->uses_gmem_store || pr->fi->uses_gmem_store) {
+        if ((pr->vi->uses_gmem_store && !g_vk.vertex_stores) || (pr->fi->uses_gmem_store && !g_vk.fragment_stores))
+            FATAL("device does not support graphics storage-buffer writes\n");
+        storage_buffers(0, true, true, &storage);
+        shared = &storage;
+    }
+    VkDescriptorSet sets[2] = {stage_set(pr->nbinds, pr->binds, pr->set_layout[0], 0, 0, pr->vi, 0, 0, 0, shared),
+                               stage_set(pr->nbinds, pr->binds, pr->set_layout[1], 1, 1, pr->fi, 0, 0, 0, shared)};
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pr->layout, 0, 2, sets, 0, NULL);
     if (ui_relax_scissor || ui_scissor_v >= 0) {  // (set while the constants above were built: for this draw only; the
         apply_scissor(cb);                         // next draw and any clear before it get the game's scissor again)
@@ -4871,7 +4955,11 @@ static void draw(CmdRec *r, bool indexed) {
         base_inst = (uint32_t)r->x[5];
         inst = (uint32_t)r->x[6] ? (uint32_t)r->x[6] : 1;
         uint32_t isz = itype == 0 ? 1 : itype == 1 ? 2 : 4;
-        if (!guest_range_ok(iaddr, (uint64_t)count * isz)) { stat_skipped++; return; }
+        if (!guest_range_ok(iaddr, (uint64_t)count * isz)) {
+            storage_writeback(&storage);
+            stat_skipped++;
+            return;
+        }
         const void *src = G2H((uint32_t)iaddr);
         uint32_t restart = st.prim_restart ? st.restart_index : 0xFFFFFFFFu;
         if (native && itype != 0) {
@@ -5056,12 +5144,13 @@ static void draw(CmdRec *r, bool indexed) {
         if (vk_fsr_capture(&fc, pr->fsrcap, &cpipe, &fsr_cap_base)) {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, cpipe);
             ss.known &= SS_IB;  // (a pipeline without dynamic state: the next draw sets it all again)
-            VkDescriptorSet s0 = stage_set(pr->fsrcap->nbinds, pr->fsrcap->binds, pr->fsrcap->set0, 0, 0, pr->vi, 0, 0, 0);
+            VkDescriptorSet s0 = stage_set(pr->fsrcap->nbinds, pr->fsrcap->binds, pr->fsrcap->set0, 0, 0, pr->vi, 0, 0, 0, shared);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pr->fsrcap->layout, 0, 1, &s0, 0, NULL);
             if (!use_index) vkCmdDraw(cb, count, 1, first, base_inst);
             else vkCmdDrawIndexed(cb, icount, 1, 0, base_vertex, base_inst);
         }
     }
+    storage_writeback(&storage);
 }
 
 // ================================================================== texture copies
@@ -5228,6 +5317,7 @@ static void copy_texture_to_buffer(const TexRef *src, uint64_t dst) {
     vkCmdCopyImageToBuffer(cb, from, VK_IMAGE_LAYOUT_GENERAL, out.buf, 1, &c);
     renderer_submit();  // the CPU may read the result right after the fence
     vk_wait_seq(submit_seq);
+    vk_readback_invalidate();
     if (b->wide == WIDE_FLOAT16) {  // (HDR: values above 1 clamp, as the game's RGBA8 would have)
         uint8_t *d = (uint8_t *)G2H((uint32_t)dst);
         for (uint64_t i = 0; i < total; i++) {

@@ -730,6 +730,8 @@ static void surface_probe(VkQueue queue, VkBuffer buffer, uint32_t *mapped)
     vkDestroyDescriptorSetLayout(device, set_layout, NULL);
 }
 
+#include "game_shader_storage_probe.h"
+
 int main(void)
 {
     VkInstance instance;
@@ -768,6 +770,9 @@ int main(void)
     vkGetPhysicalDeviceFeatures(physical, &supported);
     enabled.sampleRateShading = supported.sampleRateShading;
     enabled.shaderStorageImageWriteWithoutFormat = supported.shaderStorageImageWriteWithoutFormat;
+    enabled.shaderInt64 = supported.shaderInt64;
+    enabled.fragmentStoresAndAtomics = supported.fragmentStoresAndAtomics;
+    enabled.vertexPipelineStoresAndAtomics = supported.vertexPipelineStoresAndAtomics;
     device_info.pEnabledFeatures = &enabled;
     CHECK(vkCreateDevice(physical, &device_info, NULL, &device));
     VkQueue queue;
@@ -886,6 +891,9 @@ int main(void)
     VkFramebuffer framebuffer;
     CHECK(vkCreateFramebuffer(device, &framebuffer_info, NULL, &framebuffer));
     compiler = shaderc_compiler_initialize();
+    if (enabled.shaderInt64)
+        storage_probe(queue, enabled.fragmentStoresAndAtomics,
+                      enabled.vertexPipelineStoresAndAtomics);
     VkShaderModule vertex = module(
         "#version 450\nvoid main(){const vec2 p[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));gl_Position=vec4(p[gl_VertexIndex],0,1);}",
         shaderc_vertex_shader);

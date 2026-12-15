@@ -322,6 +322,8 @@ static void create_device(void) {
     b->sampleRateShading = g_vk.sample_shading = h->sampleRateShading;
     b->fragmentStoresAndAtomics = h->fragmentStoresAndAtomics;
     b->vertexPipelineStoresAndAtomics = h->vertexPipelineStoresAndAtomics;
+    g_vk.vertex_stores = b->vertexPipelineStoresAndAtomics;
+    g_vk.fragment_stores = b->fragmentStoresAndAtomics;
     b->robustBufferAccess = h->robustBufferAccess;  // guest shaders index cbufs freely: keep OOB reads harmless
     b->shaderClipDistance = h->shaderClipDistance;
     b->multiViewport = h->multiViewport;
@@ -1030,6 +1032,7 @@ static void frame_end(const char *shot_path, bool game_frame) {
     if (shot_path) {  // (the copy is taken here; the PNG is made on a thread of its own: encoding the window's size
                       // stalled the game ~0.8 s on a Retina Mac)
         vk_wait_seq(seq);
+        vk_readback_invalidate();
         ShotJob *j = malloc(sizeof *j);
         if (!j) { LOG("[vk] saving %s failed: out of memory\n", shot_path); return; }
         // Presentation may rebuild the swapchain; use the copied image's extent

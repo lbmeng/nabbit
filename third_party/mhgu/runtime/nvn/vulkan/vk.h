@@ -53,6 +53,7 @@ typedef struct {
     VkCommandPool pool;        // render thread only
     bool divisor, demote, custom_border, depth_clamp, stencil_export, sample_shading;
     bool terminate_invocation; // fragment discard terminates instead of leaving helper invocations in shader loops
+    bool vertex_stores, fragment_stores;
     float max_aniso;           // samplers' anisotropy limit: 1 without the samplerAnisotropy feature (textures.c vk_sampler)
     // VK_EXT_depth_bias_control (exec.c): a DEPTH24_STENCIL8 the GPU makes as D32_SFLOAT_S8_UINT (AMD) gets the game's
     // polygon offsets in D24 steps, as on the Switch; without it the float format's steps can be smaller and decals flicker
@@ -118,6 +119,7 @@ typedef struct { VkBuffer buf; uint64_t off; void *ptr; } VkSpan;
 VkSpan vk_transient(uint64_t size, uint64_t align);
 VkSpan vk_transient_copy(const void *data, uint64_t size, uint64_t align);
 VkSpan vk_readback(uint64_t size);  // host-cached GPU -> CPU staging (read right after the copy completes)
+void vk_readback_invalidate(void);
 VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout);
 
 // Render passes / framebuffers (exec.c): all attachments LOAD / STORE in GENERAL layout (samples > 1, MSAA: in the
