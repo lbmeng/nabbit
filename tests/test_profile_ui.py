@@ -9,6 +9,7 @@ import time
 import tkinter as tk
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -203,6 +204,16 @@ class ProfileUiTests(LauncherFixture):
             rollback.assert_called_once()
         self.assertEqual(self.app.status.get(), i18n.tr("rolled_back"))
         self.assertIsNone(self.app.operation_cancel)
+        self.assertFalse(self.errors)
+
+    def test_diagnostic_export_uses_the_background_operation(self):
+        destination = self.user / "diagnostics.zip"
+        with patch("launcher.filedialog.asksaveasfilename", return_value=str(destination)):
+            self.app.diagnostics()
+            self.finish()
+        with zipfile.ZipFile(destination) as archive:
+            self.assertIn("summary.json", archive.namelist())
+        self.assertEqual(self.app.status.get(), i18n.tr("diagnostics_saved", path=destination))
         self.assertFalse(self.errors)
 
     def test_cancelled_rollback_preserves_the_ready_state_without_error_dialog(self):

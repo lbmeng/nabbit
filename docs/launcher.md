@@ -58,6 +58,13 @@ directory. Preparation logs are in the `logs` subdirectory of the installation
 directory. Use the launcher buttons to open the log and save directories.
 Close the game before backing up your progress.
 
+**Export Diagnostics** creates a local ZIP file with application and GPU
+details, selected settings, and filtered excerpts from the ends of recent
+logs. It redacts paths and long hexadecimal values. The archive excludes
+keys, game resources, generated code, screenshots, profile names, and
+saves. The export stays on your computer and contains only part of each
+run log.
+
 Use **Profiles and Saves** to manage up to eight local profiles and to
 export, back up, or restore their progress. Existing progress stays in
 the default profile. Before importing a ZIP file or a raw save directory,

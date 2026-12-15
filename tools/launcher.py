@@ -1,6 +1,7 @@
 """Windows launcher for a self-contained Nabbit package."""
 
 import ctypes
+from datetime import datetime
 import os
 from pathlib import Path
 import queue
@@ -26,6 +27,7 @@ from nabbit_tools.profiles import Profiles
 from nabbit_tools.profile_ui import ProfileDialog
 from nabbit_tools.releases import rollback_release
 from nabbit_tools.process import Cancelled
+from nabbit_tools.diagnostics import export_diagnostics
 
 
 LANGUAGES = (
@@ -169,6 +171,10 @@ class Launcher:
         self.rollback_button = ttk.Button(versions, text=tr("rollback"), command=self.rollback)
         self.rollback_button.pack(side="left")
         ttk.Label(versions, text=tr("rollback_hint"), wraplength=320).pack(side="left", padx=12)
+        self.diagnostic_button = ttk.Button(
+            versions, text=tr("diagnostics"), command=self.diagnostics
+        )
+        self.diagnostic_button.pack(side="right")
         self.status = tk.StringVar(value=tr("select_inputs"))
         ttk.Label(body, textvariable=self.status, wraplength=760).pack(anchor="w")
         self.progress = ttk.Progressbar(body, mode="determinate", maximum=100)
@@ -242,6 +248,7 @@ class Launcher:
     def set_busy(self, busy):
         self.busy = busy
         self.profile_button.configure(state="disabled" if busy else "normal")
+        self.diagnostic_button.configure(state="disabled" if busy else "normal")
         self.prepare_button.configure(state="disabled" if busy else "normal")
         self.cancel_button.configure(
             state="normal" if busy and (self.job or self.operation_cancel) else "disabled"
@@ -305,6 +312,34 @@ class Launcher:
                 finished,
                 operation="rollback_action",
                 cancel=cancel,
+            )
+        except Exception as error:
+            self.error(error)
+
+    def diagnostics(self):
+        try:
+            destination = filedialog.asksaveasfilename(
+                parent=self.root,
+                title=tr("diagnostics_title"),
+                initialfile="nabbit-diagnostics-"
+                + datetime.now().strftime("%Y%m%d-%H%M%S")
+                + ".zip",
+                defaultextension=".zip",
+                filetypes=[(tr("diagnostics_zip"), "*.zip")],
+            )
+            if not destination:
+                return
+            workspace, user = self.workspace(), user_directory()
+            version = getattr(self.bundle, "manifest", {}).get("version", "unknown")
+
+            def finished(result, error):
+                if error is None:
+                    self.status.set(tr("diagnostics_saved", path=result))
+
+            self.maintenance(
+                lambda: export_diagnostics(destination, user, workspace, version),
+                finished,
+                operation="diagnostics_action",
             )
         except Exception as error:
             self.error(error)
