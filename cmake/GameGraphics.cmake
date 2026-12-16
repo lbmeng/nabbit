@@ -49,23 +49,26 @@ include("${CMAKE_SOURCE_DIR}/cmake/ShaderIdentity.cmake")
 target_compile_definitions(nabbit-game-graphics PRIVATE "SHADER_ID=\"${NABBIT_SHADER_ID}\"")
 target_compile_options(nabbit-game-graphics PRIVATE -O2 -fno-strict-aliasing -ffp-contract=off)
 target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files nabbit-imgui SDL3::SDL3-static nabbit-options)
-add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies nabbit-game-vulkan-import)
-target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
-target_link_libraries(nabbit-game PRIVATE nabbit-settings-panel nabbit-imgui "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
-  "${GAME_VULKAN_IMPORT}" shell32 gdi32)
-set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
-add_custom_command(TARGET nabbit-game POST_BUILD
-  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"
-    "$<TARGET_FILE_DIR:nabbit-game>/licenses"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-    "${CMAKE_SOURCE_DIR}/third_party/imgui/LICENSE.txt"
-    "$<TARGET_FILE_DIR:nabbit-game>/licenses/DearImGui.txt"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-    "${CMAKE_SOURCE_DIR}/third_party/noto/LICENSE.txt"
-    "$<TARGET_FILE_DIR:nabbit-game>/licenses/NotoSansCJK.txt"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-    "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"
-    "$<TARGET_FILE_DIR:nabbit-game>/licenses/VulkanMemoryAllocator.txt" VERBATIM)
+add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies)
+if(TARGET nabbit-game)
+  add_dependencies(nabbit-game nabbit-game-vulkan-import)
+  target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
+  target_link_libraries(nabbit-game PRIVATE nabbit-settings-panel nabbit-imgui "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
+    "${GAME_VULKAN_IMPORT}" shell32 gdi32)
+  set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
+  add_custom_command(TARGET nabbit-game POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"
+      "$<TARGET_FILE_DIR:nabbit-game>/licenses"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+      "${CMAKE_SOURCE_DIR}/third_party/imgui/LICENSE.txt"
+      "$<TARGET_FILE_DIR:nabbit-game>/licenses/DearImGui.txt"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+      "${CMAKE_SOURCE_DIR}/third_party/noto/LICENSE.txt"
+      "$<TARGET_FILE_DIR:nabbit-game>/licenses/NotoSansCJK.txt"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+      "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"
+      "$<TARGET_FILE_DIR:nabbit-game>/licenses/VulkanMemoryAllocator.txt" VERBATIM)
+endif()
 
 if(BUILD_TESTING)
   include("${CMAKE_CURRENT_LIST_DIR}/GameGraphicsTests.cmake")

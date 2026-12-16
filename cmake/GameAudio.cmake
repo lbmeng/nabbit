@@ -11,12 +11,14 @@ function(nabbit_add_game_audio)
   target_include_directories(nabbit-game-audio PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
   target_link_libraries(nabbit-game-audio PRIVATE SDL3::SDL3-static nabbit-options)
   target_compile_options(nabbit-game-audio PRIVATE -O2 -fno-strict-aliasing)
-  target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-audio>)
-  target_link_libraries(nabbit-game PRIVATE nabbit-audio-delay)
-  add_custom_command(TARGET nabbit-game POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-      "${CMAKE_SOURCE_DIR}/third_party/ryujinx/LICENSE.txt"
-      "$<TARGET_FILE_DIR:nabbit-game>/licenses/Ryujinx.txt" VERBATIM)
+  if(TARGET nabbit-game)
+    target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-audio>)
+    target_link_libraries(nabbit-game PRIVATE nabbit-audio-delay)
+    add_custom_command(TARGET nabbit-game POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/third_party/ryujinx/LICENSE.txt"
+        "$<TARGET_FILE_DIR:nabbit-game>/licenses/Ryujinx.txt" VERBATIM)
+  endif()
   if(BUILD_TESTING)
     add_executable(nabbit-audio-tests tests/game_audio_tests.c)
     target_include_directories(nabbit-audio-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")

@@ -28,11 +28,16 @@ endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   cmake/GraphicsDependencies.cmake
   cmake/graphics/CMakeLists.txt)
-set(GAME_VULKAN_IMPORT "${CMAKE_BINARY_DIR}/libvulkan-1.a")
-add_custom_command(OUTPUT "${GAME_VULKAN_IMPORT}"
-  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/vulkan_import_library.py"
-    --loader "$ENV{WINDIR}/System32/vulkan-1.dll"
-    --readobj "${LLVM_MINGW_ROOT}/bin/llvm-readobj${LLVM_MINGW_HOST_SUFFIX}"
-    --dlltool "${LLVM_MINGW_ROOT}/bin/llvm-dlltool${LLVM_MINGW_HOST_SUFFIX}" --output "${GAME_VULKAN_IMPORT}"
-  DEPENDS tools/vulkan_import_library.py VERBATIM)
-add_custom_target(nabbit-game-vulkan-import DEPENDS "${GAME_VULKAN_IMPORT}")
+set(NABBIT_VULKAN_LOADER "$ENV{WINDIR}/System32/vulkan-1.dll" CACHE FILEPATH "Windows Vulkan loader for native GPU tests")
+if(EXISTS "${NABBIT_VULKAN_LOADER}")
+  set(GAME_VULKAN_IMPORT "${CMAKE_BINARY_DIR}/libvulkan-1.a")
+  add_custom_command(OUTPUT "${GAME_VULKAN_IMPORT}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/vulkan_import_library.py"
+      --loader "${NABBIT_VULKAN_LOADER}"
+      --readobj "${LLVM_MINGW_ROOT}/bin/llvm-readobj${LLVM_MINGW_HOST_SUFFIX}"
+      --dlltool "${LLVM_MINGW_ROOT}/bin/llvm-dlltool${LLVM_MINGW_HOST_SUFFIX}" --output "${GAME_VULKAN_IMPORT}"
+    DEPENDS tools/vulkan_import_library.py VERBATIM)
+  add_custom_target(nabbit-game-vulkan-import DEPENDS "${GAME_VULKAN_IMPORT}")
+elseif(TARGET nabbit-game)
+  message(FATAL_ERROR "Install a Vulkan driver or set NABBIT_VULKAN_LOADER")
+endif()
