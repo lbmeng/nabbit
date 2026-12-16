@@ -13,6 +13,7 @@ installation directly from your checkout.
 | --- | --- |
 | `build/tools` | Debug build and basic ROM-free tests |
 | `build/nstool` | Import backend and its dependencies |
+| `build/runtime` | Release build of the runtime tests with synthetic module metadata |
 | `build/game` | Static game executable and generated images |
 | `build/asan` | Standalone AddressSanitizer probe |
 | `build/launcher` | Launcher executable before packaging |
@@ -175,6 +176,28 @@ cmake --build build/tools --parallel 4
 ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
 ```
 
+### Runtime checks
+
+Configure `NABBIT_RUNTIME_TESTS=ON` without `NABBIT_GAME_DIR`. This builds
+the production host, rendering and audio code with synthetic metadata
+from `tests/fixtures/runtime`. It produces test programs and no playable
+game. The examples include the optional NSTool integration tests.
+
+#### Windows
+
+```powershell
+cmake -S . -B build/runtime -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Release" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
+  "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
+  "-DNABBIT_RUNTIME_TESTS=ON" `
+  "-DNABBIT_FETCH_VULKAN_HEADERS=ON" `
+  "-DNABBIT_NSTOOL_EXECUTABLE=$PWD/build/nstool/nstool.exe"
+cmake --build build/runtime --parallel 4
+ctest --test-dir build/runtime --no-tests=error --output-on-failure --parallel 4
+```
+
 See [testing](testing.md) for coverage and additional checks.
 
 ## Building the game
@@ -246,16 +269,20 @@ The build generates an import library from `vulkan-1.dll`. Set
 `NABBIT_VULKAN_INCLUDE_DIR` pointing to an existing include directory.
 
 A [relocatable graphics SDK](#relocatable-graphics-sdk) can supply the
-headers and libraries offline.
+headers and libraries offline. For runtime tests, `NABBIT_VULKAN_LOADER`
+defaults to the system loader. Set it to the absolute path of another
+Windows loader or pass `"-DNABBIT_VULKAN_LOADER="` for a driver-free
+build. Without a loader CMake compiles the shader probe but omits GPU
+execution tests.
 
 ### Relocatable graphics SDK
 
 Export the Windows SDK with the same LLVM-MinGW distribution used to
-compile the game. Start with a completed `build/game` build using
+compile the game. Start with the `build/runtime` configuration using
 `NABBIT_FETCH_VULKAN_HEADERS=ON`.
 
 ```powershell
-$build = "$PWD/build/game"
+$build = "$PWD/build/runtime"
 $cmake = (Get-Command cmake.exe).Source
 python -B tools/export_graphics_sdk.py `
   --dependencies "$build/graphics-deps" `

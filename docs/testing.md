@@ -11,6 +11,7 @@ on the target, options and available dependencies.
 
 ```sh
 ctest --test-dir build/tools -N
+ctest --test-dir build/runtime -N
 ctest --test-dir build/game -N
 ```
 

@@ -1,0 +1,6 @@
+set(GAME_BACKEND "${CMAKE_SOURCE_DIR}/third_party/mhgu")
+set(GAME_GENERATED "${CMAKE_BINARY_DIR}/runtime-fixtures")
+foreach(name game_layout.h game_languages.h)
+  configure_file("${CMAKE_SOURCE_DIR}/tests/fixtures/runtime/${name}" "${GAME_GENERATED}/${name}" COPYONLY)
+endforeach()
+include("${CMAKE_SOURCE_DIR}/cmake/MiiFallback.cmake")

@@ -20,8 +20,8 @@ Build [NSTool](building.md#building-the-import-backend) and export the
 same LLVM-MinGW 20261117 UCRT x64 installation used for packaging.
 Use Python 3.14.10 x64 with Tk, CMake 4.5.1 and the Ninja 1.13.2 wheel
 (`1.13.2.git.kitware.jobserver-pipe-1`).
-Build the [launcher](building.md#building-the-launcher) for the executable
-and configuration library.
+Use the [runtime build](building.md#runtime-checks) for the launcher and
+configuration library.
 
 Use `python -B tools/build_windows_bundle.py --help` for the required
 inputs. Pass the base Python installation, the complete CMake `data`
