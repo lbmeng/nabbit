@@ -27,6 +27,8 @@ Use `python -B tools/build_windows_bundle.py --help` for the required
 inputs. Pass the base Python installation, the complete CMake `data`
 directory and a packages directory with wheel license metadata. The
 builder expects capstone 5.0.9 and lz4 4.4.5.
+ It also verifies cryptography
+46.0.5, cffi 2.1.1, pycparser 3.12 and a matching `_cffi_backend*.pyd`.
 
 The older `tools/build_launcher_bundle.py` entry point invokes the same
 Windows builder with the same arguments.

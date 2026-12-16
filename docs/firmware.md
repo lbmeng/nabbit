@@ -28,6 +28,14 @@ storage object. The embedded data requires no extraction or disk writes.
 
 ## Importing original resources (optional)
 
+The Windows launcher accepts a firmware ZIP or NCA directory under **Firmware
+(optional)**. Select your own `prod.keys` and prepare the game.
+The offline launcher directory includes the importer and its dependencies.
+
+Preparation verifies and caches only the MiiModel import for publication
+with each version. If an import fails, the active version stays in place.
+Clear the field and prepare again to use the fallback in the new version.
+
 `tools/import_system_data.py` imports selected resources from your firmware
 ZIP or NCA directory. Python `cryptography` reads NCA headers. The tool
 selects Data/PublicData by ID, verifies content hashes, extracts through

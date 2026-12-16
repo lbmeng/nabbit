@@ -113,7 +113,7 @@ class Bundle:
             if index % 64 == 0 or index == len(files):
                 progress(index, len(files))
 
-    def request(self, *, game=None, source=None, update=None, keys=None, jobs=8):
+    def request(self, *, game=None, source=None, update=None, keys=None, firmware=None, jobs=8):
         result = {"schema": 1, "jobs": jobs}
         result.update(
             {
@@ -122,7 +122,7 @@ class Bundle:
             }
         )
         if game:
-            if source or update or keys:
+            if source or update or (keys and not firmware):
                 raise PreparationError(tr("imported_options"))
             result["game"] = str(Path(game).resolve())
         else:
@@ -135,4 +135,12 @@ class Bundle:
             )
             if update:
                 result["update"] = str(Path(update).resolve())
+        if firmware:
+            if not keys:
+                raise PreparationError(tr("firmware_keys"))
+            result.update(
+                firmware=str(Path(firmware).resolve()),
+                keys=str(Path(keys).resolve()),
+                nstool=str(self.paths["nstool"]),
+            )
         return result

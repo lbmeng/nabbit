@@ -65,6 +65,13 @@ keys, game resources, generated code, screenshots, profile names, and
 saves. The export stays on your computer and contains only part of each
 run log.
 
+Under **Firmware (optional)**, select your own firmware ZIP file or NCA
+directory and provide `prod.keys`. Preparation imports only the Mii
+resources and stores them with the current version. You can leave this
+field empty and still play, but Mii heads will be invisible. After
+changing or clearing the field, choose **Prepare / Retry**. An import
+failure leaves the working version in place.
+
 Use **Profiles and Saves** to manage up to eight local profiles and to
 export, back up, or restore their progress. Existing progress stays in
 the default profile. Before importing a ZIP file or a raw save directory,

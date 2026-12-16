@@ -39,7 +39,7 @@ $env:LLVM_MINGW_ROOT = "E:/tools/llvm-mingw-20261117-ucrt-x86_64"
 python -m venv .venv
 $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
 python -m pip install capstone==5.0.9 lz4==4.4.5 `
-  cryptography==46.0.5
+  cryptography==46.0.5 cffi==2.1.1 pycparser==3.12
 ```
 
 Quote each complete `-DNAME=value` argument in PowerShell. The project

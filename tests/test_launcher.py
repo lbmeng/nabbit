@@ -244,6 +244,16 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(PreparationError, "complete"):
             installed_release(self.workspace)
 
+    def test_optional_firmware_uses_the_bundled_extractor_for_both_game_sources(self):
+        for choice in ({"game": self.root / "imported"}, {"source": self.root / "game.nsp"}):
+            request = self.bundle.request(
+                **choice, firmware=self.root / "firmware", keys=self.root / "prod.keys"
+            )
+            self.assertEqual(request["nstool"], str(self.bundle.paths["nstool"]))
+            self.assertEqual(request["firmware"], str(self.root / "firmware"))
+        with self.assertRaisesRegex(PreparationError, "prod.keys"):
+            self.bundle.request(game=self.root / "game", firmware=self.root / "firmware")
+
     def test_startup_rejects_external_release_and_supports_cancellation(self):
         with self.assertRaises(Cancelled):
             installed_release(

@@ -99,6 +99,7 @@ class Launcher:
                 ("source", tr("base_game"), False),
                 ("update", tr("update"), False),
                 ("keys", "prod.keys", False),
+                ("firmware", tr("firmware"), False),
                 ("game", tr("imported_game"), True),
                 ("install", tr("installation"), True),
             ),
@@ -112,14 +113,32 @@ class Launcher:
             ttk.Label(inputs, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=3)
             entry = ttk.Entry(inputs, textvariable=self.values[key])
             entry.grid(row=row, column=1, sticky="ew", padx=(0, 8), pady=3)
-            button = ttk.Button(
-                inputs,
-                text=tr("browse"),
-                command=lambda key=key, directory=directory: self.browse(key, directory),
-            )
-            button.grid(row=row, column=2, pady=3)
-            self.editable.extend((entry, button))
-            self.values[key + "_widgets"] = (entry, button)
+            if key == "firmware":
+                buttons = ttk.Frame(inputs)
+                buttons.grid(row=row, column=2, pady=3)
+                archive = ttk.Button(
+                    buttons, text="ZIP…", command=lambda: self.browse("firmware", False)
+                )
+                archive.pack(side="left")
+                folder = ttk.Button(
+                    buttons, text=tr("folder"), command=lambda: self.browse("firmware", True)
+                )
+                folder.pack(side="left", padx=(4, 0))
+                widgets = (entry, archive, folder)
+            else:
+                button = ttk.Button(
+                    inputs,
+                    text=tr("browse"),
+                    command=lambda key=key, directory=directory: self.browse(key, directory),
+                )
+                button.grid(row=row, column=2, pady=3)
+                widgets = (entry, button)
+            self.editable.extend(widgets)
+            self.values[key + "_widgets"] = widgets
+        ttk.Label(inputs, text=tr("firmware_hint"), wraplength=740).grid(
+            row=7, column=0, columnspan=3, sticky="w", pady=(6, 0)
+        )
+        self.values["firmware"].trace_add("write", lambda *args: self.update_mode())
         options = ttk.Frame(body)
         options.pack(fill="x", pady=12)
         ttk.Label(options, text=tr("game_language")).pack(side="left")
@@ -192,12 +211,14 @@ class Launcher:
     def browse(self, key, directory):
         if directory:
             path = filedialog.askdirectory(
-                parent=self.root, title=tr("choose_folder"), mustexist=key == "game"
+                parent=self.root, title=tr("choose_folder"), mustexist=key != "install"
             )
         else:
             types = [(tr("game_files"), "*.nsp *.xci"), (tr("all_files"), "*")]
             if key == "keys":
                 types = [(tr("key_files"), "*.keys"), (tr("all_files"), "*")]
+            elif key == "firmware":
+                types = [(tr("firmware_zip"), "*.zip"), (tr("all_files"), "*")]
             path = filedialog.askopenfilename(
                 parent=self.root, title=tr("open_file"), filetypes=types
             )
@@ -207,10 +228,12 @@ class Launcher:
                 self.refresh_install()
 
     def update_mode(self):
-        for key in ("source", "update", "keys", "game", "install"):
-            enabled = not self.busy and (
-                key == "install" or (key == "game") == (self.mode.get() == "game")
-            )
+        for key in ("source", "update", "keys", "firmware", "game", "install"):
+            enabled = (
+                key in {"install", "firmware"}
+                or (key == "game") == (self.mode.get() == "game")
+                or (key == "keys" and bool(self.values["firmware"].get().strip()))
+            ) and not self.busy
             for widget in self.values[key + "_widgets"]:
                 widget.configure(state="normal" if enabled else "disabled")
 
@@ -348,16 +371,24 @@ class Launcher:
         try:
             workspace = self.workspace()
             options = {
-                key: self.values[key].get().strip() for key in ("game", "source", "update", "keys")
+                key: self.values[key].get().strip()
+                for key in ("game", "source", "update", "keys", "firmware")
             }
             if self.mode.get() == "game":
-                request = self.bundle.request(game=options["game"])
+                request = self.bundle.request(
+                    game=options["game"],
+                    firmware=options["firmware"],
+                    keys=options["keys"] if options["firmware"] else None,
+                )
             else:
                 request = self.bundle.request(
-                    source=options["source"], update=options["update"], keys=options["keys"]
+                    source=options["source"],
+                    update=options["update"],
+                    keys=options["keys"],
+                    firmware=options["firmware"],
                 )
             self.settings.set("launcher.mode", self.mode.get())
-            for key in ("game", "source", "update", "keys", "install"):
+            for key in ("game", "source", "update", "keys", "firmware", "install"):
                 self.settings.set("launcher." + key, self.values[key].get().strip())
             self.job = PrepareJob(self.bundle, workspace, request, self.events.put)
             self.set_busy(True)

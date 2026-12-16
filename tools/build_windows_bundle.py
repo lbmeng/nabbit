@@ -25,6 +25,9 @@ VERSIONS = {
     "capstone": "5.0.9",
     "lz4": "4.4.5",
     "llvm_mingw": "20261117",
+    "cryptography": "46.0.5",
+    "cffi": "2.1.1",
+    "pycparser": "3.12",
     "nstool_source": NSTOOL_REVISION,
 }
 
@@ -45,11 +48,31 @@ def build(args):
     temporary = stage_source(args, source)
     runtime = temporary / "runtime"
     copy_tree(args.python_home, runtime / "python")
-    for name in ("capstone", "lz4"):
+    for name in ("capstone", "lz4", "cryptography", "cffi", "pycparser"):
         for component in (name, f"{name}-{VERSIONS[name]}.dist-info"):
             copy_tree(
                 args.python_packages / component, runtime / "python/Lib/site-packages" / component
             )
+    extensions = list(args.python_packages.glob("_cffi_backend*.pyd"))
+    if len(extensions) != 1:
+        raise PreparationError("The Python packages must contain one matching native cffi backend")
+    shutil.copy2(extensions[0], runtime / "python/Lib/site-packages" / extensions[0].name)
+    expected = " ".join(
+        VERSIONS[name] for name in ("capstone", "lz4", "cryptography", "cffi", "pycparser")
+    )
+    actual = version(
+        [
+            temporary / PATHS["python"],
+            "-I",
+            "-c",
+            "import capstone,lz4.block,cryptography,cffi,pycparser; import importlib.metadata as m; "
+            "from cryptography.hazmat.primitives.ciphers import Cipher,algorithms,modes; "
+            "Cipher(algorithms.AES(bytes(range(32))),modes.XTS(bytes(16))).decryptor().update(bytes(32)); "
+            "print(' '.join(m.version(n) for n in ('capstone','lz4','cryptography','cffi','pycparser')))",
+        ]
+    )
+    if actual != expected:
+        raise PreparationError("Bundled Python package versions do not match the pinned runtime")
     copy_tree(args.cmake_root, runtime / "cmake")
     for name in ("bin", "include", "lib", "x86_64-w64-mingw32", "share"):
         copy_tree(args.toolchain / name, temporary / PATHS["toolchain"] / name)

@@ -216,6 +216,20 @@ class ProfileUiTests(LauncherFixture):
         self.assertEqual(self.app.status.get(), i18n.tr("diagnostics_saved", path=destination))
         self.assertFalse(self.errors)
 
+    def test_imported_game_enables_keys_when_optional_firmware_is_selected(self):
+        self.app.mode.set("game")
+        self.app.update_mode()
+        key_entry = self.app.values["keys_widgets"][0]
+        self.assertEqual(str(key_entry["state"]), "disabled")
+        self.app.values["firmware"].set(str(self.user / "firmware"))
+        self.assertEqual(str(key_entry["state"]), "normal")
+        self.app.set_busy(True)
+        self.assertEqual(str(key_entry["state"]), "disabled")
+        self.app.set_busy(False)
+        self.assertEqual(str(key_entry["state"]), "normal")
+        self.app.values["firmware"].set("")
+        self.assertEqual(str(key_entry["state"]), "disabled")
+
     def test_cancelled_rollback_preserves_the_ready_state_without_error_dialog(self):
         def rollback(workspace, notify, cancelled):
             deadline = time.monotonic() + 5
