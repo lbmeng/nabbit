@@ -30,7 +30,11 @@ const char *loader_symbol_at(uint32_t address, uint32_t *offset)
 }
 uint32_t nabbit_random(void)
 {
-    return 0x12345678;
+    static uint32_t state = 0x12345678;
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
 }
 
 _Noreturn void runner_fail(const char *message)
@@ -122,6 +126,53 @@ static IpcResp call_service(Service *service, uint32_t command, const void *data
     return response;
 }
 
+static void check_random_mii(Service *mii)
+{
+    // Wire bounds cover every appearance field without using the generator tables
+    static const uint8_t maxima[] = {
+        3, 11, 1,  127, 127, 1,  3,  11, 9,  11, 11, 131, 99, 1,  61, 99, 7,
+        6, 7,  12, 18,  23,  99, 8,  6,  11, 12, 18, 17,  8,  18, 35, 99, 8,
+        6, 18, 99, 5,   5,   8,  16, 19, 99, 7,  20, 1,   8,  16, 30, 0,
+    };
+    _Static_assert(sizeof maxima == 0x58 - 0x26, "Mii wire field bounds");
+    uint8_t previous_id[16] = {0};
+    unsigned genders = 0, colors = 0;
+    for (uint32_t age = 0; age <= 3; ++age) {
+        for (uint32_t gender = 0; gender <= 2; ++gender) {
+            for (uint32_t race = 0; race <= 3; ++race) {
+                uint32_t filters[] = {age, gender, race};
+                for (unsigned sample = 0; sample < 64; ++sample) {
+                    IpcResp response = call_service(mii, 6, filters, sizeof filters);
+                    const uint8_t *info = response.data;
+                    CHECK(response.result == 0 && response.data_size == 0x58);
+                    CHECK((info[8] & 0xc0) == 0x80 && (info[6] & 0xf0) == 0x40);
+                    CHECK(memcmp(info, previous_id, sizeof previous_id));
+                    memcpy(previous_id, info, sizeof previous_id);
+                    CHECK(!memcmp(info + 0x10, "n\0o\0 \0n\0a\0m\0e\0", 14));
+                    for (unsigned field = 0; field < sizeof maxima; ++field)
+                        CHECK(info[0x26 + field] <= maxima[field]);
+                    CHECK(info[0x41] >= 3);
+                    CHECK(gender == 2 || info[0x28] == gender);
+                    CHECK(info[0x29] == 64 && info[0x2a] == 64);
+                    CHECK(info[0x32] == info[0x3c] && info[0x32] == info[0x4a]);
+                    if (age == 0 || info[0x28] == 1)
+                        CHECK(info[0x4b] == 0 && info[0x4c] == 0);
+                    genders |= 1u << info[0x28];
+                    colors |= 1u << info[0x27];
+                }
+            }
+        }
+    }
+    CHECK(genders == 3 && colors == 0xfff);
+    const uint32_t invalid[][3] = {{4, 0, 0}, {0, 3, 0}, {0, 0, 4}, {0, UINT32_MAX, 0}};
+    for (unsigned index = 0; index < sizeof invalid / sizeof invalid[0]; ++index) {
+        IpcResp response = call_service(mii, 6, invalid[index], sizeof invalid[index]);
+        CHECK(response.result == (126 | 1 << 9) && response.data_size == 0);
+    }
+    for (unsigned size = 0; size < 12; ++size)
+        CHECK(call_service(mii, 6, invalid[0], size).result == (126 | 1 << 9));
+}
+
 static void check_mii(Cpu *cpu)
 {
     IpcResp response = call_service(service_lookup("mii:e"), 0, NULL, 0);
@@ -207,6 +258,7 @@ static void check_mii(Cpu *cpu)
     source = 6;
     CHECK(call_service(user, 7, &source, 4).result == (126 | 1 << 9));
     CHECK(call_service(user, 7, NULL, 0).result == (126 | 1 << 9));
+    check_random_mii(user);
 }
 
 static void check_application_services(Cpu *cpu)

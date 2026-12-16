@@ -51,3 +51,25 @@ models, personal Mii data, or Mii editor.
 - `src/Ryujinx.HLE/HOS/Services/Mii/Types/StoreData.cs`
 - `src/Ryujinx.HLE/HOS/Services/Mii/Helper.cs`
 - `src/Ryujinx.HLE/HOS/Services/Mii/ResultCode.cs`
+
+## Random Mii generation
+
+Nabbit follows the filtering, weighted appearance selection, color
+mapping, and feature placement rules in `CoreData.BuildRandom`.
+`src/game/mii_tables.h` stores the original little-endian integer tables
+as byte arrays with explicit entry counts. Repeated entries retain their
+original weights. The arrays omit unused zero padding.
+
+The host supplies the random numbers. Each generated Mii gets a random
+UUID as its creation ID. Generation never reuses a default Mii ID or
+adds a record to the personal database.
+
+**Upstream sources**
+
+- `src/Ryujinx.HLE/HOS/Services/Mii/StaticService/IDatabaseService.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/CoreData.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/RandomMiiConstants.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/Age.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/Gender.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/Race.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/UtilityImpl.cs`
