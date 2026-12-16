@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import shutil
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -25,6 +26,8 @@ class WorkflowTests(unittest.TestCase):
         (self.source / "CMakeLists.txt").write_text("synthetic source\n", encoding="utf-8")
         for name in (
             "tools/import_game.py",
+            "tools/import_system_data.py",
+            "tools/pack_romfs.py",
             "tools/nabbit_tools/importer.py",
             "tools/nabbit_tools/content_meta.py",
             "tools/nabbit_tools/package.py",
@@ -69,6 +72,8 @@ class WorkflowTests(unittest.TestCase):
         self.collections = 0
         self.graphics_changes = {}
         self.cancel_graphics = False
+        self.fail_system = False
+        self.damage_system = False
 
     def collect(self, game, catalog, progress, check):
         self.collections += 1
@@ -109,6 +114,31 @@ class WorkflowTests(unittest.TestCase):
             options["poll"]()
             return
         self.commands.append(arguments)
+        if "--output" in arguments:
+            if self.fail_system:
+                raise PreparationError("simulated firmware import failure")
+            destination = Path(arguments[arguments.index("--output") + 1])
+            destination.mkdir(parents=True)
+            image = (
+                b"broken"
+                if self.damage_system
+                else struct.pack("<10Q", 0x50, *([0] * 8), 0x50) + b"synthetic Mii"
+            )
+            (destination / "0100000000000802.bin").write_bytes(image)
+            atomic_json(
+                destination / "import.json",
+                {
+                    "schema": 1,
+                    "archives": [
+                        {
+                            "data_id": "0100000000000802",
+                            "image": "0100000000000802.bin",
+                            "image_size": len(image),
+                        }
+                    ],
+                },
+            )
+            return
         if "--out" in arguments:
             destination = Path(arguments[arguments.index("--out") + 1])
             shutil.copytree(self.game, destination)
@@ -231,6 +261,67 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("--update", self.commands[0])
         self.assertEqual(self.prepare(request), first)
         self.assertEqual(len(self.commands), 3)
+
+    def system_request(self):
+        firmware = self.root / "firmware.zip"
+        firmware.write_bytes(b"synthetic firmware input")
+        return dict(
+            self.request,
+            firmware=str(firmware),
+            keys=str(self.root / "prod.keys"),
+            nstool=str(self.root / "nstool.exe"),
+        )
+
+    def test_optional_system_resources_are_published_and_removed_without_recompiling(self):
+        fallback = self.prepare()
+        request = self.system_request()
+        supplied = self.prepare(request)
+        self.assertEqual(len(self.commands), 3)
+        name = "generated/system/0100000000000802.bin"
+        self.assertIn(name, supplied["files"])
+        self.assertNotIn(name, fallback["files"])
+        self.assertTrue((self.workspace / supplied["directory"] / name).is_file())
+        self.assertEqual(self.prepare(request), supplied)
+        self.assertEqual(len(self.commands), 3)
+        removed = self.prepare()
+        self.assertEqual(removed["files"], fallback["files"])
+        self.assertFalse((self.workspace / removed["directory"] / "generated/system").exists())
+        self.assertEqual(read_json(self.workspace / "previous-build.json"), supplied)
+
+    def test_system_import_damage_recovers_and_bad_import_preserves_current_release(self):
+        request = self.system_request()
+        first = self.prepare(request)
+        state = read_json(self.workspace / "prepare.json")
+        system = Path(state["stages"]["import-system"]["result"]["directory"])
+        (system / "0100000000000802.bin").write_bytes(b"corrupt")
+        self.fail_system = True
+        with self.assertRaisesRegex(PreparationError, "firmware import failure"):
+            self.prepare(request)
+        self.assertEqual(read_json(self.workspace / "current-build.json"), first)
+        self.fail_system, self.damage_system = False, True
+        with self.assertRaisesRegex(PreparationError, "image size"):
+            self.prepare(request)
+        self.assertEqual(read_json(self.workspace / "current-build.json"), first)
+        self.damage_system = False
+        self.assertEqual(self.prepare(request), first)
+        (self.workspace / first["directory"] / "generated/system/0100000000000802.bin").write_bytes(
+            b"corrupt"
+        )
+        repaired = self.prepare(request)
+        self.assertEqual(repaired["files"], first["files"])
+        self.assertNotEqual(repaired["directory"], first["directory"])
+
+    def test_imported_games_require_keys_only_when_firmware_is_selected(self):
+        request = self.system_request()
+        self.assertIn("firmware", request_paths(request)[0])
+        for key in ("keys", "nstool"):
+            missing = dict(request)
+            del missing[key]
+            with self.assertRaisesRegex(PreparationError, "Missing"):
+                request_paths(missing)
+        request.pop("firmware")
+        with self.assertRaisesRegex(PreparationError, "Package options"):
+            request_paths(request)
 
     def test_invalid_requests_do_not_start_a_command(self):
         for change in (

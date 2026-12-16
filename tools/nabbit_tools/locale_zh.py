@@ -23,6 +23,8 @@ MESSAGES = {
     "stage.check-toolchain": "校验编译工具链",
     "stage.verify-source": "复核编译输入",
     "stage.rollback-graphics": "重新预热回滚版本的图形资源",
+    "stage.import-system": "导入 Mii 系统资源",
+    "stage.check-system": "校验系统资源",
     "status.running": "进行中",
     "status.reused": "复用已有结果",
     "status.complete": "完成",

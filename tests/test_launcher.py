@@ -134,7 +134,7 @@ class LauncherLanguageTests(unittest.TestCase):
         steps = (
             "check-package import configure compile collect-shaders prepare-graphics publish "
             "check-game check-build check-source discover-shaders check-toolchain verify-source "
-            "rollback-graphics"
+            "rollback-graphics import-system check-system"
         ).split()
         for lang in ("en", "zh"):
             with patch.object(i18n, "LANGUAGE", lang):

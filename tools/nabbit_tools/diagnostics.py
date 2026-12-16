@@ -56,7 +56,7 @@ LOG_LINE = re.compile(
     r"^\[audren\] (?:effect type|output |renderer |invalid |cannot )|"
     r"^(?:FATAL\b|ERROR\b|CMake Error|FAILED:)"
 )
-TASK_LOG = re.compile(r"[0-9a-f]{32}-(?:configure|compile|import)-[0-9]+\.log")
+TASK_LOG = re.compile(r"[0-9a-f]{32}-(?:configure|compile|import|import-system)-[0-9]+\.log")
 GPU_LOG = re.compile(r"(?:[0-9a-f]{32}-graphics|rollback-[0-9a-f]{32})")
 
 
@@ -159,7 +159,15 @@ def task_summary(workspace):
             name: entry["status"]
             for name, entry in stages.items()
             if name
-            in {"import", "configure", "compile", "collect-shaders", "prepare-graphics", "publish"}
+            in {
+                "import",
+                "import-system",
+                "configure",
+                "compile",
+                "collect-shaders",
+                "prepare-graphics",
+                "publish",
+            }
             and isinstance(entry, dict)
             and entry.get("status") in statuses
         }

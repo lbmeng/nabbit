@@ -44,6 +44,16 @@ The existing import backend checks the title, content hashes, package
 matching, and NSTool version. Keys remain local and are not copied into
 the release or printed by the worker.
 
+Optional `firmware` accepts a firmware ZIP or NCA directory and also requires
+`keys` and `nstool`, including when `game` is an existing import. The
+`import-system` stage selects only MiiModel, validates the resulting image,
+and publishes it under `generated/system` in the release. Changing or removing
+the selection creates the corresponding resource set without forcing a
+game recompilation. An import failure preserves the current release. Rollback
+also restores the older release's resource selection. Without `firmware`, the
+runtime uses its built-in fallback with invisible Mii heads. This import
+requires Python `cryptography` in addition to the recompiler dependencies.
+
 `graphics_deps` can select an existing graphics dependency build directory.
 Do not build it concurrently from another workspace. `vulkan_headers` can
 select an existing include directory containing `vulkan/vulkan.h`.

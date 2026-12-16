@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import struct
 import sys
 import time
 
@@ -26,6 +27,7 @@ FIELDS = {
     "nstool",
     "cmake",
     "ninja",
+    "firmware",
     "toolchain",
     "jobs",
     "graphics_deps",
@@ -53,8 +55,9 @@ def request_paths(request):
         raise PreparationError("Unsupported preparation request schema or fields")
     if bool(request.get("game")) == bool(request.get("source")):
         raise PreparationError("Select an imported game directory or a source package")
-    if request.get("game") and any(
-        request.get(name) for name in ("source", "update", "keys", "nstool")
+    if request.get("game") and (
+        request.get("update")
+        or (not request.get("firmware") and any(request.get(name) for name in ("keys", "nstool")))
     ):
         raise PreparationError("Package options cannot be used with an imported game directory")
     if request.get("graphics_sdk") and (
@@ -62,7 +65,7 @@ def request_paths(request):
     ):
         raise PreparationError("A graphics SDK replaces graphics_deps and vulkan_headers")
     required = {"cmake", "ninja", "toolchain", "game" if request.get("game") else "source"}
-    if request.get("source"):
+    if request.get("source") or request.get("firmware"):
         required.update(("keys", "nstool"))
     paths = {}
     for name in FIELDS - {"schema", "jobs"}:
@@ -74,6 +77,11 @@ def request_paths(request):
         if not isinstance(value, str) or not Path(value).is_absolute():
             raise PreparationError(f"{name} must be an absolute path")
         path = Path(value).resolve()
+        if name == "firmware":
+            if not path.is_dir() and not path.is_file():
+                raise PreparationError("firmware must name a ZIP file or NCA directory")
+            paths[name] = path
+            continue
         directory = name in {"game", "toolchain", "graphics_deps", "vulkan_headers", "graphics_sdk"}
         if name != "graphics_deps" and not (path.is_dir() if directory else path.is_file()):
             raise PreparationError(
@@ -164,9 +172,49 @@ def game_inventory(game, task=None):
     return inventory(game, sorted(paths), task, "check-game")
 
 
-def product_inventory(directory, task=None):
+def system_inventory(directory, task=None):
+    paths = tree_files(directory)
+    if {path.relative_to(directory).as_posix() for path in paths} != {
+        "import.json",
+        "0100000000000802.bin",
+    }:
+        raise PreparationError(
+            "System resources must contain only the imported MiiModel image and manifest"
+        )
+    manifest = read_json(directory / "import.json")
+    archives = manifest.get("archives") if isinstance(manifest, dict) else None
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema") != 1
+        or not isinstance(archives, list)
+        or len(archives) != 1
+        or not isinstance(archives[0], dict)
+        or archives[0].get("data_id") != "0100000000000802"
+        or archives[0].get("image") != "0100000000000802.bin"
+    ):
+        raise PreparationError("Invalid MiiModel import manifest")
+    image = directory / "0100000000000802.bin"
+    size = image.stat().st_size
+    if not 0x50 <= size <= 256 * 1024 * 1024 or archives[0].get("image_size") != size:
+        raise PreparationError("Invalid MiiModel image size")
+    with image.open("rb") as stream:
+        header = struct.unpack("<10Q", stream.read(0x50))
+    if (
+        header[0] != 0x50
+        or header[9] > size
+        or any(header[i] > size or header[i + 1] > size - header[i] for i in range(1, 9, 2))
+    ):
+        raise PreparationError("Invalid MiiModel RomFS bounds")
+    return inventory(directory, paths, task, "check-system")
+
+
+def product_inventory(directory, task=None, *, include_system=True):
     paths = [directory / name for name in PRODUCT_FILES]
     paths += tree_files(directory / "licenses")
+    system = directory / "generated/system"
+    if include_system and system.exists():
+        system_inventory(system, task)
+        paths += tree_files(system)
     if any(not path.is_file() or not path.stat().st_size for path in paths):
         raise PreparationError("The build is missing required runtime files")
     return inventory(directory, sorted(paths), task, "check-build")
@@ -185,6 +233,10 @@ class Preparation:
                 raise PreparationError("The preparation workspace cannot be inside source inputs")
         if "game" in self.paths and self.root.is_relative_to(self.paths["game"]):
             raise PreparationError("The preparation workspace cannot be inside the selected game")
+        if "firmware" in self.paths and self.root.is_relative_to(self.paths["firmware"]):
+            raise PreparationError(
+                "The preparation workspace cannot be inside the selected firmware"
+            )
 
     def owned(self, path, category):
         return Path(path).resolve().is_relative_to(self.root / category)
@@ -257,13 +309,87 @@ class Preparation:
 
     def valid_build(self, result):
         path = Path(result["directory"])
-        return self.owned(path, "builds") and product_inventory(path, self.task) == result["files"]
+        return (
+            self.owned(path, "builds")
+            and product_inventory(path, self.task, include_system=False) == result["files"]
+        )
 
     def valid_release(self, result):
         path = Path(result["directory"])
         return (
             self.owned(path, "releases") and product_inventory(path, self.task) == result["files"]
         )
+
+    def import_system(self):
+        if "firmware" not in self.paths:
+            return None
+        source = self.paths["firmware"]
+        dependencies = [
+            self.source_root / "tools/import_system_data.py",
+            self.source_root / "tools/pack_romfs.py",
+        ]
+        dependencies += [
+            self.source_root / "tools/nabbit_tools" / name
+            for name in ("importer.py", "nstool.py", "package.py")
+        ]
+
+        def source_inventory():
+            paths = tree_files(source) if source.is_dir() else [source]
+            if len(paths) > 4096:
+                raise PreparationError("Firmware contains too many files")
+            return inventory(
+                source if source.is_dir() else source.parent, paths, self.task, "check-system"
+            )
+
+        inputs = source_inventory()
+        identity = {
+            "source": inputs,
+            "importer": inventory(self.source_root, dependencies),
+            "nstool": file_digest(self.paths["nstool"]),
+        }
+
+        def action():
+            destination = self.root / "systems" / self.task.run_id
+            scratch = self.root / "scratch" / (self.task.run_id + "-system")
+            if not self.owned(destination, "systems") or not self.owned(scratch, "scratch"):
+                raise PreparationError("System import directories escape the preparation workspace")
+            required = sum(item["size"] for item in inputs.values()) * 3 + 64 * 1024 * 1024
+            if shutil.disk_usage(self.root).free < required:
+                raise PreparationError("Insufficient space for firmware resource extraction")
+            self.task.command(
+                [
+                    sys.executable,
+                    "-B",
+                    self.source_root / "tools/import_system_data.py",
+                    source,
+                    "--keys",
+                    self.paths["keys"],
+                    "--nstool",
+                    self.paths["nstool"],
+                    "--output",
+                    destination,
+                    "--work",
+                    scratch,
+                ],
+                cwd=self.source_root,
+            )
+            return {
+                "directory": str(destination),
+                "files": system_inventory(destination, self.task),
+            }
+
+        def valid(result):
+            path = Path(result["directory"])
+            return (
+                self.owned(path, "systems") and system_inventory(path, self.task) == result["files"]
+            )
+
+        result = self.task.stage("import-system", identity, action, valid)
+        if source_inventory() != inputs:
+            raise PreparationError(
+                "Firmware inputs changed during import; retry with stable inputs"
+            )
+        return result
 
     def build(self, game, content):
         source_files = [self.source_root / "CMakeLists.txt"]
@@ -402,7 +528,10 @@ class Preparation:
                 ],
                 cwd=self.source_root,
             )
-            return {"directory": str(build), "files": product_inventory(build, self.task)}
+            return {
+                "directory": str(build),
+                "files": product_inventory(build, self.task, include_system=False),
+            }
 
         result = self.task.stage(
             "compile", identity, compile_game, self.valid_build, reuse=not repair
@@ -418,11 +547,16 @@ class Preparation:
             )
         return result
 
-    def publish(self, built):
-        identity = {"files": built["files"], "format": 1}
+    def publish(self, built, system=None):
+        files = dict(built["files"])
+        if system:
+            files.update(
+                {"generated/system/" + name: value for name, value in system["files"].items()}
+            )
+        identity = {"files": files, "format": 1}
 
         def action():
-            total = sum(entry["size"] for entry in built["files"].values())
+            total = sum(entry["size"] for entry in files.values())
             if shutil.disk_usage(self.root).free < total + 64 * 1024 * 1024:
                 raise PreparationError(
                     "Insufficient space to publish the build while retaining the previous release"
@@ -431,11 +565,15 @@ class Preparation:
             if not self.owned(destination, "releases"):
                 raise PreparationError("Release directory escapes the preparation workspace")
             destination.mkdir(parents=True)
-            for name in built["files"]:
+            for name in files:
                 relative = Path(name)
                 if relative.is_absolute() or ".." in relative.parts:
                     raise PreparationError("Invalid runtime output path")
-                source = Path(built["directory"]) / relative
+                source = (
+                    Path(system["directory"]) / relative.name
+                    if name.startswith("generated/system/")
+                    else Path(built["directory"]) / relative
+                )
                 target = destination / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with source.open("rb") as reader, target.open("xb") as writer:
@@ -444,7 +582,7 @@ class Preparation:
                         writer.write(block)
                     writer.flush()
                     os.fsync(writer.fileno())
-            return {"directory": str(destination), "files": built["files"]}
+            return {"directory": str(destination), "files": files}
 
         return self.task.stage("publish", identity, action, self.valid_release)
 
@@ -452,6 +590,7 @@ class Preparation:
         activate_release(self.root, result)
 
     def run(self):
+        system = self.import_system()
         game = self.import_game()
         content = fingerprint(game_inventory(game, self.task))
         built = self.build(game, content)
@@ -464,7 +603,7 @@ class Preparation:
             raise PreparationError(
                 "Game inputs changed during graphics preparation; retry with stable inputs"
             )
-        release = self.publish(built)
+        release = self.publish(built, system)
         directory = Path(release["directory"]).relative_to(self.root).as_posix()
         result = {
             "schema": 1,

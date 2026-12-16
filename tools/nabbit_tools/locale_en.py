@@ -23,6 +23,8 @@ MESSAGES = {
     "stage.check-toolchain": "Checking the toolchain",
     "stage.verify-source": "Verifying source files",
     "stage.rollback-graphics": "Warming up graphics for the previous version",
+    "stage.import-system": "Importing Mii resources",
+    "stage.check-system": "Checking system resources",
     "status.running": "In progress",
     "status.reused": "Reused previous results",
     "status.complete": "Complete",
