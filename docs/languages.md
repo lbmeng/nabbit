@@ -48,9 +48,15 @@ base game. The F10 panel offers it only if the game declares support.
 Manual checks on December 5, 2026 verified simplified and traditional Chinese
 text and a saved preference taking effect after restarting base game 1.0.0.
 These checks do not establish that every listed language renders correctly.
-One Japanese-language run logged `game=ja` but displayed English title text;
-the cause remains under investigation. Other translations still need
-gameplay validation.
+The Japanese title's English start prompt was checked against the original
+Japanese message resource and is expected. The guest selects Japanese, and
+the mode-selection menu renders Japanese text correctly.
+
+The 1.0.2 launcher release was also started in 15 isolated user directories,
+one for each language above. Frame-based input reached the mode-selection
+menu in every run. Native screenshots were inspected for translated labels,
+missing glyphs and clipped menu text; no such problems were found there.
+This covers that menu, not all dialogue, subtitles or gameplay.
 
 The automated tests cover supported languages, saved settings and changes
 applied at startup. They do not inspect the game's translated text.
