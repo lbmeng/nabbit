@@ -47,6 +47,7 @@ requires Git to find tracked C and Python files before running the
 formatters.
 The Windows and Linux tool jobs use Ninja with LLVM-MinGW and Clang 21
 respectively. Both jobs use official NSTool binaries for synthetic imports.
+Windows also builds the runtime with synthetic module metadata.
 
 ## AddressSanitizer probes
 
