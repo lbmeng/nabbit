@@ -1,3 +1,8 @@
+add_executable(nabbit-shader-wait-tests tests/game_shader_wait_tests.c src/game/graphics/shader_wait.c)
+target_include_directories(nabbit-shader-wait-tests PRIVATE src/game)
+target_link_libraries(nabbit-shader-wait-tests PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+add_test(NAME game-shader-wait COMMAND nabbit-shader-wait-tests)
+set_tests_properties(game-shader-wait PROPERTIES TIMEOUT 10)
 add_executable(nabbit-shader-translation-tests tests/game_shader_translation_tests.c
   "${GAME_BACKEND}/runtime/nvn/maxwell/translate.c")
 target_include_directories(nabbit-shader-translation-tests PRIVATE "${GAME_BACKEND}/runtime" "${NABBIT_SHADERC_INCLUDE}")

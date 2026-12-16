@@ -35,6 +35,7 @@ add_library(nabbit-game-graphics OBJECT
   src/game/graphics/catalog.c
   src/game/graphics/prepare.c
   src/game/graphics/report_sink_${NABBIT_PLATFORM}.c
+  src/game/graphics/shader_wait.c
   src/game/graphics/display.c
   src/game/graphics/imgui_vulkan.cpp
   src/game/input_replay.c

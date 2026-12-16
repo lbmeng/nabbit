@@ -2,9 +2,8 @@
 // command interpretation, tables and shader contract) for the 1.2 baseline: VkRenderPass objects + framebuffers instead
 // of dynamic rendering, all fixed-function state in the pipeline, v1 barriers. Guest memory is copied (vertex / index /
 // uniform ranges, once per submission) rather than imported: the 32-bit guest's heap is 2.5 GB and lazily committed.
-//   MHGU_SYNC_SHADERS=1   build shaders / pipelines on first use, blocking (deterministic runs; default: on worker
-//                         threads, draws needing them wait a bounded time, then are skipped until ready)
-//   MHGU_PIPE_WAIT_MS=n   per-frame budget for those waits (default 6; 0: skip at once)
+//   NABBIT_SYNC_SHADERS=1 build shaders / pipelines inline instead of on worker threads
+//                         draws and dispatches always wait for the programs they need
 //   MHGU_NO_PROGRAM_CACHE=1  don't keep translated programs / pipeline states in cache/ for the next run to prebuild
 //   MHGU_SAVE_GLSL=1      translated shaders -> build/glsl/<code address>_<stage>.glsl
 //   MHGU_VK_STATS=1       draw / pass / skip counts in the log every 2 s (and shader / pipeline build stats)
@@ -30,6 +29,7 @@
 #include "vk.h"
 #include "graphics/storage_buffer.h"
 #include "graphics/cache.h"
+#include "graphics/shader_wait.h"
 #include "graphics/prepare.h"
 #ifdef MHGU_DUAL_SCREEN
 #include "bottom_hud.h"
@@ -731,67 +731,23 @@ static void set_state(_Atomic int *state, int v, uint64_t t_req) {
     pthread_mutex_unlock(&ready_lock);
 }
 
-// A draw whose program / pipeline is still building waits for it, up to MHGU_PIPE_WAIT_MS per frame in all, rather
-// than being skipped at once: most builds take a few ms (SPIR-V and pipeline caches), so the effect appears in its
-// first frame instead of a few frames later, and a slow (uncached) build costs at most the budget once per frame.
-// at_least_ns: a draw that mustn't be skipped waits that long whatever is left of the budget.
-//
-// The quest photo (Quest Rewards / Reward Box screen): at the clear the game copies the scene into its photo buffer
-// once and never again, so a draw skipped then leaves the photo as whatever the buffer's memory held: black (the R9),
-// or other textures' data (RADV, Steam Deck). The game's request (0xa6f97c, hooked in tools/gen.py) opens a window of
-// PHOTO_FRAMES frames in which every draw waits for its build, up to PHOTO_WAIT_NS: the capture and the scene it copies.
-#define PHOTO_FRAMES 8
-#define PHOTO_WAIT_NS 2000000000ll
-static _Atomic uint64_t photo_until;
-void backend_photo_requested(void) {
-    uint64_t f = vk_frame_counter();
-    if (atomic_exchange(&photo_until, f + PHOTO_FRAMES) < f)
-        LOG("[vk] quest photo requested (frame %llu): draws wait for their shaders until it is taken\n", (unsigned long long)f);
-}
-static int64_t wait_budget_ns;
-static uint64_t wait_frame = ~0ull;
-static bool await_build(_Atomic int *state, void *job, int64_t at_least_ns) {
-    int s = atomic_load(state);
-    if (s) return s == 1;
+static void promote_build(void *job) {
     promote(&translate_q, job);
     promote(&compile_q, job);
-    static int64_t budget = -1;
-    if (budget < 0) {
-        const char *e = getenv("NABBIT_PIPE_WAIT_MS");
-        budget = (e ? atoi(e) : 6) * 1000000ll;
-        if (budget < 0) budget = 0;
-    }
-    uint64_t f = vk_frame_counter();
-    uint64_t photo = atomic_load(&photo_until);
-    if (photo && f <= photo && at_least_ns < PHOTO_WAIT_NS) at_least_ns = PHOTO_WAIT_NS;
-    if (f != wait_frame) wait_frame = f, wait_budget_ns = budget;
-    int64_t allowed = wait_budget_ns > at_least_ns ? wait_budget_ns : at_least_ns;
-    if (allowed <= 0) return false;
-    uint64_t t0 = plat_now_ns(), deadline = t0 + (uint64_t)allowed;
-    struct timespec rt;
-    clock_gettime(CLOCK_REALTIME, &rt);  // (the condition variable's clock)
-    int64_t rt_off = (int64_t)rt.tv_sec * 1000000000ll + rt.tv_nsec - (int64_t)t0;
-    pthread_mutex_lock(&ready_lock);
-    for (uint64_t now = t0; !(s = atomic_load(state)) && now < deadline; now = plat_now_ns()) {
-        // 1 ms slices: a program's GLSL compile is queued once its translation is done, and goes to the front too
-        uint64_t until = now + 1000000 < deadline ? now + 1000000 : deadline;
-        int64_t abs_ns = (int64_t)until + rt_off;
-        struct timespec ts = {(time_t)(abs_ns / 1000000000ll), (long)(abs_ns % 1000000000ll)};
-        pthread_cond_timedwait(&ready_cond, &ready_lock, &ts);
-        if (!atomic_load(state)) {
-            pthread_mutex_unlock(&ready_lock);
-            promote(&compile_q, job);
-            pthread_mutex_lock(&ready_lock);
-        }
-    }
-    pthread_mutex_unlock(&ready_lock);
-    s = atomic_load(state);
+}
+
+// Cached portraits and menu targets may be drawn only once, so pending builds
+// cannot discard their commands even when a frame's compilation budget expires
+static bool await_build(_Atomic int *state, void *job) {
+    int s = atomic_load(state);
+    if (s) return s == 1;
+    uint64_t t0 = plat_now_ns();
+    bool ready = nabbit_shader_wait(&ready_lock, &ready_cond, state, promote_build, job);
     uint64_t d = plat_now_ns() - t0;
-    wait_budget_ns -= (int64_t)d;
     stat_waited_ns += d;
     stat_waits++;
-    if (s == 1) stat_rescued++;
-    return s == 1;
+    if (ready) stat_rescued++;
+    return ready;
 }
 
 // ================================================================== state
@@ -4375,7 +4331,7 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     if (!st.program || !gx || !gy || !gz) return;
     CsProg *cp = compute_program(st.program);
     if (!cp) { stat_skipped++; return; }
-    if (!await_build(&cp->p.state, cp, 0)) { skip_draw(&stat_skip_pipe); return; }
+    if (!await_build(&cp->p.state, cp)) { skip_draw(&stat_skip_pipe); return; }
     vk_end_pass();
     st.rt_dirty = true;
     ms_resolve_sampled(5, cp->si);
@@ -4708,7 +4664,7 @@ static void draw(CmdRec *r, bool indexed) {
     if (st.color_state[2] >= 1 && st.color_state[2] <= 7) fkey.alpha_func = st.color_state[2];  // (NVN alpha test)
     Prog *pr = get_program(st.program, &vkey, &fkey);
     if (!pr) { stat_skipped++; return; }
-    if (!await_build(&pr->state, pr, 0)) { skip_draw(&stat_skip_prog); return; }
+    if (!await_build(&pr->state, pr)) { skip_draw(&stat_skip_prog); return; }
     FsrDraw fd = {0};
     if (g_fsr_on || vk_hdr_tracking()) {  // FSR / HDR: the frame's structure (fsr.c, hdr.c)
         fd = (FsrDraw){.color0 = st.rt.ncolor ? st.rt.color[0] : NULL, .depth = st.rt.depth, .count = (uint32_t)r->x[2],
@@ -4721,7 +4677,7 @@ static void draw(CmdRec *r, bool indexed) {
         if (hk) {
             fkey.hdr = (uint8_t)hk;
             Prog *hp = get_program(st.program, &vkey, &fkey);
-            bool ok = hp && await_build(&hp->state, hp, 0);
+            bool ok = hp && await_build(&hp->state, hp);
             vk_hdr_variant_used(hk, ok, hp ? atomic_load(&hp->state) : -1);
             if (ok) pr = hp;
             else fkey.hdr = 0;  // (not built yet: the game's own shader this frame)
@@ -4767,7 +4723,7 @@ static void draw(CmdRec *r, bool indexed) {
         fkey.alpha_coverage = (uint8_t)pass_samples;
         pr = get_program(st.program, &vkey, &fkey);
         if (!pr) { stat_skipped++; return; }
-        if (!await_build(&pr->state, pr, 0)) { skip_draw(&stat_skip_prog); return; }
+        if (!await_build(&pr->state, pr)) { skip_draw(&stat_skip_prog); return; }
     }
 
     // ---- pipeline
@@ -4856,10 +4812,7 @@ static void draw(CmdRec *r, bool indexed) {
         pipecache_store(pp);
         run_job(build_pipeline, pp);
     }
-    // A movie frame is the whole picture: skipped, the screen showed the pass's black clear for a few frames at the
-    // start of the first movie after an update (its pipeline not in cache/pipelines.bin yet, ~2 frames to build). It
-    // waits for its pipeline, so the picture before it stays up that long instead.
-    if (!await_build(&pp->state, pp, movie ? 2000000000ll : 0)) { skip_draw(&stat_skip_pipe); return; }
+    if (!await_build(&pp->state, pp)) { skip_draw(&stat_skip_pipe); return; }
     if (ss_need(SS_PIPE, ss.pipe == pp->pipe)) { ss.pipe = pp->pipe; vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pp->pipe); }
 
     // ---- dynamic state
