@@ -122,6 +122,93 @@ static IpcResp call_service(Service *service, uint32_t command, const void *data
     return response;
 }
 
+static void check_mii(Cpu *cpu)
+{
+    IpcResp response = call_service(service_lookup("mii:e"), 0, NULL, 0);
+    CHECK(response.nobjects == 1);
+    Service *mii = response.objects[0];
+    for (uint32_t source = 0; source < 4; ++source) {
+        response = call_service(mii, 2, &source, sizeof source);
+        CHECK(response.result == 0 && response.data_size == 4);
+        CHECK(*(uint32_t *)response.data == (source & 2 ? 6 : 0));
+        response = call_service(mii, 0, &source, sizeof source);
+        CHECK(response.result == 0 && response.data_size == 1 && response.data[0] == 0);
+    }
+    response = call_service(mii, 1, NULL, 0);
+    CHECK(response.data_size == 1 && response.data[0] == 0);
+
+    uint32_t source = 3;
+    uint32_t address = cpu->tpidruro + 0x500;
+    uint8_t *bytes = G2H(address);
+    IpcReq request = {.cmd = 3, .data = (const uint8_t *)&source, .data_size = 4, .nb = 1};
+    request.b[0] = (IpcBuf){address, 6 * 0x5c};
+    memset(bytes, 0xcd, 0x300);
+    response = (IpcResp){0};
+    mii->handler(mii, &request, &response);
+    CHECK(response.result == 0 && *(uint32_t *)response.data == 6);
+    uint8_t defaults[6][0x58];
+    for (unsigned i = 0; i < 6; ++i) {
+        const uint8_t *entry = bytes + i * 0x5c;
+        memcpy(defaults[i], entry, sizeof defaults[i]);
+        CHECK((entry[8] & 0xc0) == 0x80 && (entry[6] & 0xf0) == 0x40);
+        CHECK(LD32(address + i * 0x5c + 0x58) == 1);
+        CHECK(!memcmp(entry + 0x10, "n\0o\0 \0n\0a\0m\0e\0", 14));
+        CHECK(entry[0x28] == (i >= 3) && entry[0x29] == 64 && entry[0x2a] == 64);
+        CHECK(entry[0x41] == 10 && entry[0x46] == 19 && entry[0x57] == 0);
+        for (unsigned j = 0; j < i; ++j)
+            CHECK(memcmp(defaults[j], entry, 16));
+    }
+    CHECK(defaults[0][0x2e] == 4 && defaults[0][0x31] == 68 && defaults[0][0x32] == 8);
+    CHECK(defaults[5][0x31] == 12 && defaults[5][0x32] == 1 && defaults[5][0x27] == 7);
+    for (unsigned i = 6 * 0x5c; i < 0x300; ++i)
+        CHECK(bytes[i] == 0xcd);
+
+    // Short buffers return the completed prefix without touching the remainder
+    request.b[0].size = 2 * 0x5c + 7;
+    memset(bytes, 0xcd, 0x300);
+    response = (IpcResp){0};
+    mii->handler(mii, &request, &response);
+    CHECK(response.result == (126 | 2 << 9) && *(uint32_t *)response.data == 2);
+    for (unsigned i = 2 * 0x5c; i < 0x300; ++i)
+        CHECK(bytes[i] == 0xcd);
+    request.nb = 0;
+    response = (IpcResp){0};
+    mii->handler(mii, &request, &response);
+    CHECK(response.result == (126 | 2 << 9) && *(uint32_t *)response.data == 0);
+
+    // The second interface and direct builder produce the same wire records
+    response = call_service(service_lookup("mii:u"), 0, NULL, 0);
+    Service *user = response.objects[0];
+    request.cmd = 4;
+    request.nb = 1;
+    request.b[0].size = 6 * 0x58;
+    memset(bytes, 0xcd, 0x300);
+    response = (IpcResp){0};
+    user->handler(user, &request, &response);
+    CHECK(response.result == 0 && *(uint32_t *)response.data == 6);
+    CHECK(!memcmp(bytes, defaults, sizeof defaults));
+    for (unsigned i = sizeof defaults; i < 0x300; ++i)
+        CHECK(bytes[i] == 0xcd);
+    for (uint32_t index = 0; index < 6; ++index) {
+        response = call_service(user, 7, &index, 4);
+        CHECK(response.result == 0 && response.data_size == 0x58);
+        CHECK(!memcmp(response.data, defaults[index], 0x58));
+    }
+    source = 1;
+    memset(bytes, 0xcd, 0x300);
+    response = (IpcResp){0};
+    user->handler(user, &request, &response);
+    CHECK(response.result == 0 && *(uint32_t *)response.data == 0);
+    for (unsigned i = 0; i < 0x300; ++i)
+        CHECK(bytes[i] == 0xcd);
+    source = 4;
+    CHECK(call_service(user, 2, &source, 4).result == (126 | 1 << 9));
+    CHECK(call_service(user, 2, NULL, 0).result == (126 | 1 << 9));
+    source = 6;
+    CHECK(call_service(user, 7, &source, 4).result == (126 | 1 << 9));
+    CHECK(call_service(user, 7, NULL, 0).result == (126 | 1 << 9));
+}
+
 static void check_application_services(Cpu *cpu)
 {
     IpcResp response = call_service(service_lookup("appletOE"), 0, NULL, 0);
@@ -180,16 +267,8 @@ static void check_application_services(Cpu *cpu)
     response = call_service(audio, 2, NULL, 0);
     CHECK(*(float *)response.data == 0.25f);
 
-    response = call_service(service_lookup("mii:e"), 0, NULL, 0);
-    CHECK(response.nobjects == 1);
-    Service *mii = response.objects[0];
+    check_mii(cpu);
     uint32_t source = 1;
-    response = call_service(mii, 2, &source, sizeof source);
-    CHECK(response.data_size == 4 && *(uint32_t *)response.data == 0);
-    response = call_service(mii, 0, &source, sizeof source);
-    CHECK(response.data_size == 1 && response.data[0] == 0);
-    response = call_service(mii, 1, NULL, 0);
-    CHECK(response.data_size == 1 && response.data[0] == 0);
 
     Service *reports = service_lookup("prepo:u");
     IpcReq report = {

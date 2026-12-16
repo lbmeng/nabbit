@@ -65,38 +65,6 @@ SERVICE("lm", log_manager)
         unsupported(s, req);
 }
 
-static void mii_database(Service *service, IpcReq *req, IpcResp *resp)
-{
-    switch (req->cmd) {
-    case 0:
-    case 1:
-        OUT(uint8_t, 0) = 0;
-        resp_size(resp, 1);
-        break;
-    case 2:
-    case 3:
-    case 4:
-        // The local profile has no Mii records
-        OUT(uint32_t, 0) = 0;
-        resp_size(resp, 4);
-        break;
-    default:
-        unsupported(service, req);
-    }
-}
-
-SERVICE("mii:e", mii_manager)
-{
-    if (req->cmd != 0)
-        unsupported(s, req);
-    ipc_return_object(resp, service_new("mii:IDatabaseService", mii_database, NULL));
-}
-
-SERVICE("mii:u", mii_user_manager)
-{
-    mii_manager(s, req, resp);
-}
-
 SERVICE("prepo:u", play_reports)
 {
     (void)resp;

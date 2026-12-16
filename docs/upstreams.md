@@ -62,7 +62,7 @@ declarations under their `LICENSE.md`. Execution uses the host driver.
 
 ## Ryujinx adaptations
 
-The game adapts the audio Delay effect.
+The game adapts the audio Delay effect and default Mii characters.
 The [source notes](../third_party/ryujinx/README.md) identify the upstream
 revision and the files used. The game ships the
 [MIT license](../third_party/ryujinx/LICENSE.txt) as `licenses/Ryujinx.txt`.

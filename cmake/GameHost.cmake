@@ -8,6 +8,7 @@ set(NABBIT_HOST_SOURCES
   src/game/language.c
   src/game/language_setting.c
   src/game/services.c
+  src/game/mii.c
   src/game/applet.c
   src/game/filesystem.c
   src/game/image_mapping_${NABBIT_PLATFORM}.c

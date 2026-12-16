@@ -1,4 +1,4 @@
-# Ryujinx audio reference
+# Ryujinx reference implementations
 
 Nabbit adapts code from [alula/Ryujinx](https://github.com/alula/Ryujinx)
 at commit `1df6c07f78c4c3b8c7fc679d7466f79a10c2d496` under the MIT
@@ -28,3 +28,26 @@ the delay state when the effect is replaced or the game exits.
 - `src/Ryujinx.Audio/Renderer/Dsp/Effect/DelayLine.cs`
 - `src/Ryujinx.Audio/Renderer/Dsp/DataSourceHelper.cs`
 - `src/Ryujinx.Audio/Renderer/Server/BehaviourContext.cs`
+
+## Default Mii characters
+
+`src/game/mii.c` follows Ryujinx's appearance parameters for the six
+default Mii characters and its `CharInfo` wire format. In database
+queries, source flag `2` selects the defaults and flag `1` selects the
+empty personal database. If the output buffer is too small, the service
+returns `BufferTooSmall` and the number of entries it wrote.
+
+The host assigns each default Mii a stable creation ID so the game can
+recognize it across sessions. This implementation includes no firmware
+models, personal Mii data, or Mii editor.
+
+**Upstream sources**
+
+- `src/Ryujinx.HLE/HOS/Services/Mii/DatabaseImpl.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/CharInfo.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/CharInfoElement.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/CreateId.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/DefaultMii.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Types/StoreData.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/Helper.cs`
+- `src/Ryujinx.HLE/HOS/Services/Mii/ResultCode.cs`
