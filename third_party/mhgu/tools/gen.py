@@ -16,6 +16,7 @@ import sys
 import time
 from collections import Counter
 from a32_callbacks import AddressTakenFunctions
+from capstone.arm import ARM_REG_LR, ARM_REG_PC, ARM_REG_R0, ARM_REG_SP
 
 from lifter import Insn, Lifter, Unsupported, bits, bit, hx, sext
 from nso import Nso, R_ARM_RELATIVE, R_ARM_ABS32, STT_FUNC
@@ -166,6 +167,14 @@ class Module:
         if rb not in (bits(ld, 16, 4), bits(ld, 0, 4)):
             return None
         def writes(x, r):
+            if bits(x, 28, 4) == 15:
+                # SIMD register fields overlap core register fields in the encoding
+                instruction = next(self.addresses.decoder.disasm(struct.pack('<I', x), 0), None)
+                if instruction is None:
+                    return True
+                written = instruction.regs_access()[1]
+                register = ARM_REG_R0 + r if r < 13 else (ARM_REG_SP, ARM_REG_LR, ARM_REG_PC)[r - 13]
+                return ARM_REG_PC in written or register in written
             if bits(x, 26, 2) == 1:  # load / store: only loads write Rt (and writeback writes Rn)
                 return (bit(x, 20) and bits(x, 12, 4) == r) or ((bit(x, 21) or not bit(x, 24)) and bits(x, 16, 4) == r)
             if bits(x, 26, 2) == 0:  # data processing (compares write nothing)
