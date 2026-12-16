@@ -58,6 +58,25 @@ directory. Preparation logs are in the `logs` subdirectory of the installation
 directory. Use the launcher buttons to open the log and save directories.
 Close the game before backing up your progress.
 
+With the default layout, press **Q + E** at the title screen. Move with
+**WASD** or the arrow keys. Hold **J** to run and press **K** or **Space**
+to jump. In game menus, **L** confirms and **K** or **Space** goes back.
+**Enter** opens the game's pause menu.
+
+To restore the defaults, open **F10 → Keyboard and Mouse** and choose
+**Reset All Keyboard and Mouse Bindings**.
+
+On an Xbox controller, press **LB + RB** at the title screen, **B** to
+confirm, **A** to jump or go back, and **X** to run. The game displays
+A and B icons using the Switch button positions.
+
+Press **F10** or **Start + Back** on a controller to open the in-game
+settings. **F11** toggles fullscreen, **F12** saves a screenshot, and
+**Pause** pauses or resumes the game. See [In-game settings](settings.md)
+for the full keyboard, mouse and controller maps, audio and graphics, and
+[Profiles and saves](saves.md) for backup and recovery. Both guides are
+included in the launcher package for offline use.
+
 **Export Diagnostics** creates a local ZIP file with application and GPU
 details, selected settings, and filtered excerpts from the ends of recent
 logs. It redacts paths and long hexadecimal values. The archive excludes

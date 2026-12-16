@@ -8,6 +8,7 @@ compiled at build time and runs with user-imported resources.
 
 > **Packaged source**  If you opened `source/README.md` in a launcher bundle,
 > read the top-level `README.md` for setup and launch instructions.
+> The same directory contains `settings.md` and `saves.md` for offline use.
 > The `docs/` links below are relative to a full checkout. The `repo`
 > field in the packaged `repository.json` identifies
 > the GitHub repository for this build.

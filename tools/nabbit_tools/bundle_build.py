@@ -109,6 +109,8 @@ def finish_bundle(args, source, temporary, versions, sdk_identity):
         shutil.copy2(args.nstool_sources / (name + "-src") / filename, licenses / (name + ".txt"))
     shutil.copy2(source / "third_party/libpietendo/LICENSE", licenses / "libpietendo.txt")
     shutil.copy2(source / "docs/launcher.md", temporary / "README.md")
+    for name in ("settings.md", "saves.md"):
+        shutil.copy2(source / "docs" / name, temporary / name)
     files = {}
     for path in sorted(temporary.rglob("*")):
         if path.is_file():
