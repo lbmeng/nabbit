@@ -6,6 +6,8 @@ typedef struct {
     uint64_t addr, size;  // guest address (32-bit process: fits in 32 bits)
 } IpcBuf;
 
+typedef struct Service Service;
+
 typedef struct IpcReq {
     uint32_t type;      // 4 = request, 5 = control, 2 = close, 6/7 = with context
     uint32_t cmd;
@@ -19,9 +21,9 @@ typedef struct IpcReq {
     uint32_t domain_obj;
     uint32_t domain_in_objs[8];
     int ndomain_in;
+    Service *in_objects[8];
+    int nin_objects;
 } IpcReq;
-
-typedef struct Service Service;
 
 typedef struct IpcResp {
     uint32_t result;

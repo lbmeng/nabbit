@@ -73,3 +73,15 @@ adds a record to the personal database.
 - `src/Ryujinx.HLE/HOS/Services/Mii/Types/Gender.cs`
 - `src/Ryujinx.HLE/HOS/Services/Mii/Types/Race.cs`
 - `src/Ryujinx.HLE/HOS/Services/Mii/UtilityImpl.cs`
+
+## Applet storage
+
+Nabbit follows Ryujinx's handling of reads, writes, size queries, and
+result codes. Reads and writes stop at the end of the storage buffer.
+The host limits each allocation to 1 MiB. A storage object and its
+accessors share a reference-counted buffer protected by a mutex.
+
+**Upstream sources**
+
+- `src/Ryujinx.HLE/HOS/Services/Am/AppletAE/IStorageAccessor.cs`
+- `src/Ryujinx.HLE/HOS/Services/Am/ResultCode.cs`

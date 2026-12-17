@@ -198,10 +198,49 @@ static void window_controller(Service *service, IpcReq *req, IpcResp *resp)
     }
 }
 
+enum {
+    APPLET_OBJECT_INVALID = 128 | 500 << 9,
+    APPLET_OUT_OF_BOUNDS = 128 | 503 << 9,
+    APPLET_ALLOCATION_FAILED = 128 | 600 << 9,
+    APPLET_STORAGE_LIMIT = 1024 * 1024,
+};
+
 typedef struct {
-    uint64_t size;
-    uint8_t data[0x88];
+    atomic_uint refs;
+    pthread_mutex_t lock;
+    size_t size;
+    uint8_t data[];
 } Storage;
+
+static Storage *storage_new(size_t size)
+{
+    if (!size || size > APPLET_STORAGE_LIMIT)
+        return NULL;
+    Storage *storage = calloc(1, sizeof *storage + size);
+    if (storage) {
+        storage->size = size;
+        atomic_init(&storage->refs, 0);
+        pthread_mutex_init(&storage->lock, NULL);
+    }
+    return storage;
+}
+
+static void storage_close(Service *service)
+{
+    Storage *storage = service->state;
+    if (atomic_fetch_sub(&storage->refs, 1) == 1) {
+        pthread_mutex_destroy(&storage->lock);
+        free(storage);
+    }
+}
+
+static Service *storage_service(const char *name, ServiceHandler handler, Storage *storage)
+{
+    atomic_fetch_add(&storage->refs, 1);
+    Service *service = service_new(name, handler, storage);
+    service->on_close = storage_close;
+    return service;
+}
 
 static void storage_accessor(Service *service, IpcReq *req, IpcResp *resp)
 {
@@ -209,14 +248,27 @@ static void storage_accessor(Service *service, IpcReq *req, IpcResp *resp)
     if (req->cmd == 0) {
         OUT(uint64_t, 0) = storage->size;
         resp_size(resp, 8);
-    } else if (req->cmd == 11) {
-        IpcBuf *buffer = out_buf(req, 0);
-        if (req->data_size < 8 || !buffer)
-            FATAL("invalid applet storage request\n");
+    } else if (req->cmd == 10 || req->cmd == 11) {
+        IpcBuf *buffer = req->cmd == 10 ? in_buf(req, 0) : out_buf(req, 0);
+        if (req->data_size < 8 || !buffer) {
+            resp->result = APPLET_OBJECT_INVALID;
+            return;
+        }
         uint64_t offset = IN(uint64_t, 0);
-        if (offset > storage->size || buffer->size > storage->size - offset)
-            FATAL("applet storage read outside the object\n");
-        memcpy(BUFP(buffer), storage->data + offset, buffer->size);
+        if (offset > storage->size) {
+            resp->result = APPLET_OUT_OF_BOUNDS;
+            return;
+        }
+        size_t size =
+            buffer->size < storage->size - offset ? (size_t)buffer->size : storage->size - offset;
+        pthread_mutex_lock(&storage->lock);
+        if (size) {
+            if (req->cmd == 10)
+                memcpy(storage->data + offset, BUFP(buffer), size);
+            else
+                memcpy(BUFP(buffer), storage->data + offset, size);
+        }
+        pthread_mutex_unlock(&storage->lock);
     } else
         unknown(service, req);
 }
@@ -224,8 +276,26 @@ static void storage_accessor(Service *service, IpcReq *req, IpcResp *resp)
 static void storage_handler(Service *service, IpcReq *req, IpcResp *resp)
 {
     if (req->cmd == 0)
-        ipc_return_object(resp, service_new("IStorageAccessor", storage_accessor, service->state));
+        ipc_return_object(resp,
+                          storage_service("IStorageAccessor", storage_accessor, service->state));
     else
+        unknown(service, req);
+}
+
+static void library_creator(Service *service, IpcReq *req, IpcResp *resp)
+{
+    if (req->cmd == 10) {
+        if (req->data_size < 8 || IN(uint64_t, 0) == 0 || IN(uint64_t, 0) > APPLET_STORAGE_LIMIT) {
+            resp->result = APPLET_OBJECT_INVALID;
+            return;
+        }
+        Storage *storage = storage_new((size_t)IN(uint64_t, 0));
+        if (!storage) {
+            resp->result = APPLET_ALLOCATION_FAILED;
+            return;
+        }
+        ipc_return_object(resp, storage_service("IStorage", storage_handler, storage));
+    } else
         unknown(service, req);
 }
 
@@ -237,15 +307,14 @@ static void application_functions(Service *service, IpcReq *req, IpcResp *resp)
         if (req->data_size < 4)
             FATAL("missing launch parameter type\n");
         if (IN(uint32_t, 0) == 2 && !user_returned) {
-            Storage *storage = calloc(1, sizeof *storage);
+            Storage *storage = storage_new(0x88);
             if (!storage)
                 FATAL("cannot allocate launch parameter\n");
-            storage->size = sizeof storage->data;
             uint32_t header[] = {0xc79497ca, 1};
             memcpy(storage->data, header, sizeof header);
             memcpy(storage->data + 8, nabbit_user_id, sizeof nabbit_user_id);
             user_returned = true;
-            ipc_return_object(resp, service_new("IStorage", storage_handler, storage));
+            ipc_return_object(resp, storage_service("IStorage", storage_handler, storage));
         } else
             resp->result = 128 | 2 << 9;
         break;
@@ -286,7 +355,7 @@ static void application_proxy(Service *service, IpcReq *req, IpcResp *resp)
         {3, "IAudioController", audio_controller},
         {4, "IDisplayController", unknown_object},
         {10, "IProcessWindingController", unknown_object},
-        {11, "ILibraryAppletCreator", unknown_object},
+        {11, "ILibraryAppletCreator", library_creator},
         {1000, "IDebugFunctions", unknown_object},
     };
     for (unsigned i = 0; i < sizeof interfaces / sizeof interfaces[0]; ++i) {

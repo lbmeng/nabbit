@@ -66,6 +66,14 @@ static void check_stack_diagnostics(void)
 SERVICE("fixture", fixture_service)
 {
     (void)s;
+    if (req->cmd == 42) {
+        CHECK(req->nin_objects == 1 && req->in_objects[0]);
+        CHECK(!strcmp(req->in_objects[0]->name, "fixture"));
+        CHECK(!req->ndomain_in || req->data_size == 0);
+        OUT(uint32_t, 0) = 0x55;
+        resp_size(resp, 4);
+        return;
+    }
     CHECK(req->cmd == 41 && req->data_size >= 4);
     OUT(uint32_t, 0) = IN(uint32_t, 0) + 7;
     resp_size(resp, 4);
@@ -97,6 +105,11 @@ static void check_ipc(Cpu *cpu)
     message = request(cpu, 4, 41);
     message[8] = 0x12345678;
     CHECK(ipc_handle_request(cpu, session) == 0 && message[8] == 0x1234567f);
+    message = request(cpu, 4, 42);
+    message[1] |= 0x80000000;
+    message[2] = 2;
+    message[3] = session;
+    CHECK(ipc_handle_request(cpu, session) == 0 && message[8] == 0x55);
     message = request(cpu, 5, 3);
     CHECK(ipc_handle_request(cpu, session) == 0 && message[8] == 0x8000);
     message = request(cpu, 5, 0);
@@ -110,6 +123,18 @@ static void check_ipc(Cpu *cpu)
     message[10] = 41;
     message[12] = 100;
     CHECK(ipc_handle_request(cpu, session) == 0 && message[12] == 107);
+    for (uint32_t object = 0; object <= 256; object += object ? 255 : 1) {
+        message = request(cpu, 4, 0);
+        message[1] = 14;
+        message[4] = 1 | 1 << 8 | 16 << 16;
+        message[5] = 1;
+        message[6] = 0;
+        memcpy(message + 8, "SFCI", 4);
+        message[10] = 42;
+        message[12] = object;
+        int result = ipc_handle_request(cpu, session);
+        CHECK(object == 1 ? result == 0 && message[12] == 0x55 : result != 0);
+    }
     message = request(cpu, 4, 0);
     message[0] |= 9 << 16;
     CHECK(ipc_handle_request(cpu, session) != 0);
@@ -261,11 +286,73 @@ static void check_mii(Cpu *cpu)
     check_random_mii(user);
 }
 
+static void check_applet_storage(Cpu *cpu, Service *proxy)
+{
+    IpcResp response = call_service(proxy, 11, NULL, 0);
+    Service *creator = response.objects[0];
+    uint64_t size = 32;
+    response = call_service(creator, 10, &size, sizeof size);
+    CHECK(response.result == 0 && response.nobjects == 1);
+    Service *storage = response.objects[0];
+    Service *writer = call_service(storage, 0, NULL, 0).objects[0];
+    Service *reader = call_service(storage, 0, NULL, 0).objects[0];
+    storage->on_close(storage);
+    response = call_service(reader, 0, NULL, 0);
+    CHECK(response.data_size == 8 && *(uint64_t *)response.data == size);
+
+    uint32_t address = cpu->tpidruro + 0x500;
+    uint64_t offset = 28;
+    uint8_t *bytes = G2H(address);
+    memcpy(bytes, "abcdefgh", 8);
+    IpcReq request = {.cmd = 10, .data = (const uint8_t *)&offset, .data_size = 8, .na = 1};
+    request.a[0] = (IpcBuf){address, 8};
+    response = (IpcResp){0};
+    writer->handler(writer, &request, &response);
+    CHECK(response.result == 0);
+    writer->on_close(writer);
+
+    memset(bytes, 0xcd, 64);
+    request.cmd = 11;
+    request.na = 0;
+    request.nb = 1;
+    request.b[0] = (IpcBuf){address, 64};
+    offset = 0;
+    response = (IpcResp){0};
+    reader->handler(reader, &request, &response);
+    CHECK(response.result == 0);
+    for (unsigned index = 0; index < 28; ++index)
+        CHECK(bytes[index] == 0);
+    CHECK(!memcmp(bytes + 28, "abcd", 4));
+    for (unsigned index = 32; index < 64; ++index)
+        CHECK(bytes[index] == 0xcd);
+    offset = size;
+    memset(bytes, 0xcd, 64);
+    reader->handler(reader, &request, &response);
+    CHECK(response.result == 0);
+    for (unsigned index = 0; index < 64; ++index)
+        CHECK(bytes[index] == 0xcd);
+    offset = UINT64_MAX;
+    response = (IpcResp){0};
+    reader->handler(reader, &request, &response);
+    CHECK(response.result == (128 | 503 << 9));
+    request.nb = 0;
+    response = (IpcResp){0};
+    reader->handler(reader, &request, &response);
+    CHECK(response.result == (128 | 500 << 9));
+    reader->on_close(reader);
+
+    const uint64_t invalid[] = {0, 1024 * 1024 + 1, UINT64_MAX};
+    for (unsigned index = 0; index < sizeof invalid / sizeof invalid[0]; ++index)
+        CHECK(call_service(creator, 10, &invalid[index], 8).result == (128 | 500 << 9));
+    CHECK(call_service(creator, 10, NULL, 0).result == (128 | 500 << 9));
+}
+
 static void check_application_services(Cpu *cpu)
 {
     IpcResp response = call_service(service_lookup("appletOE"), 0, NULL, 0);
     CHECK(response.nobjects == 1);
     Service *proxy = response.objects[0];
+    check_applet_storage(cpu, proxy);
     response = call_service(proxy, 0, NULL, 0);
     Service *common = response.objects[0];
     response = call_service(common, 0, NULL, 0);

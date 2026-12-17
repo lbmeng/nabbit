@@ -157,6 +157,7 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     }
     uint8_t *payload = (uint8_t *)aligned;
     uint8_t *raw_end = (uint8_t *)(raw + raw_words);
+    uint8_t *payload_end = raw_end;
     if (payload + 16 > raw_end) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
     bool dom = false;
     if (req.type == 4 || req.type == 6) {
@@ -174,15 +175,29 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
                 }
                 goto write_response;
             }
-            if (nin > 8 || payload + 16 + dsize + 4 * nin > raw_end) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
+            if (dsize < 16 || nin > 8 || payload + 16 + dsize + 4 * nin > raw_end) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
             req.ndomain_in = nin;
-            for (int i = 0; i < nin; i++) req.domain_in_objs[i] = *(uint32_t *)(payload + 16 + dsize + 4 * i);
+            req.nin_objects = nin;
+            for (int i = 0; i < nin; i++) {
+                uint32_t id = *(uint32_t *)(payload + 16 + dsize + 4 * i);
+                req.domain_in_objs[i] = id;
+                if (id >= 256 || !sess->domain->objs[id]) return 0xE401;
+                req.in_objects[i] = sess->domain->objs[id];
+            }
+            payload_end = payload + 16 + dsize;
             payload += 16;
+        } else {
+            req.nin_objects = req.ncopy;
+            for (int i = 0; i < req.ncopy; i++) {
+                KObject *object = handle_get(req.copy_handles[i]);
+                if (object && object->type == KOBJ_SESSION && !((KSession *)object)->domain)
+                    req.in_objects[i] = ((KSession *)object)->svc;
+            }
         }
         if (payload + 16 > raw_end || memcmp(payload, "SFCI", 4)) { LOG("[ipc] rejected message for %s at codec line %d\n", sess->svc->name, __LINE__); return 0xF001; }
         req.cmd = *(uint32_t *)(payload + 8);
         req.data = payload + 16;
-        req.data_size = (uint32_t)(raw_end - (payload + 16));
+        req.data_size = (uint32_t)(payload_end - (payload + 16));
         Service *target = sess->svc;
         if (sess->domain) {
             target = req.domain_obj < 256 ? sess->domain->objs[req.domain_obj] : NULL;
