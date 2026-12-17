@@ -1,3 +1,4 @@
+#include "host_mutex.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,7 +14,7 @@ typedef struct NvnCommandEntry {
 } NvnCommandEntry;
 
 static NvnCommandEntry *buckets[COMMAND_BUCKETS];
-static pthread_mutex_t command_lock = PTHREAD_MUTEX_INITIALIZER;
+static HostMutex command_lock = HOST_MUTEX_INIT;
 static uint64_t next_token;
 
 static unsigned bucket(uint32_t address)
@@ -27,7 +28,7 @@ CmdRec *nvn_command_write(NvnPool *pool, uint64_t address, uint32_t op, uint32_t
         || address - pool->storage > pool->size || pool->size - (address - pool->storage) < 8
         || size < sizeof(CmdRec) || size > 64 * 1024 * 1024)
         FATAL("invalid command record allocation\n");
-    pthread_mutex_lock(&command_lock);
+    host_lock(&command_lock);
     unsigned index = bucket((uint32_t)address);
     NvnCommandEntry *entry = buckets[index];
     while (entry && entry->address != address)
@@ -58,7 +59,7 @@ CmdRec *nvn_command_write(NvnPool *pool, uint64_t address, uint32_t op, uint32_t
     entry->token = ++next_token;
     ST64((uint32_t)address, entry->token);
     CmdRec *result = entry->record;
-    pthread_mutex_unlock(&command_lock);
+    host_unlock(&command_lock);
     return result;
 }
 
@@ -66,20 +67,20 @@ CmdRec *nvn_command_read(uint64_t address)
 {
     if (address > UINT32_MAX - 7)
         FATAL("invalid command handle\n");
-    pthread_mutex_lock(&command_lock);
+    host_lock(&command_lock);
     NvnCommandEntry *entry = buckets[bucket((uint32_t)address)];
     while (entry && entry->address != address)
         entry = entry->hash_next;
     if (!entry || LD64((uint32_t)address) != entry->token)
         FATAL("missing or overwritten command record at %08llx\n", (unsigned long long)address);
     CmdRec *result = entry->record;
-    pthread_mutex_unlock(&command_lock);
+    host_unlock(&command_lock);
     return result;
 }
 
 void nvn_commands_release(NvnPool *pool)
 {
-    pthread_mutex_lock(&command_lock);
+    host_lock(&command_lock);
     NvnCommandEntry *entry = pool->commands;
     while (entry) {
         NvnCommandEntry **link = &buckets[bucket(entry->address)];
@@ -92,5 +93,5 @@ void nvn_commands_release(NvnPool *pool)
         entry = next;
     }
     pool->commands = NULL;
-    pthread_mutex_unlock(&command_lock);
+    host_unlock(&command_lock);
 }

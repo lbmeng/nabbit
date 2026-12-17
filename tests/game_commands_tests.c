@@ -19,6 +19,82 @@ void rt_fatal_trace(void)
     abort();
 }
 
+enum { WORKERS = 4, RECORDS = 256, ROUNDS = 32, COMMAND_STRIDE = 0x80000 };
+typedef struct {
+    NvnPool *pool;
+    HANDLE start;
+    unsigned id;
+} Worker;
+
+static DWORD WINAPI record_commands(void *argument)
+{
+    Worker *worker = argument;
+    CHECK(WaitForSingleObject(worker->start, INFINITE) == WAIT_OBJECT_0);
+    for (unsigned round = 0; round < ROUNDS; ++round) {
+        for (unsigned i = 0; i < RECORDS; ++i) {
+            uint64_t address = worker->pool->storage + worker->id * COMMAND_STRIDE + i * 8;
+            unsigned extra = 16 * (round % 4 + 1);
+            CmdRec *record =
+                nvn_command_write(worker->pool, address, CMD_BARRIER, sizeof(CmdRec) + extra);
+            record->x[0] = ((uint64_t)worker->id << 32) | round;
+            memset(record->extra, (int)i, extra);
+            CHECK(nvn_command_read(address) == record);
+            CHECK(record->extra[extra - 1] == (uint8_t)i);
+            CHECK(nvn_command_read(COMMAND_STRIDE + i * 8)->x[0] == i);
+        }
+    }
+    return 0;
+}
+
+static int compare_tokens(const void *a, const void *b)
+{
+    uint64_t left = *(const uint64_t *)a, right = *(const uint64_t *)b;
+    return (left > right) - (left < right);
+}
+
+static void concurrent_storage(void)
+{
+    NvnPool stable = {.storage = COMMAND_STRIDE, .size = COMMAND_STRIDE};
+    NvnPool recording = {.storage = 2 * COMMAND_STRIDE, .size = WORKERS * COMMAND_STRIDE};
+    for (unsigned i = 0; i < RECORDS; ++i)
+        nvn_command_write(&stable, stable.storage + i * 8, CMD_BARRIER, sizeof(CmdRec))->x[0] = i;
+    HANDLE start = CreateEventW(NULL, TRUE, FALSE, NULL), threads[WORKERS];
+    CHECK(start != NULL);
+    Worker workers[WORKERS];
+    for (unsigned i = 0; i < WORKERS; ++i) {
+        workers[i] = (Worker){&recording, start, i};
+        threads[i] = CreateThread(NULL, 0, record_commands, &workers[i], 0, NULL);
+        CHECK(threads[i] != NULL);
+    }
+    CHECK(SetEvent(start));
+    CHECK(WaitForMultipleObjects(WORKERS, threads, TRUE, 30000) == WAIT_OBJECT_0);
+    uint64_t tokens[WORKERS * RECORDS];
+    for (unsigned worker = 0; worker < WORKERS; ++worker) {
+        CHECK(CloseHandle(threads[worker]));
+        for (unsigned i = 0; i < RECORDS; ++i) {
+            uint64_t address = recording.storage + worker * COMMAND_STRIDE + i * 8;
+            CmdRec *record = nvn_command_read(address);
+            CHECK(record->op == CMD_BARRIER && record->size == 8);
+            CHECK(record->x[0] == (((uint64_t)worker << 32) | (ROUNDS - 1)));
+            CHECK(record->extra[63] == (uint8_t)i);
+            tokens[worker * RECORDS + i] = LD64((uint32_t)address);
+        }
+    }
+    qsort(tokens, WORKERS * RECORDS, sizeof *tokens, compare_tokens);
+    for (unsigned i = 1; i < WORKERS * RECORDS; ++i)
+        CHECK(tokens[i] != tokens[i - 1]);
+    nvn_commands_release(&recording);
+    CHECK(recording.commands == NULL);
+    for (unsigned i = 0; i < RECORDS; ++i)
+        CHECK(nvn_command_read(stable.storage + i * 8)->x[0] == i);
+    NvnPool reused = {.storage = recording.storage, .size = recording.size};
+    nvn_command_write(&reused, reused.storage, CMD_END, sizeof(CmdRec));
+    CHECK(nvn_command_read(reused.storage)->op == CMD_END);
+    nvn_commands_release(&reused);
+    nvn_commands_release(&stable);
+    CHECK(CloseHandle(start));
+}
+
 void guest_call(Cpu *cpu, uint32_t address)
 {
     CHECK(address == 0x3456 && cpu->r[0] == 0x200 && cpu->r[1] == 0);
@@ -30,8 +106,8 @@ void guest_call(Cpu *cpu, uint32_t address)
 
 int main(void)
 {
-    CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, 0x10000, MEM_RESERVE | MEM_COMMIT,
-                       PAGE_READWRITE)
+    CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, (WORKERS + 2) * COMMAND_STRIDE,
+                       MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
           == (void *)(uintptr_t)GUEST_BASE);
     Cpu cpu = {0};
     NvnPool pool = {.storage = 0x1000, .size = 0x1000};
@@ -84,6 +160,7 @@ int main(void)
     nvn_commands_release(&pool);
     CHECK(pool.commands == NULL);
     nvn_commands_release(&pool);
-    puts("Command payload lifetime, chunk callbacks, copying and reuse checks passed");
+    concurrent_storage();
+    puts("Command payload lifetime, callbacks, concurrent recording and reuse checks passed");
     return 0;
 }
