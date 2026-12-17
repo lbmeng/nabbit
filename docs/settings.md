@@ -145,6 +145,17 @@ bottom button to confirm, and the right button to go back.
 Dead zone and rumble strength changes apply immediately to all
 controllers. Each player's input and rumble remain independent.
 
+Modes such as Coin Battle check the player count. If the connected
+devices or their assignments do not meet the requirements, the
+**Connect Controllers** panel opens and shows the allowed range.
+Assign players in order, starting with player 1. A keyboard and a
+controller assigned to the same player count as one player.
+
+The game resumes automatically when the count is valid. Press **Esc**,
+choose **Back**, or close the panel to cancel the request. The game
+stops producing frames while it waits, but the settings panel stays
+responsive.
+
 ## Audio and window controls
 
 Master volume and background muting take effect immediately. Switching
