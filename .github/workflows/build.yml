@@ -154,18 +154,26 @@ jobs:
             }
           }
           ctest --test-dir build/asan --no-tests=error --output-on-failure
-      - name: Configure the runtime
+      - name: Build the Vulkan loader
+        run: |
+          cmake -S .github/vulkan -B build/vulkan -G Ninja "-DCMAKE_BUILD_TYPE=Release" `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:GITHUB_WORKSPACE/cmake/toolchains/llvm-mingw.cmake" `
+            "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/vulkan --target vulkan --parallel 4
+      - name: Configure the runtime and require Vulkan probes
         run: >-
           cmake -S . -B build/windows -G Ninja "-DCMAKE_BUILD_TYPE=Release"
           "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/llvm-mingw.cmake"
           "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT"
-          "-DNABBIT_RUNTIME_TESTS=ON" "-DNABBIT_FETCH_VULKAN_HEADERS=ON"
-          "-DNABBIT_VULKAN_LOADER="
+          "-DNABBIT_RUNTIME_TESTS=ON" "-DNABBIT_REQUIRE_GPU_TESTS=ON"
+          "-DNABBIT_VULKAN_INCLUDE_DIR=$env:GITHUB_WORKSPACE/build/vulkan/_deps/nabbit_vulkan_headers-src/include"
+          "-DNABBIT_VULKAN_LOADER=$env:GITHUB_WORKSPACE/build/vulkan/bin/vulkan-1.dll"
           "-DNABBIT_NSTOOL_EXECUTABLE=$env:GITHUB_WORKSPACE/build/nstool/nstool.exe"
       - name: Build host runtime, graphics, audio and test programs
         run: cmake --build build/windows --parallel 4
-      - name: Run ROM-free tests
-        run: ctest --test-dir build/windows --no-tests=error --output-on-failure --parallel 4
+      - name: Run ROM-free tests with Lavapipe
+        run: ./.github/vulkan/test.ps1
       - name: Retain failed test diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

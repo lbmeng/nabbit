@@ -27,6 +27,7 @@ Selected tests in the tools build include the following.
 
 | CTest name | Coverage |
 | --- | --- |
+| `ci-checks` | Required CTest probe results and rejection of missing or skipped checks |
 | `project-identity` | GitHub repository selection, renamed repositories and offline release profiles |
 | `windows-asan-runtime` | Native and cross-hosted LLVM-MinGW DLL layouts, including incomplete installations |
 | `shader-identity` | Cache invalidation for the selected renderer and isolation from test changes |
@@ -55,6 +56,22 @@ Start with a configured [runtime build](building.md#runtime-checks) on a
 machine with a Vulkan 1.1 loader and a usable driver. Enabling
 `NABBIT_REQUIRE_GPU_TESTS` makes a missing loader a configuration error,
 and an unusable device or unsupported numeric probe a test failure.
+Run the full suite, then check its JUnit report. All required tests
+must run, pass and print each expected result line.
+
+### Windows (PowerShell)
+
+```powershell
+cmake -S . -B build/runtime "-DNABBIT_REQUIRE_GPU_TESTS=ON"
+if ($LASTEXITCODE) { throw "Cannot require GPU probes" }
+cmake --build build/runtime --parallel 4
+if ($LASTEXITCODE) { throw "Runtime build failed" }
+ctest --test-dir build/runtime --no-tests=error --output-on-failure `
+  --parallel 4 --output-junit Testing/Temporary/results.xml
+if ($LASTEXITCODE) { throw "Runtime tests failed" }
+python -B tests/check_probes.py build/runtime/Testing/Temporary/results.xml `
+  game-shader-gpu game-settings-gpu
+```
 
 ## AddressSanitizer probes
 
