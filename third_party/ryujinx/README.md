@@ -85,3 +85,22 @@ accessors share a reference-counted buffer protected by a mutex.
 
 - `src/Ryujinx.HLE/HOS/Services/Am/AppletAE/IStorageAccessor.cs`
 - `src/Ryujinx.HLE/HOS/Services/Am/ResultCode.cs`
+
+## Controller support applet
+
+The applet uses the argument and result structures from
+`HOS/Applets/Controller`. Its data queues and completion event follow
+`ILibraryAppletAccessor`. This implementation handles only controller
+support mode.
+
+The host counts players based on connected input devices and player
+assignments. If the assignments do not satisfy the request, Nabbit
+opens the input settings. Canceling the request returns result code `2`.
+
+**Upstream sources**
+
+- `src/Ryujinx.HLE/HOS/Applets/Controller/ControllerApplet.cs`
+- `src/Ryujinx.HLE/HOS/Applets/Controller/ControllerSupportArgHeader.cs`
+- `src/Ryujinx.HLE/HOS/Applets/Controller/ControllerSupportArgPrivate.cs`
+- `src/Ryujinx.HLE/HOS/Applets/Controller/ControllerSupportResultInfo.cs`
+- `src/Ryujinx.HLE/HOS/Services/Am/AppletAE/AllSystemAppletProxiesService/LibraryAppletCreator/ILibraryAppletAccessor.cs`

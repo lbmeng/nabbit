@@ -37,6 +37,19 @@ void plat_sleep_until_ns(uint64_t deadline)
         }                                                      \
     } while (0)
 static unsigned releases;
+static bool controller_pending;
+static unsigned controller_canceled;
+bool nabbit_applet_controller_request(unsigned *minimum, unsigned *maximum)
+{
+    *minimum = 2;
+    *maximum = 4;
+    return controller_pending;
+}
+void nabbit_applet_controller_cancel(void)
+{
+    controller_pending = false;
+    ++controller_canceled;
+}
 static void release_input(void)
 {
     ++releases;
@@ -234,6 +247,20 @@ int main(void)
     key(SDL_SCANCODE_F10);
     CHECK(!nabbit_settings_ui_active());
     test_pointer(joystick, pad_id);
+    controller_pending = true;
+    CHECK(nabbit_settings_ui_controller_update());
+    CHECK(nabbit_settings_ui_active());
+    key(SDL_SCANCODE_TAB);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(nabbit_option_get(NABBIT_KEYBOARD_PLAYER) == 4);
+    controller_pending = false;
+    nabbit_settings_ui_controller_update();
+    nabbit_settings_ui_update(true);
+    CHECK(!nabbit_settings_ui_active() && !controller_canceled);
+    controller_pending = true;
+    nabbit_settings_ui_controller_update();
+    key(SDL_SCANCODE_ESCAPE);
+    CHECK(!controller_pending && controller_canceled == 1 && !nabbit_settings_ui_active());
     CHECK(SDL_SetWindowSize(window, 640, 480));
     SDL_SyncWindow(window);
     SDL_Event changed = {.type = SDL_EVENT_WINDOW_RESIZED};
@@ -252,6 +279,6 @@ int main(void)
     CHECK(SDL_DetachVirtualJoystick(pad_id));
     SDL_CloseJoystick(joystick);
     SDL_Quit();
-    puts("ImGui settings, deferred language and geometry passed");
+    puts("ImGui settings, controller prompts, deferred language and geometry passed");
     return 0;
 }

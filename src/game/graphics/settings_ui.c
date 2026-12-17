@@ -3,6 +3,7 @@
 
 #include "settings_ui.h"
 #include "settings_panel.h"
+#include "applet.h"
 #include "controls.h"
 #include "gamepad.h"
 #include "language.h"
@@ -232,6 +233,9 @@ static void refresh(void)
 
 static void close_panel(void)
 {
+    if (panel.max_players)
+        nabbit_applet_controller_cancel();
+    panel.min_players = panel.max_players = 0;
     panel.capture = CAPTURE_NONE;
     visible = false;
     release_guard = true;
@@ -402,14 +406,15 @@ static void clear_selected(void)
 
 static void navigate(int direction)
 {
-    int count = ROW_COUNT;
+    int count = panel.max_players ? ROW_KEY_ACTION : ROW_COUNT;
     panel.row = (panel.row + direction % count + count) % count;
     panel.failed = false;
 }
 
 static void category(int step)
 {
-    panel.row = nabbit_panel_category(panel.row, step);
+    if (!panel.max_players)
+        panel.row = nabbit_panel_category(panel.row, step);
     panel.failed = false;
 }
 
@@ -464,6 +469,24 @@ void nabbit_settings_ui_show(void)
     wheel = 0;
     select_device(0);
     refresh();
+}
+
+bool nabbit_settings_ui_controller_update(void)
+{
+    unsigned minimum, maximum;
+    if (nabbit_applet_controller_request(&minimum, &maximum)) {
+        if (!panel.max_players) {
+            nabbit_settings_ui_show();
+            panel.min_players = minimum;
+            panel.max_players = maximum;
+            panel.capture = CAPTURE_NONE;
+            panel.row = ROW_KEY_PLAYER;
+        }
+    } else if (panel.max_players) {
+        panel.min_players = panel.max_players = 0;
+        close_panel();
+    }
+    return panel.max_players != 0;
 }
 
 static void capture_event(const SDL_Event *event)

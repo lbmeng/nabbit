@@ -167,6 +167,8 @@ void nabbit_ui_run(void)
                                          nabbit_input_rumble_player(player), SDL_GetTicksNS());
         }
         nabbit_applet_controller_poll();
+        if (nabbit_settings_ui_controller_update())
+            backend_present_settings();
         SDL_Delay(8);
     }
 }

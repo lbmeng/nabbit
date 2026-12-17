@@ -1167,6 +1167,15 @@ void vk_exec_init(void);
 void vk_shaders_init(void);
 static SDL_AtomicInt vk_up;  // backend_init has finished (the loading screen waits for it)
 
+// The controller applet stops presenting until the player has assigned enough devices.
+// Draw just the menu without advancing game frames or consuming pending screenshots.
+void backend_present_settings(void) {
+    if (!SDL_GetAtomicInt(&vk_up) || !overlay_busy() || pthread_mutex_trylock(&g_vk_mutex)) return;
+    g_vk_owner = pthread_self();
+    if (!exiting && frame_begin(false, 0)) frame_end(NULL, false);
+    vk_unlock();
+}
+
 // exit() from any thread. The atexit chain is the danger: SDL_Quit and libnvidia's own destructors tear the
 // driver down while other threads are still inside nvnQueueSubmitCommands / vkWaitSemaphores (the exit-time
 // SIGSEGV in libnvidia-glcore). So: park the guest threads (vk_lock), drain what is in flight, let the GPU
@@ -1217,7 +1226,11 @@ static void *stall_watch(void *arg) {
             window_state(state, sizeof state);
             LOG("[vk] stuck %.0f s %s: %s\n", (now - t0) / 1e9, step_names[s], state);
         }
-        if (f != frames) {
+        unsigned minimum, maximum;
+        if (nabbit_applet_controller_request(&minimum, &maximum)) {
+            // Waiting for player assignment intentionally suspends guest rendering
+            frames = f, frames_t = now, told_frames = false;
+        } else if (f != frames) {
             if (told_frames) LOG("[vk] frames again after %.1f s\n", (now - frames_t) / 1e9);
             frames = f, frames_t = now, told_frames = false;
         } else if (f && !s && !told_frames && now - frames_t >= 2 * STUCK_NS) {

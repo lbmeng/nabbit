@@ -55,7 +55,7 @@ typedef struct {
     int row;
     enum SettingsCapture capture;
     bool failed, gamepad;
-    unsigned player_mask;
+    unsigned min_players, max_players, player_mask;
 } SettingsPanel;
 
 enum SettingsAction {

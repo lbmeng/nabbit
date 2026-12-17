@@ -62,7 +62,8 @@ declarations under their `LICENSE.md`. Execution uses the host driver.
 
 ## Ryujinx adaptations
 
-The game adapts the audio Delay effect and both default and random Mii generation. It also adapts applet storage.
+The game adapts the audio Delay effect and both default and random Mii generation.
+The applet storage and controller support code also draw on Ryujinx.
 The [source notes](../third_party/ryujinx/README.md) identify the upstream
 revision and the files used. The game ships the
 [MIT license](../third_party/ryujinx/LICENSE.txt) as `licenses/Ryujinx.txt`.

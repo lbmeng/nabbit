@@ -140,9 +140,11 @@ struct Menu : Canvas {
         gradient(cx - 23, mid - 23, 46, 46, 14, color(0xffeb87), color(0xffb52b));
         icon(Sliders, cx, mid, ink);
         float tx = cx + 40;
-        text(tx, mid, 204, "游戏设置", compact ? 27 : 32, white, true);
+        text(tx, mid, 204, state.max_players ? "连接控制器" : "游戏设置", compact ? 27 : 32, white,
+             true);
         if (!compact)
-            text(tx + 138, mid + 4, 140, "N A B B I T", 14, color(0xd3bff7), true);
+            text(tx + (state.max_players ? 166 : 138), mid + 4, 140, "N A B B I T", 14,
+                 color(0xd3bff7), true);
         if (button("close", width - 65, mid - 22, 44, 44))
             command = {MENU_CLOSE, state.row};
         bool hover = ImGui::IsItemHovered();
@@ -161,10 +163,10 @@ struct Menu : Canvas {
         for (int i = 0; i < section_count; ++i) {
             ImGui::PushID(i);
             float y = header + pad + i * step, h = step - gap, mid = y + h / 2;
-            bool active = page == i;
-            if (button("category", pad, y, nav - 2 * pad, h))
+            bool active = page == i, locked = state.max_players && i;
+            if (button("category", pad, y, nav - 2 * pad, h) && !locked)
                 command = {MENU_SELECT, sections[i].first};
-            bool hover = ImGui::IsItemHovered();
+            bool hover = ImGui::IsItemHovered() && !locked;
             if (active) {
                 gradient(pad, y, nav - 2 * pad, h, 13, color(0x7453c7), color(0x583ca8));
                 outline(pad, y, nav - 2 * pad, h, 13, color(0xb091ff, 130));
@@ -172,7 +174,7 @@ struct Menu : Canvas {
                     chevron(nav - 36, mid, 1, white);
             } else if (hover)
                 box(pad, y, nav - 2 * pad, h, 13, color(0x363057));
-            ImU32 fg = (active || hover) ? white : muted;
+            ImU32 fg = locked ? color(0x64607d) : (active || hover) ? white : muted;
             icon(sections[i].icon, compact ? nav * .5f : 45, mid, fg);
             if (!compact)
                 text(72, mid, 101, sections[i].label, 20, fg, true);
@@ -182,7 +184,14 @@ struct Menu : Canvas {
 
     void heading(float mid) const
     {
-        text(body, mid, 236, sections[page].title, compact ? 22 : 24, white, true);
+        if (state.max_players) {
+            char title[128];
+            std::snprintf(title, sizeof title, "需要 %u 至 %u 名玩家", state.min_players,
+                          state.max_players);
+            text(body, mid, 280, title, 22, white, true);
+        } else {
+            text(body, mid, 236, sections[page].title, compact ? 22 : 24, white, true);
+        }
         if (page == 0) {
             for (int i = 0; i < 4; ++i) {
                 bool connected = state.player_mask & (1u << i);
@@ -383,6 +392,8 @@ struct Menu : Canvas {
             row(i, start + (i - first) * step, step - (compact ? 6 : 9));
         const SettingsItem &item = state.items[state.row];
         const char *hint = item.disabled ? "请先连接手柄。" : item.help;
+        if (state.max_players)
+            hint = "从玩家 1 开始依次分配。人数满足后自动返回。";
         if (state.failed)
             hint = "保存失败，原设置保持不变。请检查用户目录。";
         float mid = height - footer - (compact ? 25 : 34);
@@ -411,7 +422,7 @@ struct Menu : Canvas {
         stroke(0, height - footer, width, height - footer, line, 1);
         const SettingsItem &item = state.items[state.row];
         bool pad = state.gamepad;
-        if (!compact)
+        if (!compact && !state.max_players)
             key_hint(26, 62, pad ? "LB RB" : "Tab", "分类", MENU_NONE);
         float x = compact ? 17 : 152;
         key_hint(x, 46, "↑ ↓", "选择", MENU_NONE);
@@ -422,7 +433,8 @@ struct Menu : Canvas {
                 key_hint(543, pad ? 30 : 45, pad ? "Y" : "Del", "清除", MENU_CLEAR);
             key_hint(width - 278, pad ? 30 : 60, pad ? "X" : "Home", "恢复此项", MENU_RESET);
         }
-        key_hint(width - 111, pad ? 30 : 47, pad ? "B" : "Esc", "返回", MENU_CLOSE);
+        key_hint(width - 111, pad ? 30 : 47, pad ? "B" : "Esc", state.max_players ? "取消" : "返回",
+                 MENU_CLOSE);
     }
 
     void capture() const
