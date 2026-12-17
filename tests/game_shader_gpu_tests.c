@@ -773,6 +773,15 @@ int main(void)
     enabled.shaderInt64 = supported.shaderInt64;
     enabled.fragmentStoresAndAtomics = supported.fragmentStoresAndAtomics;
     enabled.vertexPipelineStoresAndAtomics = supported.vertexPipelineStoresAndAtomics;
+#ifdef NABBIT_REQUIRE_GPU_TESTS
+    // Partial device support must not silently reduce CI coverage
+    assert(properties.apiVersion >= VK_API_VERSION_1_1);
+    assert(enabled.sampleRateShading);
+    assert(enabled.shaderStorageImageWriteWithoutFormat);
+    assert(enabled.shaderInt64);
+    assert(enabled.fragmentStoresAndAtomics);
+    assert(enabled.vertexPipelineStoresAndAtomics);
+#endif
     device_info.pEnabledFeatures = &enabled;
     CHECK(vkCreateDevice(physical, &device_info, NULL, &device));
     VkQueue queue;

@@ -181,7 +181,8 @@ ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
 Configure `NABBIT_RUNTIME_TESTS=ON` without `NABBIT_GAME_DIR`. This builds
 the production host, rendering and audio code with synthetic metadata
 from `tests/fixtures/runtime`. It produces test programs and no playable
-game. The examples include the optional NSTool integration tests.
+game. The examples include the optional NSTool integration tests. To
+require all Vulkan probes, follow the [GPU test instructions](testing.md#required-gpu-probes).
 
 #### Windows
 
@@ -273,7 +274,7 @@ headers and libraries offline. For runtime tests, `NABBIT_VULKAN_LOADER`
 defaults to the system loader. Set it to the absolute path of another
 Windows loader or pass `"-DNABBIT_VULKAN_LOADER="` for a driver-free
 build. Without a loader CMake compiles the shader probe but omits GPU
-execution tests.
+execution tests. This mode is incompatible with `NABBIT_REQUIRE_GPU_TESTS=ON`.
 
 ### Relocatable graphics SDK
 

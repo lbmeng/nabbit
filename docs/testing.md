@@ -49,6 +49,13 @@ The Windows and Linux tool jobs use Ninja with LLVM-MinGW and Clang 21
 respectively. Both jobs use official NSTool binaries for synthetic imports.
 Windows also builds the runtime with synthetic module metadata.
 
+## Required GPU probes
+
+Start with a configured [runtime build](building.md#runtime-checks) on a
+machine with a Vulkan 1.1 loader and a usable driver. Enabling
+`NABBIT_REQUIRE_GPU_TESTS` makes a missing loader a configuration error,
+and an unusable device or unsupported numeric probe a test failure.
+
 ## AddressSanitizer probes
 
 Run the [standalone probe](building.md#addresssanitizer-builds). It
@@ -117,7 +124,10 @@ and language changes on the next initialization.
 When the Vulkan loader is available, `game-settings-gpu` renders the panel
 offscreen with SDL's dummy video driver. It checks all sections, binding
 capture, player assignment and dismissal at sizes from 320×240 to 1920×1080.
-A machine without a usable Vulkan 1.1 device skips this test.
+Local builds skip this test when no usable Vulkan 1.1 device is available.
+[Required probes](#required-gpu-probes) also
+check sample-rate shading, unformatted storage image writes, 64-bit
+shader integers and writes from both graphics stages.
 
 To inspect the rendered PNGs, create an empty output directory in the
 runtime build and pass it to the wrapper.
