@@ -210,6 +210,9 @@ For a keyboard-only check, press **Q + E** at the title, confirm with
 **L**, go back with **K**, then hold **J** and jump with **K** while
 moving left and right.
 
+For two to four players, follow the
+[local multiplayer checks](settings.md#testing-local-multiplayer).
+
 ## Cold and warm pipeline tests
 
 Quit the game. Use the same imported resources and decoder as in

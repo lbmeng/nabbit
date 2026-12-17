@@ -156,6 +156,48 @@ choose **Back**, or close the panel to cancel the request. The game
 stops producing frames while it waits, but the settings panel stays
 responsive.
 
+### Testing local multiplayer
+
+Use a copy of a test save. You can test two players with one controller
+and a keyboard and mouse. Use enough devices for three or four players
+and for testing independent rumble on multiple controllers. Record each
+controller's model, connection type (USB or Bluetooth), and player number.
+
+1. Press **F10**. Use Up and Down to select an item and Left and Right
+   to change it. With one controller, set **Keyboard Player** to 1,
+   select the device under **Configure Controller**, and set
+   **Controller Player** to 2. With two controllers, assign them to
+   players 1 and 2. The keyboard can stay with player 1. Devices assigned
+   to the same number count as one player.
+2. Return to the game, select two players and different characters, then
+   enter a regular course or Coin Battle. Move and jump with each
+   character separately and then together. Check that neither player
+   controls the other character and that both inputs register when
+   performed together.
+3. At a safe point, unplug one player's USB controller or turn off their
+   Bluetooth controller while using it. Release all buttons and reconnect.
+   Check that movement and rumble stop, the other player's input and
+   number stay unchanged, and the reconnected player can continue.
+4. Press **F10** and swap the device assignments. Check which character
+   each device now controls. With a keyboard and one controller, swap
+   **Keyboard Player** and **Controller Player**. With two controllers,
+   check both after swapping. Restart with the same connections and
+   verify that identifiable devices retain their assignments.
+5. Leave only player 1 assigned and select a two-player Coin Battle.
+   The **Connect Controllers** panel should open. Connect another device
+   or assign the keyboard and existing controller to players 1 and 2.
+   The game should resume automatically. Repeat the test and press
+   **Esc** to check that you can return to player selection.
+6. With multiple controllers, check that the correct device rumbles
+   for each player and that rumble stops on disconnection or when you
+   switch away from the game. Finish a course and check character
+   controls, results, and continued play. Repeat with three or four
+   players if enough devices are available.
+
+If something goes wrong, record the steps, player numbers, device
+models, and connections. Use **F12** to capture the game image through
+the built-in readback and keep the screenshot with the log from that run.
+
 ## Audio and window controls
 
 Master volume and background muting take effect immediately. Switching
