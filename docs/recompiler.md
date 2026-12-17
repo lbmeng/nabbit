@@ -88,15 +88,19 @@ See [save generations](saves.md#save-generations) for how the host commits local
 
 `src/game/hle_symbols.txt` replaces SDK NVN exports by name. Unknown host
 calls fail. The pinned NVN/Tegra/Maxwell/Vulkan sources omit Forge, menus,
-input prompts, and title-specific frame-rate hooks. HDR, upscaling, and extra
-anti-aliasing remain disabled.
+input prompts, and title-specific frame-rate hooks. HDR and upscaling remain
+disabled. Host settings provide MSAA, FXAA, internal resolution and anisotropy.
+See [settings](settings.md) for their scope and application timing.
+
 Global shader reads map NVN-bound storage to submission-owned host data
 with byte, halfword, word and vector loads. Unmapped or
-out-of-range loads return zero. Glyph vertices use this path. The renderer synchronizes GPU storage
-writes and copies them back to mapped guest storage. Unsupported
-GPU storage writeback fails explicitly. SDL3 supplies the window and display
-events run at 60 Hz. NVN presentation intervals also pace the host. An interval of 1 means
-60 Hz, 2 means 30 Hz, and 0 is uncapped. Long loads and interval changes reset
+out-of-range loads return zero. Glyph vertices use this path. The renderer
+synchronizes GPU storage writes and copies them back to mapped guest
+storage.
+
+SDL3 supplies the window. Display events run at 60 Hz. NVN presentation
+intervals also pace the host. An interval of 1 means 60 Hz, 2 means
+30 Hz, and 0 is uncapped. Long loads and interval changes reset
 the clock without modifying guest frame-rate variables.
 
 Guest command memory holds eight-byte tokens. The memory pool owns the

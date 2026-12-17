@@ -130,6 +130,9 @@ ctest --test-dir build/game --no-tests=error --output-on-failure --parallel 4
 title strings. `game-languages` checks locale tags, Chinese scripts, regional
 fallbacks and application-language bit order. `game-kernel` checks matching
 eight-byte system and applet language responses for all 16 application slots.
+It also exercises default and random Mii records, bounded applet storage,
+incoming IPC objects and controller support with insufficient, excessive or
+noncontiguous player assignments, completion events and cancellation.
 
 `game-language-setting` checks persistence across processes, Unicode paths,
 invalid preferences and preservation after a failed replacement.
@@ -164,6 +167,10 @@ game image alone.
 handwritten SPIR-V module, extension placement, repeated lowering,
 unchanged non-discard code, and rejection of malformed instructions.
 GPU timing and visual correctness require a separate Vulkan gameplay check.
+`game-shader-wait` checks that pending shader jobs survive delayed workers
+and unrelated notifications, and that success or failure wakes all consumers.
+`game-jump-tables` covers A32 switch discovery across scheduled NEON operations
+without overlooking real writes to a branch's base or target registers.
 
 `game-run-logging` starts separate native processes to check five-run
 retention, stdout/stderr and native handle output, Unicode paths, default
@@ -259,7 +266,9 @@ This does not validate Mii appearance. The fallback has invisible heads.
 
 Keep separate copies of the same initial save snapshot and select each with
 `NABBIT_USER_DIR`. A save directory cannot be opened by two processes at once.
-Keep EXEs, game images, keys, saves, frame captures, and logs out of Git.
+Keep EXEs, game images, keys, saves, raw frame captures, and logs out of Git.
+For each screenshot used as evidence, record the game version, scene and
+limits of the check.
 
 For interactive checks, unset `NABBIT_INPUT_REPLAY` so live input is active.
 Start `nabbit-game.exe` without arguments from a different working directory
@@ -280,6 +289,7 @@ Frame-based replay can help reproduce inputs, but it does not freeze guest
 thread scheduling or simulation timing. Compare functional milestones and
 rendered content rather than requiring every animation pixel to match.
 Wait for pending compilation to finish before comparing frame pacing.
+See [input replay](#input-replay) for the file format.
 
 ## Window lifecycle regression
 
@@ -309,3 +319,9 @@ covered used question blocks and progression into Acorn Plains-2.
 The player reached the Acorn Plains castle and confirmed smooth gameplay
 and correct graphics after the fragment-termination fix. That check did
 not establish castle completion or equivalent 1.0.2 gameplay on Windows.
+
+GPU storage-buffer writeback and the audio mixer's Delay effect have
+dedicated tests. Separate tests cover default and random Mii generation,
+controller support and Challenge mode jump table discovery. These
+checks do not establish full Mario or Luigi U campaign completion or
+coverage across different GPUs.
