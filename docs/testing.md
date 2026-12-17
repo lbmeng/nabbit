@@ -322,6 +322,8 @@ covered used question blocks and progression into Acorn Plains-2.
 The player reached the Acorn Plains castle and confirmed smooth gameplay
 and correct graphics after the fragment-termination fix. That check did
 not establish castle completion or equivalent 1.0.2 gameplay on Windows.
+Other Windows sessions exercised local multiplayer, save recovery, audio
+and world map performance. The full performance measurements used a GTX 1080.
 
 GPU storage-buffer writeback and the audio mixer's Delay effect have
 dedicated tests. Separate tests cover default and random Mii generation,

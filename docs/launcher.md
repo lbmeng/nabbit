@@ -105,6 +105,5 @@ stay on your computer. Nabbit neither uploads them nor includes them in
 the distribution. Third-party licenses are in `licenses` and in the
 corresponding component directories under `runtime` and `source`.
 
-This version is still in development. Testing so far used a GTX 1080.
-Other GPUs and the full game still need testing. Completing graphics
-preparation alone does not verify a full playthrough.
+Completing graphics preparation does not guarantee that every level of
+Mario or Luigi U is playable.
