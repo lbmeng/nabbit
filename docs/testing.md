@@ -222,15 +222,29 @@ ctest --test-dir build/game --no-tests=error --output-on-failure -R '^game-graph
 
 ## Input replay
 
-Set `NABBIT_INPUT_REPLAY` to an absolute local file path for automated input.
-Each line contains `start_frame duration button_mask`. `600 20 0xc0` holds
-L/R for 20 presented frames starting at frame 600. A is `0x1`, right is
-`0x4000`. Blank lines and `#` comments are allowed. Up to 4096 spans must be
-ordered and non-overlapping. Buttons are released outside spans. Replay
-replaces keyboard, mouse and gamepad input regardless of focus, suppresses
-rumble, and is disabled by default.
-`NABBIT_TRACE_INPUT=1` logs HID connections and button changes. Presented
-frame counts do not make guest thread scheduling or simulation deterministic.
+Set `NABBIT_INPUT_REPLAY` to an absolute path to a local text file.
+Each line contains `start_frame duration button_mask [player]`. The
+optional player number is 1 through 4 and defaults to 1. For example,
+
+```text
+600 20 0xc0
+600 20 0x1 2
+```
+
+Starting at presented frame 600, player 1 holds L and R while player 2
+holds A, both for 20 frames. A is `0x1` and right is `0x4000`.
+Blank lines and `#` comments are allowed. The file can contain up to
+4,096 spans. Spans for each player must be ordered and cannot overlap
+each other. Different players can act at the same time.
+
+Players named in the file stay connected throughout the run. An empty
+file keeps player 1 connected. Buttons are released outside their spans.
+Replay replaces live input regardless of focus and suppresses rumble.
+It cannot test hotplug or physical controllers. Unset the variable to
+restore live input.
+
+Use `NABBIT_TRACE_INPUT=1` to log HID connections and button changes.
+Frame numbers do not make guest scheduling or simulation deterministic.
 
 ## Gameplay regression
 

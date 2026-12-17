@@ -111,7 +111,7 @@ void nabbit_ui_run(void)
             FATAL("input replay: %s\n", error);
         LOG("[input] frame-based replay enabled\n");
     }
-    uint64_t previous_buttons = 0;
+    uint64_t previous_buttons[NABBIT_LOCAL_PLAYERS] = {0};
     bool previously_paused = false;
     for (;;) {
         while (SDL_PollEvent(&event)) {
@@ -138,22 +138,21 @@ void nabbit_ui_run(void)
         previously_paused = paused;
         bool focused =
             (flags & SDL_WINDOW_INPUT_FOCUS) != 0 && !nabbit_settings_ui_active() && !paused;
-        uint64_t replay_buttons = 0;
-        if (replay) {
-            replay_buttons = input_replay_buttons(replay, g_present_count);
-            if (replay_buttons != previous_buttons)
-                LOG("[input] replay frame %llu buttons %#llx\n",
-                    (unsigned long long)g_present_count, (unsigned long long)replay_buttons);
-            previous_buttons = replay_buttons;
-        }
+        uint64_t replay_frame = g_present_count;
         for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player) {
             uint64_t held = 0;
             int32_t sticks[4] = {0};
             bool keyboard = player + 1 == (unsigned)nabbit_option_get(NABBIT_KEYBOARD_PLAYER);
             bool connected = keyboard || nabbit_gamepad_connected(player);
             if (replay) {
-                connected = player == 0;
-                held = player == 0 && !paused ? replay_buttons : 0;
+                uint64_t replay_buttons = input_replay_player_buttons(replay, player, replay_frame);
+                if (replay_buttons != previous_buttons[player])
+                    LOG("[input] replay frame %llu player %u buttons %#llx\n",
+                        (unsigned long long)replay_frame, player + 1,
+                        (unsigned long long)replay_buttons);
+                previous_buttons[player] = replay_buttons;
+                connected = (input_replay_players(replay) & (1u << player)) != 0;
+                held = !paused ? replay_buttons : 0;
             } else {
                 if (keyboard)
                     held = nabbit_controls_read(SDL_GetKeyboardState(NULL),
