@@ -29,6 +29,14 @@ uint32_t nabbit_input_rumble_player(unsigned player)
     return player < NABBIT_LOCAL_PLAYERS ? __atomic_load_n(&rumble[player], __ATOMIC_RELAXED) : 0;
 }
 
+uint32_t nabbit_input_available_players(void)
+{
+    pthread_mutex_lock(&input_lock);
+    uint32_t players = supported_styles & 1 ? supported_players & connected_players : 0;
+    pthread_mutex_unlock(&input_lock);
+    return players;
+}
+
 static int vibration_index(uint32_t handle)
 {
     // FullKey style, Npad ID and left/right device occupy separate bytes

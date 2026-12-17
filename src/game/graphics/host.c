@@ -166,6 +166,7 @@ void nabbit_ui_run(void)
             nabbit_gamepad_rumble_player(player, focused && !replay,
                                          nabbit_input_rumble_player(player), SDL_GetTicksNS());
         }
+        nabbit_applet_controller_poll();
         SDL_Delay(8);
     }
 }

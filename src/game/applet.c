@@ -199,6 +199,7 @@ static void window_controller(Service *service, IpcReq *req, IpcResp *resp)
 }
 
 enum {
+    APPLET_NOT_AVAILABLE = 128 | 2 << 9,
     APPLET_OBJECT_INVALID = 128 | 500 << 9,
     APPLET_OUT_OF_BOUNDS = 128 | 503 << 9,
     APPLET_ALLOCATION_FAILED = 128 | 600 << 9,
@@ -282,9 +283,249 @@ static void storage_handler(Service *service, IpcReq *req, IpcResp *resp)
         unknown(service, req);
 }
 
+typedef struct LibraryApplet {
+    uint8_t *arguments[3];
+    size_t argument_sizes[3];
+    unsigned argument_count, minimum, maximum;
+    uint32_t styles;
+    bool started, completed, output_taken, left_justify;
+    uint8_t output[12];
+    KEvent *state_event, *output_event;
+} LibraryApplet;
+
+static pthread_mutex_t applet_lock = PTHREAD_MUTEX_INITIALIZER;
+static LibraryApplet *controller_request;
+
+static void controller_complete(LibraryApplet *applet, uint32_t mask, bool canceled)
+{
+    unsigned count = 0;
+    uint32_t first = 0;
+    for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player) {
+        if (!(mask & (1u << player)))
+            continue;
+        if (!count)
+            first = player;
+        ++count;
+    }
+    applet->output[0] = count;
+    memcpy(applet->output + 4, &first, sizeof first);
+    uint32_t result = canceled ? 2 : 0;
+    memcpy(applet->output + 8, &result, sizeof result);
+    applet->completed = true;
+    if (controller_request == applet)
+        controller_request = NULL;
+    pthread_mutex_lock(&g_klock);
+    if (applet->state_event)
+        kernel_signal(applet->state_event);
+    if (applet->output_event)
+        kernel_signal(applet->output_event);
+    pending_focus = true;
+    if (focus_event)
+        kernel_signal(focus_event);
+    pthread_mutex_unlock(&g_klock);
+    LOG("[applet] controller support %s: players=%u first=%u\n",
+        canceled ? "canceled" : "completed", count, first);
+}
+
+static void controller_poll_locked(void)
+{
+    LibraryApplet *applet = controller_request;
+    if (!applet)
+        return;
+    uint32_t mask = applet->styles & 1 ? nabbit_input_available_players() : 0;
+    unsigned count = 0;
+    for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player)
+        count += (mask >> player) & 1;
+    bool assigned = !applet->left_justify || mask == (1u << count) - 1;
+    if (assigned && count >= applet->minimum && count <= applet->maximum)
+        controller_complete(applet, mask, false);
+}
+
+void nabbit_applet_controller_poll(void)
+{
+    pthread_mutex_lock(&applet_lock);
+    controller_poll_locked();
+    pthread_mutex_unlock(&applet_lock);
+}
+
+bool nabbit_applet_controller_request(unsigned *minimum, unsigned *maximum)
+{
+    pthread_mutex_lock(&applet_lock);
+    bool pending = controller_request != NULL;
+    if (pending) {
+        *minimum = controller_request->minimum;
+        *maximum = controller_request->maximum;
+    }
+    pthread_mutex_unlock(&applet_lock);
+    return pending;
+}
+
+void nabbit_applet_controller_cancel(void)
+{
+    pthread_mutex_lock(&applet_lock);
+    if (controller_request)
+        controller_complete(controller_request, 0, true);
+    pthread_mutex_unlock(&applet_lock);
+}
+
+static void library_close(Service *service)
+{
+    LibraryApplet *applet = service->state;
+    pthread_mutex_lock(&applet_lock);
+    if (controller_request == applet)
+        controller_request = NULL;
+    for (unsigned index = 0; index < applet->argument_count; ++index)
+        free(applet->arguments[index]);
+    pthread_mutex_lock(&g_klock);
+    if (applet->state_event && !applet->state_event->refs)
+        free(applet->state_event);
+    if (applet->output_event && !applet->output_event->refs)
+        free(applet->output_event);
+    pthread_mutex_unlock(&g_klock);
+    free(applet);
+    pthread_mutex_unlock(&applet_lock);
+}
+
+static void library_event(KEvent **event, bool signaled, IpcResp *resp)
+{
+    if (!*event) {
+        *event = calloc(1, sizeof **event);
+        if (!*event) {
+            resp->result = APPLET_ALLOCATION_FAILED;
+            return;
+        }
+        (*event)->type = KOBJ_EVENT;
+        (*event)->signaled = signaled;
+    }
+    resp->copy_handles[resp->ncopy++] = kernel_new_handle(*event);
+}
+
+static void controller_start(LibraryApplet *applet, IpcResp *resp)
+{
+    if (applet->started || applet->completed || controller_request || applet->argument_count != 3
+        || applet->argument_sizes[0] < 0x20 || applet->argument_sizes[1] != 0x14
+        || applet->argument_sizes[2] < 7) {
+        resp->result = APPLET_OBJECT_INVALID;
+        return;
+    }
+    const uint8_t *private = applet->arguments[1], *support = applet->arguments[2];
+    uint32_t private_size, support_size;
+    memcpy(&private_size, private, 4);
+    memcpy(&support_size, private + 4, 4);
+    // FullKey controllers are supplied by the host keyboard and gamepad mapping
+    if (private_size != 0x14 || support_size != applet->argument_sizes[2] || private[10] != 0) {
+        resp->result = APPLET_OBJECT_INVALID;
+        return;
+    }
+    applet->minimum = support[5] ? 1 : support[0];
+    applet->maximum = support[5] ? 1 : support[1];
+    applet->left_justify = !support[5] && support[3];
+    if (applet->maximum > NABBIT_LOCAL_PLAYERS)
+        applet->maximum = NABBIT_LOCAL_PLAYERS;
+    if (applet->minimum > applet->maximum || !applet->maximum) {
+        resp->result = APPLET_OBJECT_INVALID;
+        return;
+    }
+    memcpy(&applet->styles, private + 12, 4);
+    if (!(applet->styles & 1)) {
+        resp->result = APPLET_OBJECT_INVALID;
+        return;
+    }
+    applet->started = true;
+    controller_request = applet;
+    LOG("[applet] controller support requested: players=%u..%u styles=%#x\n", applet->minimum,
+        applet->maximum, applet->styles);
+    controller_poll_locked();
+}
+
+static void library_accessor(Service *service, IpcReq *req, IpcResp *resp)
+{
+    LibraryApplet *applet = service->state;
+    pthread_mutex_lock(&applet_lock);
+    switch (req->cmd) {
+    case 0:
+        library_event(&applet->state_event, applet->completed, resp);
+        break;
+    case 1:
+        OUT(uint8_t, 0) = applet->completed;
+        resp_size(resp, 1);
+        break;
+    case 10:
+        controller_start(applet, resp);
+        break;
+    case 20:
+        if (!applet->completed)
+            controller_complete(applet, 0, true);
+        break;
+    case 30:
+        if (!applet->completed)
+            resp->result = APPLET_NOT_AVAILABLE;
+        break;
+    case 100: {
+        Service *object = req->nin_objects == 1 ? req->in_objects[0] : NULL;
+        if (applet->started || applet->completed || applet->argument_count == 3 || !object
+            || object->handler != storage_handler) {
+            resp->result = APPLET_OBJECT_INVALID;
+            break;
+        }
+        Storage *storage = object->state;
+        uint8_t *data = malloc(storage->size);
+        if (!data) {
+            resp->result = APPLET_ALLOCATION_FAILED;
+            break;
+        }
+        pthread_mutex_lock(&storage->lock);
+        memcpy(data, storage->data, storage->size);
+        pthread_mutex_unlock(&storage->lock);
+        unsigned index = applet->argument_count++;
+        applet->arguments[index] = data;
+        applet->argument_sizes[index] = storage->size;
+        break;
+    }
+    case 101: {
+        if (!applet->completed || applet->output_taken) {
+            resp->result = APPLET_NOT_AVAILABLE;
+            break;
+        }
+        Storage *storage = storage_new(sizeof applet->output);
+        if (!storage) {
+            resp->result = APPLET_ALLOCATION_FAILED;
+            break;
+        }
+        memcpy(storage->data, applet->output, sizeof applet->output);
+        applet->output_taken = true;
+        pthread_mutex_lock(&g_klock);
+        if (applet->output_event)
+            applet->output_event->signaled = false;
+        pthread_mutex_unlock(&g_klock);
+        ipc_return_object(resp, storage_service("IStorage", storage_handler, storage));
+        break;
+    }
+    case 105:
+        library_event(&applet->output_event, applet->completed && !applet->output_taken, resp);
+        break;
+    default:
+        unknown(service, req);
+    }
+    pthread_mutex_unlock(&applet_lock);
+}
+
 static void library_creator(Service *service, IpcReq *req, IpcResp *resp)
 {
-    if (req->cmd == 10) {
+    if (req->cmd == 0) {
+        if (req->data_size < 8 || IN(uint32_t, 0) != 12 || IN(uint32_t, 4) != 0) {
+            resp->result = APPLET_OBJECT_INVALID;
+            return;
+        }
+        LibraryApplet *applet = calloc(1, sizeof *applet);
+        if (!applet) {
+            resp->result = APPLET_ALLOCATION_FAILED;
+            return;
+        }
+        Service *accessor = service_new("ILibraryAppletAccessor", library_accessor, applet);
+        accessor->on_close = library_close;
+        ipc_return_object(resp, accessor);
+    } else if (req->cmd == 10) {
         if (req->data_size < 8 || IN(uint64_t, 0) == 0 || IN(uint64_t, 0) > APPLET_STORAGE_LIMIT) {
             resp->result = APPLET_OBJECT_INVALID;
             return;

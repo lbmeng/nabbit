@@ -8,6 +8,7 @@
 #include "cpu.h"
 #include "game_layout.h"
 #include "runtime_host.h"
+#include "applet.h"
 
 #define MAIN_BASE 0x00200000u
 #define SDK_BASE 0x02400000u
@@ -48,6 +49,7 @@ enum { NABBIT_LOCAL_PLAYERS = 4 };
 void nabbit_input_update_player(unsigned player, bool connected, uint64_t buttons,
                                 const int32_t sticks[4]);
 uint32_t nabbit_input_rumble_player(unsigned player);
+uint32_t nabbit_input_available_players(void);
 float nabbit_applet_audio_gain(void);
 void nabbit_applet_request_exit(void);
 bool nabbit_applet_exit_ready(void);

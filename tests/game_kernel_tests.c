@@ -347,6 +347,128 @@ static void check_applet_storage(Cpu *cpu, Service *proxy)
     CHECK(call_service(creator, 10, NULL, 0).result == (128 | 500 << 9));
 }
 
+static void push_applet_argument(Cpu *cpu, Service *creator, Service *applet, const void *data,
+                                 uint64_t size)
+{
+    Service *storage = call_service(creator, 10, &size, 8).objects[0];
+    Service *writer = call_service(storage, 0, NULL, 0).objects[0];
+    uint64_t offset = 0;
+    uint32_t address = cpu->tpidruro + 0x800;
+    memcpy(G2H(address), data, (size_t)size);
+    IpcReq request = {.cmd = 10, .data = (const uint8_t *)&offset, .data_size = 8, .na = 1};
+    request.a[0] = (IpcBuf){address, size};
+    IpcResp response = {0};
+    writer->handler(writer, &request, &response);
+    CHECK(response.result == 0);
+    writer->on_close(writer);
+    request = (IpcReq){.cmd = 100, .nin_objects = 1, .in_objects = {storage}};
+    response = (IpcResp){0};
+    applet->handler(applet, &request, &response);
+    CHECK(response.result == 0);
+    storage->on_close(storage);
+}
+
+static void check_controller_applet(Cpu *cpu, Service *proxy, Service *common)
+{
+    Service *creator = call_service(proxy, 11, NULL, 0).objects[0];
+    Service *hid = service_lookup("hid");
+    uint32_t address = cpu->tpidruro + 0x800;
+    ST32(address, 0);
+    ST32(address + 4, 1);
+    ST32(address + 8, 2);
+    IpcReq request = {.cmd = 102, .na = 1, .a = {{address, 12}}};
+    IpcResp response = {0};
+    hid->handler(hid, &request, &response);
+    int32_t sticks[4] = {0};
+    nabbit_input_update_player(0, true, 0, sticks);
+    nabbit_input_update_player(1, false, 0, sticks);
+    nabbit_input_update_player(2, false, 0, sticks);
+
+    uint32_t creation[] = {12, 0};
+    for (unsigned scenario = 0; scenario < 5; ++scenario) {
+        Service *applet = call_service(creator, 0, creation, 8).objects[0];
+        CHECK(call_service(applet, 10, NULL, 0).result != 0);
+        CHECK(call_service(applet, 30, NULL, 0).result == (128 | 2 << 9));
+        uint32_t common_args[8] = {0x20, 0, 3};
+        uint32_t private_args[5] = {0x14, 0x21c, 0, 0x1f, 0};
+        uint8_t support[0x21c] = {2, 2, 1, 1, 1, 0};
+        if (scenario == 3)
+            support[0] = 255, support[1] = 0, support[5] = 1;
+        push_applet_argument(cpu, creator, applet, common_args, sizeof common_args);
+        push_applet_argument(cpu, creator, applet, private_args, sizeof private_args);
+        push_applet_argument(cpu, creator, applet, support, sizeof support);
+        uint32_t state_event = call_service(applet, 0, NULL, 0).copy_handles[0];
+        uint32_t other_state = call_service(applet, 0, NULL, 0).copy_handles[0];
+        CHECK(state_event != other_state && handle_get(state_event) == handle_get(other_state));
+        uint32_t data_event = call_service(applet, 105, NULL, 0).copy_handles[0];
+        CHECK(!handle_get(state_event)->signaled && !handle_get(data_event)->signaled);
+        if (scenario == 2) {
+            nabbit_input_update_player(1, true, 0, sticks);
+            nabbit_input_update_player(2, true, 0, sticks);
+        }
+        if (scenario == 3) {
+            nabbit_input_update_player(0, false, 0, sticks);
+            nabbit_input_update_player(2, true, 0, sticks);
+        }
+        if (scenario == 4)
+            nabbit_input_update_player(2, true, 0, sticks);
+        CHECK(call_service(applet, 10, NULL, 0).result == 0);
+        unsigned minimum, maximum;
+        if (scenario != 3) {
+            CHECK(nabbit_applet_controller_request(&minimum, &maximum));
+            CHECK(minimum == 2 && maximum == 2 && !handle_get(state_event)->signaled);
+            CHECK(call_service(applet, 101, NULL, 0).result == (128 | 2 << 9));
+            if (scenario == 1)
+                nabbit_applet_controller_cancel();
+            else {
+                nabbit_input_update_player(1, true, 0, sticks);
+                nabbit_input_update_player(2, false, 0, sticks);
+                nabbit_applet_controller_poll();
+            }
+        }
+        CHECK(!nabbit_applet_controller_request(&minimum, &maximum));
+        CHECK(handle_get(state_event)->signaled && handle_get(data_event)->signaled);
+        CHECK(call_service(applet, 10, NULL, 0).result != 0);
+        CHECK(call_service(applet, 1, NULL, 0).data[0] == 1);
+        CHECK(call_service(applet, 30, NULL, 0).result == 0);
+        Service *output = call_service(applet, 101, NULL, 0).objects[0];
+        CHECK(!handle_get(data_event)->signaled);
+        CHECK(call_service(applet, 101, NULL, 0).result == (128 | 2 << 9));
+        Service *reader = call_service(output, 0, NULL, 0).objects[0];
+        uint64_t offset = 0;
+        request = (IpcReq){.cmd = 11,
+                           .data = (const uint8_t *)&offset,
+                           .data_size = 8,
+                           .nb = 1,
+                           .b = {{address, 12}}};
+        response = (IpcResp){0};
+        reader->handler(reader, &request, &response);
+        CHECK(response.result == 0 && LD32(address + 4) == (scenario == 3 ? 2 : 0));
+        CHECK(LD32(address) == (scenario == 1 ? 0 : scenario == 3 ? 1 : 2));
+        CHECK(LD32(address + 8) == (scenario == 1 ? 2 : 0));
+        reader->on_close(reader);
+        output->on_close(output);
+        cpu->r[0] = state_event;
+        rt_svc(cpu, 0x16, 0);
+        CHECK(handle_get(other_state)->signaled);
+        cpu->r[0] = other_state;
+        rt_svc(cpu, 0x16, 0);
+        cpu->r[0] = data_event;
+        rt_svc(cpu, 0x16, 0);
+        applet->on_close(applet);
+        nabbit_input_update_player(0, true, 0, sticks);
+        nabbit_input_update_player(1, false, 0, sticks);
+        nabbit_input_update_player(2, false, 0, sticks);
+        CHECK(call_service(common, 1, NULL, 0).result == 0);
+    }
+    creation[0] = 13;
+    CHECK(call_service(creator, 0, creation, 8).result != 0);
+    ST32(address, 0);
+    request = (IpcReq){.cmd = 102, .na = 1, .a = {{address, 4}}};
+    response = (IpcResp){0};
+    hid->handler(hid, &request, &response);
+}
+
 static void check_application_services(Cpu *cpu)
 {
     IpcResp response = call_service(service_lookup("appletOE"), 0, NULL, 0);
@@ -361,6 +483,7 @@ static void check_application_services(Cpu *cpu)
     CHECK(response.result == 0 && *(uint32_t *)response.data == 15);
     response = call_service(common, 1, NULL, 0);
     CHECK(response.result == (128 | 3 << 9));
+    check_controller_applet(cpu, proxy, common);
     response = call_service(proxy, 20, NULL, 0);
     Service *application = response.objects[0];
     static const char *const codes[] = {"en-US", "en-GB",   "ja",      "fr",    "de", "es-419",
