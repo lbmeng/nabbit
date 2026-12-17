@@ -111,8 +111,25 @@ eight-byte system and applet language responses for all 16 application slots.
 invalid preferences and preservation after a failed replacement.
 `game-settings-ui` drives the shared ImGui panel with keyboard, mouse
 and virtual controller input. It checks rebinding and restoring each
-slot, reserved shortcuts, slider hit testing
+slot, reserved shortcuts, slider hit testing, player prompts
 and language changes on the next initialization.
+
+When the Vulkan loader is available, `game-settings-gpu` renders the panel
+offscreen with SDL's dummy video driver. It checks all sections, binding
+capture, player assignment and dismissal at sizes from 320×240 to 1920×1080.
+A machine without a usable Vulkan 1.1 device skips this test.
+
+To inspect the rendered PNGs, create an empty output directory in the
+runtime build and pass it to the wrapper.
+
+```powershell
+$previews = New-Item -ItemType Directory -Path "build/runtime/previews-$([guid]::NewGuid())"
+python -B tests/run_settings_ui_test.py build/runtime/nabbit-settings-gpu-tests.exe $previews.FullName
+```
+
+The wrapper runs each fixture in a temporary user directory and checks
+that Dear ImGui leaves no `imgui.ini`. Normal F12 screenshots contain the
+game image alone.
 
 ### Graphics and runtime
 
