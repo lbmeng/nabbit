@@ -4,7 +4,8 @@
 
 #include "nvn/nvn.h"
 
-enum { COMMAND_BUCKETS = 4096 };
+// World maps retain tens of thousands of command records across pools
+enum { COMMAND_BUCKETS = 65536 };
 typedef struct NvnCommandEntry {
     struct NvnCommandEntry *hash_next, *pool_next;
     NvnPool *pool;
