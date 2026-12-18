@@ -9,14 +9,17 @@ import tempfile
 def main():
     executable = Path(sys.argv[1]).resolve()
     with executable.open("rb") as stream:
-        assert stream.read(2) == b"MZ"
-        stream.seek(0x3C)
-        pe_offset = struct.unpack("<I", stream.read(4))[0]
-        stream.seek(pe_offset)
-        assert stream.read(4) == b"PE\0\0"
-        # Subsystem is at offset 68 in both PE32 and PE32+ optional headers
-        stream.seek(pe_offset + 4 + 20 + 68)
-        assert struct.unpack("<H", stream.read(2))[0] == 2, "expected Windows GUI subsystem"
+        if os.name != "nt":
+            assert stream.read(5) == b"\x7fELF\x02", "expected 64-bit ELF"
+        else:
+            assert stream.read(2) == b"MZ"
+            stream.seek(0x3C)
+            pe_offset = struct.unpack("<I", stream.read(4))[0]
+            stream.seek(pe_offset)
+            assert stream.read(4) == b"PE\0\0"
+            # Subsystem is at offset 68 in both PE32 and PE32+ optional headers
+            stream.seek(pe_offset + 4 + 20 + 68)
+            assert struct.unpack("<H", stream.read(2))[0] == 2, "expected Windows GUI subsystem"
     with tempfile.TemporaryDirectory(prefix="nabbit-gui-", dir=executable.parent) as temporary:
         root = Path(temporary)
         user = root / "user"
@@ -26,7 +29,7 @@ def main():
             cwd=root,
             env=env,
             close_fds=True,
-            creationflags=subprocess.DETACHED_PROCESS,
+            creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
             check=True,
             timeout=10,
         )
@@ -83,7 +86,7 @@ def main():
         )
         assert result.returncode == 1
         assert b"Cannot create the log directory" in result.stderr
-    print("Windows GUI subsystem, detached startup, argument parsing and early diagnostics passed")
+    print("Native executable, detached startup, argument parsing and early diagnostics passed")
 
 
 if __name__ == "__main__":

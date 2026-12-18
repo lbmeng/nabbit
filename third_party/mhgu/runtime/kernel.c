@@ -585,7 +585,10 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
         uint32_t size = r[1];
         if (size > HEAP_MAX) { r[0] = R_OUT_OF_RESOURCE; break; }
         LOG("[kernel] SetHeapSize %#x\n", size);
-        if (size > heap_size) plat_commit(GUEST_BASE + HEAP_BASE + heap_size, 0);  // (backed lazily)
+#ifdef __linux__
+        // mprotect enables demand-zero pages without touching the heap.
+        if (size > heap_size) plat_commit(GUEST_BASE + HEAP_BASE + heap_size, size - heap_size);
+#endif
         heap_size = size;
         region_remove(HEAP_BASE);
         if (size) {
