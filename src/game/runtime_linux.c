@@ -1,8 +1,13 @@
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <linux/userfaultfd.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -90,6 +95,68 @@ FILE *plat_fopen_utf8(const char *path, const char *mode)
     return fopen(path, mode);
 }
 
+// Linux 6.7+ can atomically collect and reset page writes without trapping
+// application threads in a signal handler. The renderer already supports
+// content hashing where the kernel, sandbox or build headers lack this API
+#if defined(UFFD_FEATURE_WP_ASYNC) && defined(PAGEMAP_SCAN) && defined(SYS_userfaultfd)
+static int pagemap = -1;
+static pthread_once_t watch_once = PTHREAD_ONCE_INIT;
+
+static void watch_heap(void)
+{
+    if (getenv("NABBIT_DISABLE_WRITE_WATCH"))
+        return;
+    int fd = syscall(SYS_userfaultfd, O_CLOEXEC | O_NONBLOCK | UFFD_USER_MODE_ONLY);
+    if (fd < 0)
+        return;
+    struct uffdio_api api = {.api = UFFD_API, .features = UFFD_FEATURE_WP_ASYNC};
+    struct uffdio_register reg = {.range = {GUEST_BASE + HEAP_BASE, HEAP_MAX},
+                                  .mode = UFFDIO_REGISTER_MODE_WP};
+    if (ioctl(fd, UFFDIO_API, &api) || !(api.features & UFFD_FEATURE_WP_ASYNC)
+        || ioctl(fd, UFFDIO_REGISTER, &reg)) {
+        close(fd);
+        return;
+    }
+    pagemap = open("/proc/self/pagemap", O_RDONLY | O_CLOEXEC);
+    // The userfaultfd owns the registration for the lifetime of the game
+    if (pagemap < 0)
+        close(fd);
+}
+
+int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max,
+                       uint64_t *page_size)
+{
+    if (!valid_write_watch_range(address, size, max))
+        return -1;
+    pthread_once(&watch_once, watch_heap);
+    if (pagemap < 0)
+        return -1;
+    *page_size = GUEST_PAGE_SIZE;
+    struct page_region regions[64];
+    struct pm_scan_arg scan = {
+        .size = sizeof scan,
+        .start = address,
+        .end = address + size,
+        .flags = PM_SCAN_WP_MATCHING | PM_SCAN_CHECK_WPASYNC,
+        .vec = (uintptr_t)regions,
+        .vec_len = sizeof regions / sizeof *regions,
+        .category_mask = PAGE_IS_WRITTEN,
+        .return_mask = PAGE_IS_WRITTEN,
+    };
+    int count = 0;
+    while (scan.start < scan.end) {
+        int n = ioctl(pagemap, PAGEMAP_SCAN, &scan);
+        if (n < 0 || scan.walk_end <= scan.start)
+            return -1;
+        for (int i = 0; i < n && count < max; ++i)
+            for (uint64_t p = regions[i].start; p < regions[i].end && count < max;
+                 p += GUEST_PAGE_SIZE)
+                pages[count++] = p;
+        scan.start = scan.walk_end;
+    }
+    return count;
+}
+#else
 int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max,
                        uint64_t *page_size)
 {
@@ -100,10 +167,11 @@ int plat_written_pages(uint64_t address, uint64_t size, uint64_t *pages, int max
     (void)page_size;
     return -1;
 }
+#endif
 
 const char *plat_write_watch_mode(void)
 {
-    return "hash";
+    return "PAGEMAP_SCAN";
 }
 uint64_t plat_write_watch_faults(void)
 {

@@ -87,6 +87,9 @@ python -B tests/check_probes.py build/tools/Testing/Temporary/results.xml game-w
 ```sh
 python3 -B tests/check_probes.py build/tools/Testing/Temporary/results.xml game-linux-memory
 ```
+Windows checks GetWriteWatch and page protections. Linux always checks
+untracked writes and reports whether the kernel also supports
+`PAGEMAP_SCAN`.
 
 ## AddressSanitizer probes
 
