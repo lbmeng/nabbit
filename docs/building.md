@@ -55,13 +55,17 @@ Keep this shell open while following the examples.
 sudo apt-get update
 sudo apt-get install --no-install-recommends \
   ca-certificates git build-essential clang-21 libstdc++-15-dev \
-  cmake ninja-build python3-venv llvm-21
+  cmake ninja-build python3-venv llvm-21 python3-tk \
+  libssl-dev xauth xvfb fonts-dejavu-core
 
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install cryptography==46.0.5
 export CC=clang-21 CXX=clang++-21
 ```
+
+The profile dialog test needs Tk and a display. For a headless build,
+prefix the configure, build and test commands with `xvfb-run -a`.
 
 ## Source style checks
 
@@ -173,7 +177,7 @@ cmake -S . -B build/tools -G Ninja \
   "-DPython3_EXECUTABLE=$PWD/.venv/bin/python" \
   "-DNABBIT_NSTOOL_EXECUTABLE=$PWD/build/nstool/nstool"
 cmake --build build/tools --parallel 4
-ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
+xvfb-run -a ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
 ```
 
 ### Runtime checks

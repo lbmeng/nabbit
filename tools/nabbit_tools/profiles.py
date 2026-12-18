@@ -16,6 +16,7 @@ class _Profiles(ctypes.Structure):
 class Profiles:
     def __init__(self, settings):
         self.api = settings.api
+        self.error = settings.error
         signatures = {
             "load": [ctypes.POINTER(_Profiles)],
             "create": [ctypes.c_char_p],
@@ -31,7 +32,7 @@ class Profiles:
     def read(self):
         result = _Profiles()
         if not self.api.nabbit_profiles_load(ctypes.byref(result)):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise self.error()
         entries = [
             {
                 "id": result.profiles[i].id.decode("ascii"),
@@ -43,12 +44,12 @@ class Profiles:
 
     def create(self, name):
         if not self.api.nabbit_profile_create(name.encode("utf-8")):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise self.error()
 
     def select(self, identity):
         if not self.api.nabbit_profile_select(identity.encode("ascii")):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise self.error()
 
     def rename(self, identity, name):
         if not self.api.nabbit_profile_rename(identity.encode("ascii"), name.encode("utf-8")):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise self.error()

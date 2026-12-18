@@ -1,6 +1,7 @@
 """Launcher configuration, task execution and verified game startup."""
 
 import ctypes
+import errno
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,9 @@ def user_directory():
     explicit = os.environ.get("NABBIT_USER_DIR")
     if explicit:
         return Path(explicit).resolve()
+    if os.name != "nt":
+        data = Path(os.environ.get("XDG_DATA_HOME", ""))
+        return (data if data.is_absolute() else Path.home() / ".local/share") / "Nabbit"
     local = os.environ.get("LOCALAPPDATA")
     if not local:
         raise PreparationError(tr("no_local_app_data"))
@@ -29,25 +33,37 @@ def user_directory():
 
 class Settings:
     def __init__(self, bundle):
-        path = bundle.verify_file("runtime/nabbit-config.dll")
-        self.api = ctypes.CDLL(str(path), use_last_error=True)
+        path = bundle.verify_file(
+            "runtime/nabbit-config.dll" if os.name == "nt" else "runtime/nabbit-config.so"
+        )
+        self.api = ctypes.CDLL(str(path), use_last_error=True, use_errno=True)
         self.api.nabbit_setting_get.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t]
         self.api.nabbit_setting_get.restype = ctypes.c_bool
         self.api.nabbit_setting_set.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         self.api.nabbit_setting_set.restype = ctypes.c_bool
 
+    @staticmethod
+    def error():
+        if os.name == "nt":
+            return ctypes.WinError(ctypes.get_last_error())
+        code = ctypes.get_errno()
+        return OSError(code, os.strerror(code))
+
     def get(self, key, default=""):
         value = ctypes.create_string_buffer(1024)
         if self.api.nabbit_setting_get(key.encode("ascii"), value, len(value)):
             return value.value.decode("utf-8")
-        error = ctypes.get_last_error()
-        if error == 1168:
+        if (
+            ctypes.get_last_error() == 1168
+            if os.name == "nt"
+            else ctypes.get_errno() == errno.ENODATA
+        ):
             return default
-        raise ctypes.WinError(error)
+        raise self.error()
 
     def set(self, key, value):
         if not self.api.nabbit_setting_set(key.encode("ascii"), value.encode("utf-8")):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise self.error()
 
 
 def installed_release(workspace, verify=False, check=lambda: None):

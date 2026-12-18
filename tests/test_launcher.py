@@ -317,7 +317,6 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaises(PreparationError):
             self.bundle.request(game=self.root, keys=self.root)
 
-    @unittest.skipUnless(os.name == "nt", "Windows settings DLL")
     def test_native_settings_api_preserves_unrelated_keys(self):
         library = os.environ.get("NABBIT_TEST_CONFIG")
         if not library:
