@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -43,8 +44,11 @@ def main():
             assert current.read_bytes() == original
         subprocess.run([executable, directory, "verify"], check=True, timeout=10)
 
-        target = current.parent / "target"
-        target.mkdir()
+        if os.name == "nt":
+            target = current.parent / "target"
+            target.mkdir()
+        else:
+            target = settings
         with linked_entry(current.parent / generation / "outside", target):
             result = subprocess.run(
                 [executable, directory, "verify"], capture_output=True, timeout=10

@@ -85,6 +85,12 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(cmake/Launcher.cmake)
 endif()
 
+if(WIN32)
+  set(NABBIT_THREADS -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(NABBIT_THREADS Threads::Threads m)
+endif()
+
 if(NABBIT_GAME_DIR)
   if(NABBIT_RUNTIME_TESTS)
     message(FATAL_ERROR "NABBIT_RUNTIME_TESTS must not be combined with a game directory")

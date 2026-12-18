@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,7 +19,7 @@ void rt_fatal_trace(void)
 }
 uint64_t plat_now_ns(void)
 {
-    return GetTickCount64() * UINT64_C(1000000);
+    return test_clock_ns();
 }
 Service *service_new(const char *name, ServiceHandler handler, void *state)
 {
@@ -79,17 +79,38 @@ static IpcResp transfer(Service *file, bool write, uint64_t offset, uint64_t siz
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
     CHECK(argc == 3 && _putenv_s("NABBIT_USER_DIR", argv[1]) == 0);
+#else
+    CHECK(argc == 3 && setenv("NABBIT_USER_DIR", argv[1], 1) == 0);
+#endif
     nabbit_profile_init();
-    CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, 0x10000, MEM_RESERVE | MEM_COMMIT,
-                       PAGE_READWRITE)
-          == (void *)(uintptr_t)GUEST_BASE);
+    CHECK(test_guest_memory(0x10000));
     uint8_t identity[0x48] = {1};
     identity[0x28] = 1;
     memcpy(identity + 16, nabbit_user_id, 16);
     IpcReq request = {.data = identity, .data_size = sizeof identity};
     Service *fs = nabbit_open_save(&request);
     CHECK(!nabbit_save_busy());
+    if (!strcmp(argv[2], "create")) {
+        CHECK(!call(fs, 2, NULL, 0, "/nested").result);
+        uint64_t create[] = {0, 4};
+        CHECK(!call(fs, 0, create, sizeof create, "/nested/data").result);
+        CHECK(call(fs, 0, create, sizeof create, "/nested/data").result == (2 | 2 << 9));
+        Service *file = open_file(fs, "/nested/data", 3);
+        uint64_t size = 42;
+        CHECK(!call(file, 3, &size, 8, NULL).result);
+        IpcResp response = call(file, 4, NULL, 0, NULL);
+        CHECK(!response.result && *(uint64_t *)response.data == 42);
+        CHECK(!call(file, 2, NULL, 0, NULL).result);
+        close_file(file);
+    } else {
+        CHECK(!call(fs, 7, NULL, 0, "/nested/data").result);
+        if (!strcmp(argv[2], "rollback")) {
+            CHECK(!call(fs, 1, NULL, 0, "/nested/data").result);
+            CHECK(!call(fs, 3, NULL, 0, "/nested").result);
+        }
+    }
     for (unsigned i = 0; i < 2; ++i) {
         const char *name = i ? "/two.dat" : "/one.dat";
         if (!strcmp(argv[2], "create")) {

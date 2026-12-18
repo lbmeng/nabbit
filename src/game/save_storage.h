@@ -6,8 +6,13 @@
 #include "host_files.h"
 #include "save_format.h"
 
+#ifdef _WIN32
 typedef HANDLE SaveHandle;
 typedef wchar_t SavePath[HOST_PATH_CAP];
+#else
+typedef int SaveHandle;
+typedef char SavePath[SAVE_PATH_CAP];
+#endif
 
 #define FS_ERROR(description) (2u | (description) << 9)
 

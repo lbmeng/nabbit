@@ -14,12 +14,6 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME game-lifter-register-pairs COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_lifter_register_pairs.py" "${GAME_BACKEND}")
-  add_executable(nabbit-save-tests tests/game_save_tests.c src/game/save.c src/game/save_${NABBIT_PLATFORM}.c src/game/active_profile.c)
-  target_include_directories(nabbit-save-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
-  target_link_libraries(nabbit-save-tests PRIVATE nabbit-host-files nabbit-profiles -Wl,-Bstatic winpthread -Wl,-Bdynamic)
-  add_test(NAME game-save-transactions COMMAND "${Python3_EXECUTABLE}" -B
-    "${CMAKE_SOURCE_DIR}/tests/test_game_save.py" "$<TARGET_FILE:nabbit-save-tests>")
-  set_tests_properties(game-save-transactions PROPERTIES TIMEOUT 30)
   add_test(NAME game-callback-discovery COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_a32_callbacks.py")
   add_test(NAME game-jump-tables COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_a32_jump_tables.py")
   add_executable(nabbit-kernel-tests tests/game_kernel_tests.c src/game/active_profile.c src/game/applet.c src/game/services.c src/game/mii.c src/game/language.c src/game/input.c
