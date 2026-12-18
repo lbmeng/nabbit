@@ -9,7 +9,9 @@ import time
 def run(executable, directory, marker, *, local=False, expected=0):
     env = dict(os.environ)
     env.pop("NABBIT_USER_DIR", None)
-    env["LOCALAPPDATA" if local else "NABBIT_USER_DIR"] = str(directory)
+    env[
+        ("LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME") if local else "NABBIT_USER_DIR"
+    ] = str(directory)
     result = subprocess.run([executable, marker], env=env, capture_output=True, timeout=10)
     assert result.returncode == expected, (result.returncode, result.stderr)
     return result
@@ -44,12 +46,16 @@ def main():
             [executable, "detached"],
             env=env,
             close_fds=True,
-            creationflags=subprocess.DETACHED_PROCESS,
+            creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+            stdout=subprocess.DEVNULL if os.name != "nt" else None,
             check=True,
             timeout=10,
         )
         content = (logs / "nabbit.log").read_text(encoding="utf-8")
-        assert "initial descriptors: -2 -2; console: 0" in content, content
+        if os.name == "nt":
+            assert "initial descriptors: -2 -2; console: 0" in content, content
+        else:
+            assert "initial descriptors: 1 2; console: 0" in content, content
         assert "stderr:detached\n" in content and "stdout:detached\n" in content
 
         # An active writer owns the directory; another process must not rotate it

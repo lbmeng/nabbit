@@ -8,3 +8,10 @@ target_link_libraries(nabbit-language-setting-tests PRIVATE nabbit-settings)
 add_test(NAME game-language-setting COMMAND "${Python3_EXECUTABLE}" -B
   "${CMAKE_SOURCE_DIR}/tests/test_game_language_setting.py" "$<TARGET_FILE:nabbit-language-setting-tests>")
 set_tests_properties(game-language-setting PROPERTIES TIMEOUT 30)
+
+add_executable(nabbit-log-tests WIN32 tests/game_log_tests.c src/game/log_${NABBIT_PLATFORM}.c)
+target_include_directories(nabbit-log-tests PRIVATE src/game)
+target_link_libraries(nabbit-log-tests PRIVATE nabbit-host-files)
+add_test(NAME game-run-logging COMMAND "${Python3_EXECUTABLE}" -B
+  "${CMAKE_SOURCE_DIR}/tests/test_game_log.py" "$<TARGET_FILE:nabbit-log-tests>")
+set_tests_properties(game-run-logging PROPERTIES TIMEOUT 30)
