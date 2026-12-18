@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 
+#ifdef _WIN32
 #include <windows.h>
 #define HOST_MISSING ERROR_NOT_FOUND
 #define HOST_INVALID ERROR_INVALID_PARAMETER
@@ -23,3 +24,26 @@ static inline bool host_failure(unsigned long code)
     SetLastError(code);
     return false;
 }
+#else
+#include <errno.h>
+#define HOST_MISSING ENODATA
+#define HOST_INVALID EINVAL
+#define HOST_SMALL ERANGE
+#define HOST_RETRY EAGAIN
+#define HOST_SCHEMA EPROTONOSUPPORT
+#define HOST_FORMAT EBADMSG
+#define HOST_TOO_LARGE EFBIG
+#define HOST_NO_MEMORY ENOMEM
+#define HOST_BAD_DATA EILSEQ
+#define HOST_FULL ENOSPC
+#define HOST_IO EIO
+static inline unsigned long host_error_code(void)
+{
+    return errno;
+}
+static inline bool host_failure(unsigned long code)
+{
+    errno = (int)code;
+    return false;
+}
+#endif

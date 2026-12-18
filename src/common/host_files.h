@@ -4,12 +4,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef _WIN32
 #include <windows.h>
 typedef wchar_t HostChar;
 typedef HANDLE HostFile;
 #define HOST_INVALID_FILE INVALID_HANDLE_VALUE
 #define HOST_WIDEN(text) L##text
 #define HOST_PATH(text) HOST_WIDEN(text)
+#else
+typedef char HostChar;
+typedef int HostFile;
+#define HOST_INVALID_FILE (-1)
+#define HOST_PATH(text) text
+#endif
 
 #define HOST_APP_DIR HOST_PATH("Nabbit")
 #define HOST_USER_DIR_ENV HOST_PATH("NABBIT_USER_DIR")
