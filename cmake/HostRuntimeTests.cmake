@@ -15,3 +15,10 @@ target_link_libraries(nabbit-log-tests PRIVATE nabbit-host-files)
 add_test(NAME game-run-logging COMMAND "${Python3_EXECUTABLE}" -B
   "${CMAKE_SOURCE_DIR}/tests/test_game_log.py" "$<TARGET_FILE:nabbit-log-tests>")
 set_tests_properties(game-run-logging PROPERTIES TIMEOUT 30)
+
+add_executable(nabbit-memory-tests tests/game_memory_${NABBIT_PLATFORM}_tests.c src/game/runtime_${NABBIT_PLATFORM}.c)
+target_include_directories(nabbit-memory-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+if(NOT WIN32)
+  target_link_libraries(nabbit-memory-tests PRIVATE Threads::Threads)
+endif()
+add_test(NAME game-${NABBIT_PLATFORM}-memory COMMAND nabbit-memory-tests)

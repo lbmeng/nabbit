@@ -97,5 +97,8 @@ endif()
 if(BUILD_TESTING AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
     (TARGET nabbit-game OR TARGET nabbit-runtime-check OR
      CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (MINGW AND LLVM_MINGW_ROOT)))
+  if(NOT TARGET nabbit-game AND NOT TARGET nabbit-runtime-check)
+    include(cmake/RuntimeFixtures.cmake)
+  endif()
   include(cmake/HostRuntimeTests.cmake)
 endif()

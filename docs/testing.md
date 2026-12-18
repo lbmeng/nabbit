@@ -71,7 +71,21 @@ ctest --test-dir build/runtime --no-tests=error --output-on-failure `
   --parallel 4 --output-junit Testing/Temporary/results.xml
 if ($LASTEXITCODE) { throw "Runtime tests failed" }
 python -B tests/check_probes.py build/runtime/Testing/Temporary/results.xml `
-  game-shader-gpu game-settings-gpu
+  game-windows-memory game-shader-gpu game-settings-gpu
+```
+
+### Memory checks
+
+For a [basic build](building.md#format-and-import-checks), add
+`--output-junit Testing/Temporary/results.xml` to the `build/tools` CTest
+command and check just the platform's memory test.
+
+```powershell
+python -B tests/check_probes.py build/tools/Testing/Temporary/results.xml game-windows-memory
+```
+
+```sh
+python3 -B tests/check_probes.py build/tools/Testing/Temporary/results.xml game-linux-memory
 ```
 
 ## AddressSanitizer probes

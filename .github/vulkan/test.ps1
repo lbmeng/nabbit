@@ -24,7 +24,7 @@ try {
     $drivers.SetValue($manifest, 0, [Microsoft.Win32.RegistryValueKind]::DWord)
     ctest --test-dir build/windows --no-tests=error --output-on-failure --parallel 4 --output-junit Testing/Temporary/results.xml
     if ($LASTEXITCODE) { throw "CTest failed with exit code $LASTEXITCODE" }
-    python -B tests/check_probes.py build/windows/Testing/Temporary/results.xml game-shader-gpu game-settings-gpu
+    python -B tests/check_probes.py build/windows/Testing/Temporary/results.xml game-shader-gpu game-settings-gpu game-windows-memory
     if ($LASTEXITCODE) { throw "A required Windows runtime probe did not pass" }
 } finally {
     $drivers.DeleteValue($manifest, $false)

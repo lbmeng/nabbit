@@ -32,7 +32,10 @@ jobs:
       - name: Build native helpers and tests
         run: cmake --build build/tools --parallel 4
       - name: Run format and import tests
-        run: ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
+        run: |
+          ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4 --output-junit Testing/Temporary/results.xml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tests/check_probes.py build/tools/Testing/Temporary/results.xml game-windows-memory
       - name: Retain failed test diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -100,7 +103,9 @@ jobs:
       - name: Build native helpers and tests
         run: xvfb-run -a cmake --build build/tools --parallel 4
       - name: Run format and import tests
-        run: xvfb-run -a ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4
+        run: |
+          xvfb-run -a ctest --test-dir build/tools --no-tests=error --output-on-failure --parallel 4 --output-junit Testing/Temporary/results.xml
+          python3 -B tests/check_probes.py build/tools/Testing/Temporary/results.xml game-linux-memory
       - name: Retain failed test diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

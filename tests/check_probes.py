@@ -16,6 +16,8 @@ PROBES = {
         "GPU readback verified presentation FXAA",
     ),
     "game-settings-gpu": ("Settings pages, capture prompt, resizing and dismissal passed",),
+    "game-linux-memory": ("Linux guest protections passed",),
+    "game-windows-memory": ("Windows guest protections passed",),
 }
 
 
