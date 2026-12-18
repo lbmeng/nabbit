@@ -77,7 +77,7 @@ def main():
                 assert (deep / "settings.ini").read_bytes() == b"schema=1\ngame.language=ja\n"
 
         env.pop("NABBIT_USER_DIR")
-        env["LOCALAPPDATA"] = str(root / "local")
+        env["LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"] = str(root / "local")
         default = root / "local/Nabbit"
         default.mkdir(parents=True)
         run("save", "de")

@@ -93,3 +93,9 @@ if(NABBIT_GAME_DIR)
 elseif(NABBIT_RUNTIME_TESTS)
   include(cmake/RomFreeRuntime.cmake)
 endif()
+
+if(BUILD_TESTING AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
+    (TARGET nabbit-game OR TARGET nabbit-runtime-check OR
+     CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (MINGW AND LLVM_MINGW_ROOT)))
+  include(cmake/HostRuntimeTests.cmake)
+endif()

@@ -55,7 +55,7 @@ int nabbit_language_resolve(const char *locale, uint32_t supported)
     char name[HOST_LOCALE_CAP] = {0};
     int language = -1, alternate = -1;
     if (locale && strlen(locale) < sizeof name) {
-        for (size_t i = 0; locale[i]; ++i) {
+        for (size_t i = 0; locale[i] && locale[i] != '.' && locale[i] != '@'; ++i) {
             unsigned char c = (unsigned char)locale[i];
             name[i] = c == '_' ? '-' : c >= 'A' && c <= 'Z' ? (char)(c + 'a' - 'A') : (char)c;
         }
@@ -108,7 +108,7 @@ void nabbit_language_init(uint32_t supported, const char *preference)
     const char *requested = preference && strcmp(preference, "auto") ? preference : system;
     language_mask = supported;
     active_language = nabbit_language_resolve(requested, supported);
-    fprintf(stderr, "[language] game=%s preference=%s Windows=%s supported=%#x\n",
+    fprintf(stderr, "[language] game=%s preference=%s system=%s supported=%#x\n",
             nabbit_language_code(), preference ? preference : "auto", system, supported);
 }
 

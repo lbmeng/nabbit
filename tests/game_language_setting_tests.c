@@ -1,4 +1,9 @@
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#include "host_files.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +30,7 @@ int main(int argc, char **argv)
     } else {
         char before[8];
         strcpy(before, nabbit_language_setting());
+#ifdef _WIN32
         HANDLE locked = INVALID_HANDLE_VALUE;
         if (!strcmp(argv[1], "locked")) {
             wchar_t path[2048];
@@ -33,12 +39,25 @@ int main(int argc, char **argv)
             wcscat(path, L"\\settings.ini");
             locked = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
             CHECK(locked != INVALID_HANDLE_VALUE);
+#else
+        int locked = -1;
+        if (!strcmp(argv[1], "locked")) {
+            char path[4096];
+            snprintf(path, sizeof path, "%s/settings.lock", getenv("NABBIT_USER_DIR"));
+            locked = host_lock_file(path, false);
+            CHECK(locked >= 0);
+#endif
         } else
             CHECK(!strcmp(argv[1], "invalid"));
         CHECK(!nabbit_language_setting_save(argv[2], 0x7fff));
         CHECK(!strcmp(nabbit_language_setting(), before));
+#ifdef _WIN32
         if (locked != INVALID_HANDLE_VALUE)
             CloseHandle(locked);
+#else
+        if (locked >= 0)
+            close(locked);
+#endif
     }
     return 0;
 }
