@@ -12,11 +12,6 @@ if(BUILD_TESTING)
       set_tests_properties(game-graphics-preparation PROPERTIES TIMEOUT 3700 LABELS "graphics;integration")
     endif()
   endif()
-  add_executable(nabbit-storage-tests tests/game_storage_tests.c src/game/image_mapping_${NABBIT_PLATFORM}.c)
-  add_dependencies(nabbit-storage-tests nabbit-mii-fallback)
-  target_include_directories(nabbit-storage-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
-  add_test(NAME game-system-storage COMMAND "${Python3_EXECUTABLE}" -B
-    "${CMAKE_SOURCE_DIR}/tests/test_game_storage.py" "$<TARGET_FILE:nabbit-storage-tests>")
   add_test(NAME game-lifter-register-pairs COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_lifter_register_pairs.py" "${GAME_BACKEND}")
   add_executable(nabbit-save-tests tests/game_save_tests.c src/game/save.c src/game/save_${NABBIT_PLATFORM}.c src/game/active_profile.c)

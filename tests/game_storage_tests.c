@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdlib.h>
 #include "ipc.h"
 
@@ -49,7 +49,7 @@ int main(int argc, char **argv)
     CHECK(argc == 2 || argc == 3);
     bool fallback = argc == 3;
     nabbit_image_directory = argv[1];
-    CHECK(VirtualAlloc(G2H(0), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == G2H(0));
+    CHECK(test_guest_memory(0x10000));
     Service fs = {.handler = filesystem};
     IpcResp response = call(&fs, 200, 0, 0);
     CHECK(response.nobjects == 1);

@@ -1,4 +1,4 @@
-"""Run the Windows storage checks with original minimal storage images."""
+"""Run the native storage checks with original minimal storage images."""
 
 from pathlib import Path
 import struct
