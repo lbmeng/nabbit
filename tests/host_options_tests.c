@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "host_error.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +19,7 @@ int main(int argc, char **argv)
     nabbit_options_load();
     if (argc > 1 && !strcmp(argv[1], "future")) {
         CHECK(nabbit_option_get(NABBIT_VOLUME) == 100);
-        CHECK(!nabbit_option_set(NABBIT_VOLUME, 10) && GetLastError() == ERROR_REVISION_MISMATCH);
+        CHECK(!nabbit_option_set(NABBIT_VOLUME, 10) && host_error_code() == HOST_SCHEMA);
         CHECK(nabbit_option_get(NABBIT_VOLUME) == 100);
         CHECK(!nabbit_audio_device_set("unavailable"));
         return 0;

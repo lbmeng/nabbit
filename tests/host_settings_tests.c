@@ -1,17 +1,21 @@
-#include <windows.h>
+#include "host_error.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "host_files.h"
 #include "settings.h"
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
-#define CHECK(test)                                                                        \
-    do {                                                                                   \
-        if (!(test)) {                                                                     \
-            fprintf(stderr, "line %d: %s (error %lu)\n", __LINE__, #test, GetLastError()); \
-            exit(1);                                                                       \
-        }                                                                                  \
+#define CHECK(test)                                                                           \
+    do {                                                                                      \
+        if (!(test)) {                                                                        \
+            fprintf(stderr, "line %d: %s (error %lu)\n", __LINE__, #test, host_error_code()); \
+            exit(1);                                                                          \
+        }                                                                                     \
     } while (0)
 
 int main(int argc, char **argv)
@@ -29,26 +33,32 @@ int main(int argc, char **argv)
         CHECK(!nabbit_user_subdirectory("screenshots", path, 1));
         CHECK(!strcmp(path, "unchanged"));
         CHECK(nabbit_user_subdirectory("screenshots", path, sizeof path));
+#ifdef _WIN32
         CHECK(strstr(path, "\\screenshots"));
         wchar_t wide[4096];
         CHECK(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 4096));
         CHECK(GetFileAttributesW(wide) & FILE_ATTRIBUTE_DIRECTORY);
+#else
+        struct stat st;
+        CHECK(strstr(path, "/screenshots") && !stat(path, &st) && S_ISDIR(st.st_mode));
+#endif
     } else if (!strcmp(argv[1], "get")) {
         CHECK(nabbit_settings_get(argv[2], value, sizeof value));
         CHECK(!strcmp(value, argv[3]));
     } else if (!strcmp(argv[1], "missing")) {
         CHECK(!nabbit_settings_get(argv[2], value, sizeof value));
-        CHECK(GetLastError() == strtoul(argv[3], NULL, 10));
+        CHECK(host_error_code() == strtoul(argv[3], NULL, 10));
         CHECK(!strcmp(value, "unchanged"));
     } else if (!strcmp(argv[1], "small")) {
         CHECK(!nabbit_settings_get(argv[2], value, 1));
-        CHECK(GetLastError() == ERROR_INSUFFICIENT_BUFFER);
+        CHECK(host_error_code() == HOST_SMALL);
         CHECK(!strcmp(value, "unchanged"));
     } else if (!strcmp(argv[1], "reject")) {
         CHECK(!nabbit_settings_set(argv[2], argv[3]));
         if (argc == 5)
-            CHECK(GetLastError() == strtoul(argv[4], NULL, 10));
+            CHECK(host_error_code() == strtoul(argv[4], NULL, 10));
     } else if (!strcmp(argv[1], "locked")) {
+#ifdef _WIN32
         wchar_t path[2048];
         CHECK(GetEnvironmentVariableW(L"NABBIT_USER_DIR", path, 1900));
         wcscat(path, L"\\settings.ini");
@@ -56,8 +66,17 @@ int main(int argc, char **argv)
             CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
         CHECK(file != INVALID_HANDLE_VALUE);
         CHECK(!nabbit_settings_set(argv[2], argv[3]));
-        CHECK(GetLastError() == ERROR_SHARING_VIOLATION || GetLastError() == ERROR_ACCESS_DENIED);
+        CHECK(host_error_code() == ERROR_SHARING_VIOLATION
+              || host_error_code() == ERROR_ACCESS_DENIED);
         CloseHandle(file);
+#else
+        char path[4096];
+        snprintf(path, sizeof path, "%s/settings.lock", getenv("NABBIT_USER_DIR"));
+        int fd = host_lock_file(path, false);
+        CHECK(fd >= 0);
+        CHECK(!nabbit_settings_set(argv[2], argv[3]) && errno == EWOULDBLOCK);
+        close(fd);
+#endif
     } else if (!strcmp(argv[1], "default")) {
         CHECK(nabbit_settings_set_default(argv[2], argv[3]));
     } else if (!strcmp(argv[1], "batch")) {
@@ -75,9 +94,9 @@ int main(int argc, char **argv)
         CHECK(nabbit_settings_get("batch.first", value, sizeof value) && !strcmp(value, "changed"));
         CHECK(nabbit_settings_get("batch.second", value, sizeof value) && !strcmp(value, "2"));
         CHECK(!nabbit_settings_compare_exchange("batch.first", "stale", "lost"));
-        CHECK(GetLastError() == ERROR_RETRY);
+        CHECK(host_error_code() == HOST_RETRY);
         CHECK(!nabbit_settings_compare_exchange("batch.first", NULL, "lost"));
-        CHECK(GetLastError() == ERROR_RETRY);
+        CHECK(host_error_code() == HOST_RETRY);
         CHECK(nabbit_settings_get("batch.first", value, sizeof value) && !strcmp(value, "changed"));
         CHECK(nabbit_settings_compare_exchange("batch.first", "changed", "new"));
         CHECK(nabbit_settings_compare_exchange("batch.absent", NULL, "initial"));

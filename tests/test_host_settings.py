@@ -1,5 +1,6 @@
 """Check atomic shared settings, schema validation and independent writers."""
 
+import errno
 import os
 from pathlib import Path
 import subprocess
@@ -17,7 +18,7 @@ def main():
         def run(*args):
             subprocess.run([executable, *args], env=env, check=True, timeout=10)
 
-        run("missing", "game.language", "1168")
+        run("missing", "game.language", "1168" if os.name == "nt" else str(errno.ENODATA))
         assert not user.exists(), "reading defaults created the user directory"
         run("set", "game.language", "zh-Hans")
         setting = user / "settings.ini"
@@ -47,7 +48,7 @@ def main():
             ("game.language", "x" * 1024),
             ("a" * 64, "x"),
         ):
-            run("reject", key, value, "87")
+            run("reject", key, value, "87" if os.name == "nt" else str(errno.EINVAL))
             assert setting.read_bytes() == before
         run("locked", "game.language", "ja")
         assert setting.read_bytes() == before
@@ -74,7 +75,7 @@ def main():
             run("reject", "game.language", "ja")
             assert setting.read_bytes() == content, "an invalid document was overwritten"
         setting.write_bytes(b"schema=2\n")
-        run("missing", "game.language", "1306")
+        run("missing", "game.language", "1306" if os.name == "nt" else str(errno.EPROTONOSUPPORT))
         setting.write_bytes(b"schema=1\n")
         workers = [
             subprocess.Popen([executable, "many", f"worker.{i}", ""], env=env) for i in range(8)
@@ -91,11 +92,22 @@ def main():
             run("get", f"worker.{i}", "23")
         assert not list(user.glob("*.tmp"))
         env.pop("NABBIT_USER_DIR")
-        env["LOCALAPPDATA"] = str(root / "default")
+        env["LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"] = str(root / "default")
         run("set", "game.language", "de")
         assert "Nabbit" in {path.name for path in (root / "default").iterdir()}
         assert (root / "default/Nabbit/settings.ini").is_file()
         run("get", "game.language", "de")
+        if os.name != "nt":
+            for label, value in (("unset", None), ("empty", ""), ("relative", "relative")):
+                home = root / label
+                env["HOME"] = str(home)
+                if value is None:
+                    env.pop("XDG_DATA_HOME", None)
+                else:
+                    env["XDG_DATA_HOME"] = value
+                run("set", "game.language", "ja")
+                assert (home / ".local/share/Nabbit/settings.ini").is_file()
+                run("get", "game.language", "ja")
     print("Shared settings, concurrent updates, Unicode paths and failed-write preservation passed")
 
 
