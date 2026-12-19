@@ -16,7 +16,7 @@ from nabbit_tools import i18n
 from nabbit_tools.bundle import Bundle, PATHS
 from nabbit_tools.bundle_build import package_source, stage_source
 from nabbit_tools.identity import PROFILE, profile_bytes
-from nabbit_tools.launcher import PrepareJob, Settings, installed_release, start_game
+from nabbit_tools.launcher import PrepareJob, Settings, installed_release, launcher_lock, start_game
 from nabbit_tools.preparation import atomic_json, file_digest, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from prepare_game import PRODUCT_FILES, product_inventory
@@ -216,6 +216,19 @@ class LauncherTests(unittest.TestCase):
         (destination / "source/tools/foreign.py").write_bytes(b"unexpected module")
         with self.assertRaisesRegex(PreparationError, "unexpected"):
             Bundle(destination).verify()
+
+    def test_single_launcher_per_user_directory(self):
+        with patch.dict(os.environ, NABBIT_USER_DIR=str(self.root / "玩家")):
+            with launcher_lock():
+                with self.assertRaises(PreparationError):
+                    launcher_lock()
+                with (
+                    patch.dict(os.environ, NABBIT_USER_DIR=str(self.root / "玩家2")),
+                    launcher_lock(),
+                ):
+                    pass
+            with launcher_lock():
+                pass
 
     def test_damage_and_inventory_escape_are_rejected(self):
         (self.package / "runtime/ninja.exe").write_bytes(b"damage")

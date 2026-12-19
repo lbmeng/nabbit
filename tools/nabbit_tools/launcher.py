@@ -14,7 +14,7 @@ import uuid
 
 from .host import CONFIG_LIBRARY, GAME
 from .i18n import tr
-from .preparation import atomic_json, installation_lock, read_json
+from .preparation import atomic_json, exclusive_lock, installation_lock, read_json
 from .process import Cancelled, CommandFailure, PreparationError, run_command
 from .releases import recover_activation, release_record
 
@@ -30,6 +30,10 @@ def user_directory():
     if not local:
         raise PreparationError(tr("no_local_app_data"))
     return Path(local).resolve() / "Nabbit"
+
+
+def launcher_lock():
+    return exclusive_lock(user_directory() / "launcher.lock", tr("already_running"))
 
 
 class Settings:

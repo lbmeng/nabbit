@@ -126,9 +126,12 @@ def file_digest(path, check_cancelled=lambda: None):
 
 
 def installation_lock(root, busy="Another preparation or release operation owns this directory"):
-    root = Path(root).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    lock = (root / "prepare.lock").open("a+b")
+    return exclusive_lock(Path(root).resolve() / "prepare.lock", busy)
+
+
+def exclusive_lock(path, busy):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = path.open("a+b")
     try:
         if os.name == "nt":
             import msvcrt

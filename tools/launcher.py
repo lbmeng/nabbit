@@ -20,6 +20,7 @@ from nabbit_tools.launcher import (
     PrepareJob,
     Settings,
     installed_release,
+    launcher_lock,
     start_game,
     user_directory,
 )
@@ -535,31 +536,16 @@ def main():
     ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
     root.withdraw()
-    lock = None
     try:
-        import msvcrt
-
-        user_directory().mkdir(parents=True, exist_ok=True)
-        lock = (user_directory() / "launcher.lock").open("a+b")
-        if not lock.seek(0, os.SEEK_END):
-            lock.write(b"\0")
-            lock.flush()
-        lock.seek(0)
-        try:
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            raise RuntimeError(tr("already_running")) from None
-        bundle = Bundle(Path(__file__).resolve().parents[2])
-        Launcher(root, bundle)
-        root.deiconify()
-        root.mainloop()
+        with launcher_lock():
+            bundle = Bundle(Path(__file__).resolve().parents[2])
+            Launcher(root, bundle)
+            root.deiconify()
+            root.mainloop()
         return 0
     except Exception as error:
         messagebox.showerror(tr("title"), str(error), parent=root)
         return 1
-    finally:
-        if lock:
-            lock.close()
 
 
 if __name__ == "__main__":
