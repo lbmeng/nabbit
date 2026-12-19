@@ -102,11 +102,6 @@ target_include_directories(nabbit-samplers-tests PRIVATE src/game "${GAME_BACKEN
 target_compile_options(nabbit-samplers-tests PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(nabbit-samplers-tests PRIVATE -Wl,--gc-sections)
 add_test(NAME game-sampler-lifetime COMMAND nabbit-samplers-tests)
-add_executable(nabbit-commands-tests tests/game_commands_tests.c src/game/graphics/commands.c
-  "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
-target_include_directories(nabbit-commands-tests PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
-target_link_libraries(nabbit-commands-tests PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
-add_test(NAME game-command-storage COMMAND nabbit-commands-tests)
 add_executable(nabbit-graphics-tests tests/game_graphics_tests.c "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
 target_include_directories(nabbit-graphics-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 add_test(NAME game-graphics-abi COMMAND nabbit-graphics-tests)

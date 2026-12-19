@@ -33,3 +33,10 @@ target_link_libraries(nabbit-save-tests PRIVATE nabbit-host-files nabbit-profile
 add_test(NAME game-save-transactions COMMAND "${Python3_EXECUTABLE}" -B
   "${CMAKE_SOURCE_DIR}/tests/test_game_save.py" "$<TARGET_FILE:nabbit-save-tests>")
 set_tests_properties(game-save-transactions PROPERTIES TIMEOUT 30)
+
+add_executable(nabbit-commands-tests tests/game_commands_tests.c src/game/graphics/commands.c
+  "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
+target_include_directories(nabbit-commands-tests PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+target_link_libraries(nabbit-commands-tests PRIVATE ${NABBIT_THREADS})
+add_test(NAME game-command-storage COMMAND nabbit-commands-tests)
+set_tests_properties(game-command-storage PROPERTIES TIMEOUT 30)

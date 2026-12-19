@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,16 +20,30 @@ void rt_fatal_trace(void)
 }
 
 enum { WORKERS = 4, RECORDS = 256, ROUNDS = 32, COMMAND_STRIDE = 0x80000 };
+#ifdef _WIN32
+typedef HANDLE Start;
+#else
+typedef pthread_barrier_t *Start;
+#endif
 typedef struct {
     NvnPool *pool;
-    HANDLE start;
+    Start start;
     unsigned id;
 } Worker;
 
+#ifdef _WIN32
 static DWORD WINAPI record_commands(void *argument)
 {
+#else
+static void *record_commands(void *argument)
+{
+#endif
     Worker *worker = argument;
+#ifdef _WIN32
     CHECK(WaitForSingleObject(worker->start, INFINITE) == WAIT_OBJECT_0);
+#else
+    pthread_barrier_wait(worker->start);
+#endif
     for (unsigned round = 0; round < ROUNDS; ++round) {
         for (unsigned i = 0; i < RECORDS; ++i) {
             uint64_t address = worker->pool->storage + worker->id * COMMAND_STRIDE + i * 8;
@@ -58,9 +72,10 @@ static void concurrent_storage(void)
     NvnPool recording = {.storage = 2 * COMMAND_STRIDE, .size = WORKERS * COMMAND_STRIDE};
     for (unsigned i = 0; i < RECORDS; ++i)
         nvn_command_write(&stable, stable.storage + i * 8, CMD_BARRIER, sizeof(CmdRec))->x[0] = i;
+    Worker workers[WORKERS];
+#ifdef _WIN32
     HANDLE start = CreateEventW(NULL, TRUE, FALSE, NULL), threads[WORKERS];
     CHECK(start != NULL);
-    Worker workers[WORKERS];
     for (unsigned i = 0; i < WORKERS; ++i) {
         workers[i] = (Worker){&recording, start, i};
         threads[i] = CreateThread(NULL, 0, record_commands, &workers[i], 0, NULL);
@@ -68,9 +83,23 @@ static void concurrent_storage(void)
     }
     CHECK(SetEvent(start));
     CHECK(WaitForMultipleObjects(WORKERS, threads, TRUE, 30000) == WAIT_OBJECT_0);
+#else
+    pthread_barrier_t start;
+    pthread_t threads[WORKERS];
+    CHECK(!pthread_barrier_init(&start, NULL, WORKERS));
+    for (unsigned i = 0; i < WORKERS; ++i) {
+        workers[i] = (Worker){&recording, &start, i};
+        CHECK(!pthread_create(&threads[i], NULL, record_commands, &workers[i]));
+    }
+    for (unsigned i = 0; i < WORKERS; ++i)
+        CHECK(!pthread_join(threads[i], NULL));
+    pthread_barrier_destroy(&start);
+#endif
     uint64_t tokens[WORKERS * RECORDS];
     for (unsigned worker = 0; worker < WORKERS; ++worker) {
+#ifdef _WIN32
         CHECK(CloseHandle(threads[worker]));
+#endif
         for (unsigned i = 0; i < RECORDS; ++i) {
             uint64_t address = recording.storage + worker * COMMAND_STRIDE + i * 8;
             CmdRec *record = nvn_command_read(address);
@@ -92,7 +121,9 @@ static void concurrent_storage(void)
     CHECK(nvn_command_read(reused.storage)->op == CMD_END);
     nvn_commands_release(&reused);
     nvn_commands_release(&stable);
+#ifdef _WIN32
     CHECK(CloseHandle(start));
+#endif
 }
 
 void guest_call(Cpu *cpu, uint32_t address)
@@ -106,9 +137,7 @@ void guest_call(Cpu *cpu, uint32_t address)
 
 int main(void)
 {
-    CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, (WORKERS + 2) * COMMAND_STRIDE,
-                       MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
-          == (void *)(uintptr_t)GUEST_BASE);
+    CHECK(test_guest_memory((WORKERS + 2) * COMMAND_STRIDE));
     Cpu cpu = {0};
     NvnPool pool = {.storage = 0x1000, .size = 0x1000};
     SET_HOST(0x100, &pool);
