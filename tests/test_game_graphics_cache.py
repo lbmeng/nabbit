@@ -39,7 +39,7 @@ class GraphicsCacheTests(unittest.TestCase):
         self.run_mode("roundtrip")
         holder = subprocess.Popen([EXECUTABLE, "hold"], cwd=self.root, stdout=subprocess.PIPE)
         try:
-            self.assertEqual(holder.stdout.readline(), b"ready\r\n")
+            self.assertEqual(holder.stdout.readline().rstrip(), b"ready")
             self.run_mode("readonly")
             self.run_mode("read")
         finally:

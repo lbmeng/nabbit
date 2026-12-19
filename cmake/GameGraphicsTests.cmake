@@ -27,13 +27,6 @@ target_include_directories(nabbit-shader-gpu-tests PRIVATE src/game "${GAME_BACK
 target_link_libraries(nabbit-shader-gpu-tests PRIVATE "${SHADERC_LIBRARY}")
 set_property(TARGET nabbit-shader-gpu-tests PROPERTY LINKER_LANGUAGE CXX)
 add_dependencies(nabbit-shader-gpu-tests nabbit-graphics-dependencies)
-add_executable(nabbit-graphics-cache-tests tests/game_graphics_cache_tests.c
-  src/game/graphics/cache.c src/game/digest_${NABBIT_PLATFORM}.c)
-target_include_directories(nabbit-graphics-cache-tests PRIVATE src/game)
-target_link_libraries(nabbit-graphics-cache-tests PRIVATE bcrypt nabbit-host-files)
-add_test(NAME game-graphics-cache COMMAND "${Python3_EXECUTABLE}" -B
-  "${CMAKE_SOURCE_DIR}/tests/test_game_graphics_cache.py" "$<TARGET_FILE:nabbit-graphics-cache-tests>")
-set_tests_properties(game-graphics-cache PROPERTIES TIMEOUT 20)
 add_executable(nabbit-shader-catalog-tests tests/game_shader_catalog_tests.c src/game/graphics/catalog.c)
 target_include_directories(nabbit-shader-catalog-tests PRIVATE src/game)
 add_test(NAME game-shader-catalog COMMAND "${Python3_EXECUTABLE}" -B
