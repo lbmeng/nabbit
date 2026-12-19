@@ -151,6 +151,12 @@ int main(void)
     char path[8192], next[8192];
     unsigned face;
     CHECK(desktop_device_font(0, path, sizeof path, &face) && *path);
+#ifdef _WIN32
+    CHECK(face == 0 && !desktop_device_font(1, path, sizeof path, &face));
+#else
+    CHECK(face == 2);
+    CHECK(desktop_device_font(1, path, sizeof path, &face) && face == 0);
+#endif
     CHECK(!desktop_device_font(0, path, 1, &face));
     CHECK(!desktop_device_font(2, path, sizeof path, &face));
     CHECK(!nabbit_screenshot_pending());
