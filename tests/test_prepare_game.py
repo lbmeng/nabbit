@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from nabbit_tools.host import GAME
+from nabbit_tools.host import COMPILERS, GAME, WINDOWS
 from nabbit_tools.preparation import Task, atomic_json, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_sdk import REQUIRED, source_identity
@@ -54,8 +54,9 @@ class WorkflowTests(unittest.TestCase):
         )
         compiler = self.root / "toolchain/bin"
         compiler.mkdir(parents=True)
-        for name in ("x86_64-w64-mingw32-clang.exe", "x86_64-w64-mingw32-clang++.exe"):
+        for name in COMPILERS:
             (compiler / name).write_bytes(b"synthetic compiler")
+            (compiler / name).chmod(0o755)
         for name in ("cmake.exe", "ninja.exe", "nstool.exe", "base.nsp", "update.nsp", "prod.keys"):
             (self.root / name).write_bytes(b"synthetic test input")
         self.request = {
@@ -200,12 +201,24 @@ class WorkflowTests(unittest.TestCase):
 
     def test_complete_workflow_reuses_and_recovers_damaged_outputs(self):
         first = self.prepare()
-        configure = self.commands[0]
-        toolchain = self.source / "cmake/toolchains/llvm-mingw.cmake"
-        self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", configure)
-        self.assertIn(f"-DLLVM_MINGW_ROOT={self.request['toolchain']}", configure)
-        self.assertIn("-DCMAKE_EXE_LINKER_FLAGS=-static", configure)
-        self.assertFalse(any(arg.startswith("-DCMAKE_SYSROOT=") for arg in configure))
+        if WINDOWS:
+            configure = self.commands[0]
+            toolchain = self.source / "cmake/toolchains/llvm-mingw.cmake"
+            self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", configure)
+            self.assertIn(f"-DLLVM_MINGW_ROOT={self.request['toolchain']}", configure)
+            self.assertIn("-DCMAKE_EXE_LINKER_FLAGS=-static", configure)
+            self.assertFalse(any(arg.startswith("-DCMAKE_SYSROOT=") for arg in configure))
+        else:
+            configure = self.commands[0]
+            drivers = Path(self.request["toolchain"]) / "bin"
+            self.assertIn(f"-DCMAKE_C_COMPILER={drivers / 'clang'}", configure)
+            self.assertIn(f"-DCMAKE_CXX_COMPILER={drivers / 'clang++'}", configure)
+            self.assertFalse(
+                any(
+                    arg.startswith(("-DCMAKE_TOOLCHAIN_FILE=", "-DLLVM_MINGW_ROOT="))
+                    for arg in configure
+                )
+            )
         self.assertTrue(first["graphics_prepared"])
         self.assertEqual(len(self.commands), 2)
         self.assertEqual(self.prepare(), first)
@@ -226,6 +239,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.commands), 4)
         self.assertEqual(read_json(self.workspace / "current-build.json"), repaired)
         self.assertEqual(read_json(self.workspace / "previous-build.json"), first)
+
+    @unittest.skipIf(WINDOWS, "Native Clang drivers")
+    def test_linux_preserves_compiler_driver_names_and_republishes_lost_mode(self):
+        root = Path(self.request["toolchain"])
+        (root / "bin/clang++").unlink()
+        (root / "bin/clang++").symlink_to("clang")
+        (root / "bin/unrelated").symlink_to("not-installed")
+        first = self.prepare()
+        self.assertIn(f"-DCMAKE_CXX_COMPILER={root / 'bin/clang++'}", self.commands[0])
+        self.assertFalse(any("mingw" in arg or "-static" in arg for arg in self.commands[0]))
+        binary = self.workspace / first["directory"] / GAME
+        self.assertTrue(binary.stat().st_mode & 0o100)
+        binary.chmod(0o644)
+        repaired = self.prepare()
+        self.assertNotEqual(repaired["directory"], first["directory"])
+        self.assertTrue((self.workspace / repaired["directory"] / GAME).stat().st_mode & 0o100)
+        self.assertEqual(len(self.commands), 2)
 
     def test_failed_rebuild_preserves_published_release(self):
         first = self.prepare()
@@ -415,14 +445,15 @@ class WorkflowTests(unittest.TestCase):
                 "source": source_identity(self.source),
                 "files": files,
                 "compiler_sha256": file_digest(
-                    Path(self.request["toolchain"]) / "bin/x86_64-w64-mingw32-clang.exe"
+                    Path(self.request["toolchain"]) / "bin" / COMPILERS[0]
                 ),
             },
         )
         request = dict(self.request, graphics_sdk=str(sdk))
         first = self.prepare(request)
         self.assertIn(f"-DNABBIT_GRAPHICS_SDK={sdk}", self.commands[0])
-        self.assertIn("-DNABBIT_FETCH_VULKAN_HEADERS=OFF", self.commands[0])
+        if WINDOWS:
+            self.assertIn("-DNABBIT_FETCH_VULKAN_HEADERS=OFF", self.commands[0])
         self.assertFalse(
             any(arg.startswith("-DNABBIT_GRAPHICS_DEPS_DIR=") for arg in self.commands[0])
         )

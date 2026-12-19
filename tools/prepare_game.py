@@ -11,7 +11,7 @@ import sys
 import time
 
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
-from nabbit_tools.host import DECODER, GAME
+from nabbit_tools.host import COMPILERS, DECODER, GAME, WINDOWS
 from nabbit_tools.preparation import Task, file_digest, fingerprint, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_preparation import prepare_graphics
@@ -44,6 +44,28 @@ PRODUCT_FILES = (
     "generated/mii_fallback.bin",
     "MHGURecomp-LICENSE.txt",
 )
+
+
+def compiler_options(source, root):
+    if WINDOWS:
+        return [
+            "-DCMAKE_EXE_LINKER_FLAGS=-static",
+            f"-DCMAKE_TOOLCHAIN_FILE={source / 'cmake/toolchains/llvm-mingw.cmake'}",
+            f"-DLLVM_MINGW_ROOT={root}",
+        ]
+    arguments = [
+        f"-DCMAKE_C_COMPILER={root / 'bin' / COMPILERS[0]}",
+        f"-DCMAKE_CXX_COMPILER={root / 'bin' / COMPILERS[1]}",
+    ]
+    if (root / "sysroot").is_dir():
+        arguments += [
+            f"-DCMAKE_SYSROOT={root / 'sysroot'}",
+            f"-DCMAKE_AR={root / 'bin/ar'}",
+            f"-DCMAKE_RANLIB={root / 'bin/ranlib'}",
+            "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld",
+            "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld",
+        ]
+    return arguments
 
 
 def request_paths(request):
@@ -94,9 +116,12 @@ def request_paths(request):
     jobs = request.get("jobs", min(8, os.cpu_count() or 1))
     if type(jobs) is not int or not 1 <= jobs <= 64:
         raise PreparationError("jobs must be an integer between 1 and 64")
-    for name in ("x86_64-w64-mingw32-clang.exe", "x86_64-w64-mingw32-clang++.exe"):
-        if not (paths["toolchain"] / "bin" / name).is_file():
-            raise PreparationError("toolchain must contain the Windows LLVM-MinGW compilers")
+    for name in COMPILERS:
+        compiler = paths["toolchain"] / "bin" / name
+        if not compiler.is_file() or (not WINDOWS and not os.access(compiler, os.X_OK)):
+            raise PreparationError(f"Missing or unusable compiler: {compiler}")
+    if not WINDOWS and ("graphics_deps" in paths or "vulkan_headers" in paths):
+        raise PreparationError("Linux builds use a graphics SDK or native system dependencies")
     if "vulkan_headers" in paths and not (paths["vulkan_headers"] / "vulkan/vulkan.h").is_file():
         raise PreparationError("vulkan_headers does not contain vulkan/vulkan.h")
     return paths, jobs
@@ -403,14 +428,22 @@ class Preparation:
         source = fingerprint(
             inventory(self.source_root, sorted(source_files), self.task, "check-source")
         )
-        toolchain = fingerprint(
-            inventory(
-                self.paths["toolchain"],
-                tree_files(self.paths["toolchain"] / "bin"),
-                self.task,
-                "check-toolchain",
+        root = self.paths["toolchain"]
+        if WINDOWS:
+            toolchain = fingerprint(
+                inventory(root, tree_files(root / "bin"), self.task, "check-toolchain")
             )
-        )
+        elif (root / "sysroot").is_dir():
+            toolchain = fingerprint(inventory(root, tree_files(root), self.task, "check-toolchain"))
+        else:
+            # A distribution Clang installation may live in /usr/bin and use
+            # symlinks. Hash just the two drivers and keep their invocation names.
+            toolchain = fingerprint(
+                {
+                    name: file_digest(root / "bin" / name, self.task.check_cancelled)
+                    for name in COMPILERS
+                }
+            )
         tools = {
             name: {"path": str(self.paths[name]), "sha256": file_digest(self.paths[name])}
             for name in ("cmake", "ninja")
@@ -452,7 +485,7 @@ class Preparation:
             identity["graphics_sdk"] = verify_sdk(
                 self.paths["graphics_sdk"],
                 self.source_root,
-                self.paths["toolchain"] / "bin/x86_64-w64-mingw32-clang.exe",
+                root / "bin" / COMPILERS[0],
                 self.task.check_cancelled,
             )
 
@@ -479,23 +512,19 @@ class Preparation:
                 "-DNABBIT_GAME_ASAN=OFF",
                 "-DCMAKE_C_FLAGS=",
                 "-DCMAKE_CXX_FLAGS=",
-                "-DCMAKE_EXE_LINKER_FLAGS=-static",
-                f"-DCMAKE_TOOLCHAIN_FILE={self.source_root / 'cmake/toolchains/llvm-mingw.cmake'}",
-                f"-DLLVM_MINGW_ROOT={self.paths['toolchain']}",
                 f"-DCMAKE_MAKE_PROGRAM={self.paths['ninja']}",
                 f"-DPython3_EXECUTABLE={sys.executable}",
                 f"-DNABBIT_GAME_DIR={game}",
             ]
-            if "graphics_sdk" in self.paths:
-                arguments += [
-                    f"-DNABBIT_GRAPHICS_SDK={self.paths['graphics_sdk']}",
-                    "-DNABBIT_FETCH_VULKAN_HEADERS=OFF",
-                ]
-            else:
+            arguments += compiler_options(self.source_root, root)
+            arguments.append(f"-DNABBIT_GRAPHICS_SDK={self.paths.get('graphics_sdk', '')}")
+            if WINDOWS and "graphics_sdk" in self.paths:
+                arguments.append("-DNABBIT_FETCH_VULKAN_HEADERS=OFF")
+            elif WINDOWS:
                 graphics = self.paths.get(
                     "graphics_deps", self.root / "dependencies" / toolchain[:16]
                 )
-                arguments += ["-DNABBIT_GRAPHICS_SDK=", f"-DNABBIT_GRAPHICS_DEPS_DIR={graphics}"]
+                arguments.append(f"-DNABBIT_GRAPHICS_DEPS_DIR={graphics}")
                 if "vulkan_headers" in self.paths:
                     arguments += [
                         "-DNABBIT_FETCH_VULKAN_HEADERS=OFF",
@@ -644,8 +673,8 @@ def main():
         print(json.dumps(event, ensure_ascii=False, allow_nan=False), flush=True)
 
     try:
-        if os.name != "nt":
-            raise PreparationError("Full game preparation currently requires Windows")
+        if not WINDOWS and sys.platform != "linux":
+            raise PreparationError("Full game preparation requires Windows or Linux")
         request = read_json(args.request)
         request_paths(request)
         with Task(args.workspace, notify) as task:
