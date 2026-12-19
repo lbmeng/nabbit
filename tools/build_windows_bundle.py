@@ -15,6 +15,7 @@ from nabbit_tools.bundle_build import (
     version,
 )
 from nabbit_tools.graphics_sdk import verify_sdk
+from nabbit_tools.host import WINDOWS_COMPILERS
 from nabbit_tools.process import PreparationError
 
 
@@ -43,7 +44,7 @@ def build(args):
         raise PreparationError("Unexpected CMake version")
     if version([args.ninja, "--version"]) != VERSIONS["ninja"]:
         raise PreparationError("Unexpected Ninja version")
-    compiler = args.toolchain / "bin/x86_64-w64-mingw32-clang.exe"
+    compiler = args.toolchain / "bin" / WINDOWS_COMPILERS[0]
     sdk_identity = verify_sdk(args.graphics_sdk, source, compiler)
     temporary = stage_source(args, source)
     runtime = temporary / "runtime"

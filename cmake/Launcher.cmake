@@ -5,21 +5,20 @@ if(WIN32)
   target_link_options(nabbit-config PRIVATE -static)
 
   add_executable(nabbit-launcher WIN32 src/launcher/bootstrap_windows.c)
-  set_target_properties(nabbit-launcher PROPERTIES OUTPUT_NAME "NabbitLauncher" C_STANDARD 11 C_STANDARD_REQUIRED ON)
   target_compile_definitions(nabbit-launcher PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_options(nabbit-launcher PRIVATE -static)
-  target_include_directories(nabbit-launcher PRIVATE src/common)
-  add_dependencies(nabbit-launcher nabbit-config)
 else()
   target_link_options(nabbit-config PRIVATE "LINKER:--exclude-libs,ALL")
+  add_executable(nabbit-launcher src/launcher/bootstrap_linux.c)
 endif()
+set_target_properties(nabbit-launcher PROPERTIES OUTPUT_NAME "NabbitLauncher" C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_include_directories(nabbit-launcher PRIVATE src/common)
+add_dependencies(nabbit-launcher nabbit-config)
 
 if(BUILD_TESTING)
-  if(TARGET nabbit-launcher)
-    add_test(NAME launcher-bootstrap COMMAND "${Python3_EXECUTABLE}" -B
-      "${CMAKE_SOURCE_DIR}/tests/test_${NABBIT_PLATFORM}_launcher_bootstrap.py" "$<TARGET_FILE:nabbit-launcher>")
-    set_tests_properties(launcher-bootstrap PROPERTIES TIMEOUT 90)
-  endif()
+  add_test(NAME launcher-bootstrap COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_${NABBIT_PLATFORM}_launcher_bootstrap.py" "$<TARGET_FILE:nabbit-launcher>")
+  set_tests_properties(launcher-bootstrap PROPERTIES TIMEOUT 90)
 
   if(WIN32 AND LLVM_MINGW_ROOT)
     set(config_inspector "${LLVM_MINGW_ROOT}/bin/llvm-readobj${LLVM_MINGW_HOST_SUFFIX}")

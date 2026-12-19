@@ -149,6 +149,7 @@ MESSAGES = {
     "imported_options": "Imported game directories do not use package options",
     "select_package": "Select a base game package and prod.keys",
     "firmware_keys": "Select prod.keys to import firmware resources",
+    "not_executable": "Launcher file is not executable: {name}",
     "no_local_app_data": "LOCALAPPDATA is unavailable",
     "incomplete_release": "No complete game release is available in this installation",
     "release_outside": "The installed release points outside its installation",

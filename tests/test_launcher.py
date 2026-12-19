@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from nabbit_tools.host import GAME
 from nabbit_tools import i18n
-from nabbit_tools.bundle import Bundle, PATHS
+from nabbit_tools.bundle import Bundle, PATHS, PROGRAMS
 from nabbit_tools.bundle_build import package_source, stage_source
 from nabbit_tools.identity import PROFILE, profile_bytes
 from nabbit_tools.launcher import (
@@ -166,19 +166,22 @@ class LauncherTests(unittest.TestCase):
             for name, value in PATHS.items()
             if name not in {"toolchain", "graphics_sdk", "source_root"}
         }
-        names.update(
-            (
-                "NabbitLauncher.exe",
-                "runtime/toolchain/bin/x86_64-w64-mingw32-clang.exe",
-                "runtime/graphics-sdk/graphics-sdk.json",
-                "source/CMakeLists.txt",
+        names.update(PROGRAMS, ("runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt"))
+        if os.name != "nt":
+            names.update(
+                (
+                    "runtime/tcltk/tcl8.6/init.tcl",
+                    "runtime/tcltk/tk8.6/tk.tcl",
+                    "runtime/toolchain/sysroot/usr/include/stdlib.h",
+                )
             )
-        )
         files = {}
         for name in names:
             path = self.package / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"synthetic package input")
+            if name in PROGRAMS:
+                path.chmod(0o755)
             files[name] = {"size": path.stat().st_size, "sha256": file_digest(path)}
         self.manifest = {"schema": 1, "version": "test", "files": files, "paths": PATHS}
         atomic_json(self.package / "bundle.json", self.manifest)
@@ -248,8 +251,14 @@ class LauncherTests(unittest.TestCase):
                 open_path(path)
                 launch.assert_called_once_with(["xdg-open", str(path)], start_new_session=True)
 
+    @unittest.skipIf(os.name == "nt", "Unix execute permission")
+    def test_detect_archive_that_lost_execute_permissions(self):
+        self.bundle.paths["ninja"].chmod(0o644)
+        with self.assertRaisesRegex(PreparationError, "executable"):
+            self.bundle.verify()
+
     def test_damage_and_inventory_escape_are_rejected(self):
-        (self.package / "runtime/ninja.exe").write_bytes(b"damage")
+        self.bundle.paths["ninja"].write_bytes(b"damage")
         with self.assertRaisesRegex(PreparationError, "damaged"):
             self.bundle.verify()
         for name in ("../outside", "C:/outside", "source/../outside", "source\\outside"):

@@ -140,6 +140,7 @@ MESSAGES = {
     "imported_options": "使用已导入目录时不能同时指定游戏包选项。",
     "select_package": "请选择游戏本体和 prod.keys。",
     "firmware_keys": "导入固件资源需要选择 prod.keys。",
+    "not_executable": "启动器文件无法执行：{name}",
     "no_local_app_data": "无法获取 LOCALAPPDATA 用户目录。",
     "incomplete_release": "安装目录中没有完整的可用版本。",
     "release_outside": "游戏版本路径超出了安装目录。",

@@ -12,3 +12,5 @@ MINGW_CC = "x86_64-w64-mingw32-clang"
 WINDOWS_COMPILERS = (MINGW_CC + ".exe", MINGW_CC + "++.exe")
 LINUX_COMPILERS = ("clang", "clang++")
 COMPILERS = WINDOWS_COMPILERS if WINDOWS else LINUX_COMPILERS
+LINUX_LINKER = "ld.lld"
+LINUX_ARCHIVE_TOOLS = ("ar", "ranlib")

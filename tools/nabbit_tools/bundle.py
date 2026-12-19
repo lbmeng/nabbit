@@ -1,27 +1,37 @@
 """Read and validate self-contained launcher packages."""
 
+import os
 from pathlib import Path, PurePosixPath
 import re
 
+from .host import COMPILERS, CONFIG_LIBRARY, EXE_SUFFIX, LINUX_ARCHIVE_TOOLS, LINUX_LINKER, WINDOWS
 from .i18n import tr
 from .preparation import file_digest, read_json
 from .process import PreparationError
 
 
-LAUNCHER = "NabbitLauncher.exe"
+LAUNCHER = "NabbitLauncher" + EXE_SUFFIX
 PATHS = {
-    "python": "runtime/python/python.exe",
-    "pythonw": "runtime/python/pythonw.exe",
-    "cmake": "runtime/cmake/bin/cmake.exe",
-    "ninja": "runtime/ninja.exe",
-    "nstool": "runtime/nstool.exe",
-    "settings": "runtime/nabbit-config.dll",
+    "python": "runtime/python/python.exe" if WINDOWS else "runtime/python/bin/python3",
+    "cmake": "runtime/cmake/bin/cmake" + EXE_SUFFIX,
+    "ninja": "runtime/ninja" + EXE_SUFFIX,
+    "nstool": "runtime/nstool" + EXE_SUFFIX,
+    "settings": CONFIG_LIBRARY,
     "worker": "source/tools/prepare_game.py",
     "launcher": "source/tools/launcher.py",
     "toolchain": "runtime/toolchain",
     "graphics_sdk": "runtime/graphics-sdk",
     "source_root": "source",
 }
+if WINDOWS:
+    PATHS["pythonw"] = "runtime/python/pythonw.exe"
+
+PROGRAMS = {LAUNCHER, *(PATHS[name] for name in ("python", "cmake", "ninja", "nstool"))}
+PROGRAMS.update(PATHS["toolchain"] + "/bin/" + name for name in COMPILERS)
+if not WINDOWS:
+    PROGRAMS.update(
+        PATHS["toolchain"] + "/bin/" + name for name in (LINUX_LINKER, *LINUX_ARCHIVE_TOOLS)
+    )
 
 
 def relative_path(root, name):
@@ -69,13 +79,16 @@ class Bundle:
             if key not in {"toolchain", "graphics_sdk", "source_root"}
         }
         required.update(
-            (
-                LAUNCHER,
-                "runtime/toolchain/bin/x86_64-w64-mingw32-clang.exe",
-                "runtime/graphics-sdk/graphics-sdk.json",
-                "source/CMakeLists.txt",
-            )
+            PROGRAMS, ("runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt")
         )
+        if not WINDOWS:
+            required.update(
+                (
+                    "runtime/tcltk/tcl8.6/init.tcl",
+                    "runtime/tcltk/tk8.6/tk.tcl",
+                    "runtime/toolchain/sysroot/usr/include/stdlib.h",
+                )
+            )
         if not required <= manifest["files"].keys():
             raise PreparationError(tr("missing_inputs"))
         for name, expected in manifest["files"].items():
@@ -98,6 +111,8 @@ class Bundle:
             or file_digest(path, check) != expected["sha256"]
         ):
             raise PreparationError(tr("damaged_file", name=name))
+        if not WINDOWS and name in PROGRAMS and not os.access(path, os.X_OK):
+            raise PreparationError(tr("not_executable", name=name))
         return path
 
     def verify(self, check=lambda: None, progress=lambda completed, total: None):
