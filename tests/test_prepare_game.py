@@ -10,7 +10,7 @@ from unittest.mock import patch
 from nabbit_tools.host import COMPILERS, GAME, WINDOWS
 from nabbit_tools.preparation import Task, atomic_json, read_json
 from nabbit_tools.process import Cancelled, PreparationError
-from nabbit_tools.graphics_sdk import REQUIRED, source_identity
+from nabbit_tools.graphics_sdk import ABI, HOST, REQUIRED, SOURCE_FILES, source_identity
 from nabbit_tools.preparation import file_digest
 from prepare_game import PRODUCT_FILES, Preparation, request_paths
 
@@ -430,18 +430,18 @@ class WorkflowTests(unittest.TestCase):
     def test_sdk_inputs_are_verified_and_forwarded_to_cmake(self):
         sdk = self.root / "graphics SDK"
         files = {}
-        for name in REQUIRED:
+        for name in REQUIRED[HOST]:
             path = sdk / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"synthetic SDK file")
             files[name] = {"size": path.stat().st_size, "sha256": file_digest(path)}
-        for name in ("GraphicsDependencies.cmake", "VulkanHeaders.cmake"):
+        for name in SOURCE_FILES[HOST]:
             (self.source / "cmake" / name).write_text("# Pinned test input\n", encoding="utf-8")
         atomic_json(
             sdk / "graphics-sdk.json",
             {
                 "schema": 1,
-                "abi": "x86_64-w64-mingw32-ucrt",
+                "abi": ABI[HOST],
                 "source": source_identity(self.source),
                 "files": files,
                 "compiler_sha256": file_digest(
@@ -458,7 +458,7 @@ class WorkflowTests(unittest.TestCase):
             any(arg.startswith("-DNABBIT_GRAPHICS_DEPS_DIR=") for arg in self.commands[0])
         )
         self.assertEqual(self.prepare(request), first)
-        (sdk / "lib/libshaderc_combined.a").write_bytes(b"damaged SDK")
+        (sdk / "include/shaderc/shaderc.h").write_bytes(b"damaged SDK")
         with self.assertRaisesRegex(PreparationError, "damaged"):
             self.prepare(request)
         self.assertEqual(read_json(self.workspace / "current-build.json"), first)

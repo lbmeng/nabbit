@@ -6,8 +6,9 @@ import shutil
 import subprocess
 import uuid
 
-from nabbit_tools.graphics_sdk import source_identity, verify_sdk
-from nabbit_tools.preparation import atomic_json, file_digest
+from nabbit_tools.graphics_sdk import write_manifest
+from nabbit_tools.host import EXE_SUFFIX, MINGW_CC
+from nabbit_tools.preparation import file_digest
 from nabbit_tools.process import PreparationError
 
 
@@ -26,9 +27,8 @@ def export(dependencies, headers, output, cmake, compiler, source):
         ),
         None,
     )
-    if not configured or file_digest(
-        Path(configured) / "bin/x86_64-w64-mingw32-clang.exe"
-    ) != file_digest(compiler):
+    driver = MINGW_CC + EXE_SUFFIX
+    if not configured or file_digest(Path(configured) / "bin" / driver) != file_digest(compiler):
         raise PreparationError("The export compiler does not match the dependency build")
     temporary = output.with_name(output.name + "." + uuid.uuid4().hex + ".tmp")
     temporary.mkdir(parents=True)
@@ -59,24 +59,7 @@ def export(dependencies, headers, output, cmake, compiler, source):
         shutil.copytree(headers / name, temporary / "include" / name)
     shutil.copytree(dependencies / "licenses", temporary / "licenses")
     shutil.copy2(headers.parent / "LICENSE.md", temporary / "licenses/Vulkan-Headers.txt")
-    files = {}
-    for path in sorted(temporary.rglob("*")):
-        if path.is_symlink() or path.resolve() != path:
-            raise PreparationError("SDK exports cannot contain links")
-        if path.is_file():
-            files[path.relative_to(temporary).as_posix()] = {
-                "size": path.stat().st_size,
-                "sha256": file_digest(path),
-            }
-    manifest = {
-        "schema": 1,
-        "abi": "x86_64-w64-mingw32-ucrt",
-        "source": source_identity(source),
-        "compiler_sha256": file_digest(compiler),
-        "files": files,
-    }
-    atomic_json(temporary / "graphics-sdk.json", manifest)
-    verify_sdk(temporary, source, compiler)
+    write_manifest(temporary, source, compiler, target="Windows")
     temporary.rename(output)
     print(f"Graphics SDK exported to {output}")
 

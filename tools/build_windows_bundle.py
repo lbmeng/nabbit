@@ -45,7 +45,7 @@ def build(args):
     if version([args.ninja, "--version"]) != VERSIONS["ninja"]:
         raise PreparationError("Unexpected Ninja version")
     compiler = args.toolchain / "bin" / WINDOWS_COMPILERS[0]
-    sdk_identity = verify_sdk(args.graphics_sdk, source, compiler)
+    sdk_identity = verify_sdk(args.graphics_sdk, source, compiler, target="Windows")
     temporary = stage_source(args, source)
     runtime = temporary / "runtime"
     copy_tree(args.python_home, runtime / "python")
