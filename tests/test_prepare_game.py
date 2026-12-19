@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from nabbit_tools.host import GAME
 from nabbit_tools.preparation import Task, atomic_json, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_sdk import REQUIRED, source_identity
@@ -156,6 +157,7 @@ class WorkflowTests(unittest.TestCase):
             target = build / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"synthetic runtime " + name.encode())
+        (build / GAME).chmod(0o755)
 
     def prepare(self, request=None):
         def notify(event):
@@ -213,7 +215,7 @@ class WorkflowTests(unittest.TestCase):
         built = Path(
             read_json(self.workspace / "prepare.json")["stages"]["compile"]["result"]["directory"]
         )
-        (built / "nabbit-game.exe").write_bytes(b"corrupt newer output")
+        (built / GAME).write_bytes(b"corrupt newer output")
         self.assertEqual(self.prepare(), first)
         self.assertEqual(len(self.commands), 4)
         (self.workspace / first["directory"] / "generated/romfs.bin").write_bytes(
@@ -233,13 +235,13 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(PreparationError, "compiler failure"):
             self.prepare()
         self.assertEqual((self.workspace / "current-build.json").read_bytes(), before)
-        self.assertTrue((self.workspace / first["directory"] / "nabbit-game.exe").is_file())
+        self.assertTrue((self.workspace / first["directory"] / GAME).is_file())
         self.fail_compile = False
         self.prepare()
 
     def test_cancel_before_publication_preserves_current_pointer(self):
         first = self.prepare()
-        (self.workspace / first["directory"] / "nabbit-game.exe").write_bytes(b"changed")
+        (self.workspace / first["directory"] / GAME).write_bytes(b"changed")
         self.cancel_publish = True
         with self.assertRaises(Cancelled):
             self.prepare()

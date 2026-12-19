@@ -9,6 +9,7 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from nabbit_tools.host import GAME
 from nabbit_tools import i18n
 from nabbit_tools.diagnostics import export_diagnostics
 from nabbit_tools.preparation import atomic_json
@@ -54,7 +55,7 @@ class DiagnosticTests(unittest.TestCase):
         atomic_json(
             self.workspace / "current-build.json",
             {
-                "files": {"nabbit-game.exe": {"sha256": "d" * 64}},
+                "files": {GAME: {"sha256": "d" * 64}},
                 "directory": "C:\\Private\\game",
                 "graphics": {
                     "runtime": "C:\\Private",

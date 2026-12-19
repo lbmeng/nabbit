@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 
+from .host import CONFIG_LIBRARY, GAME
 from .i18n import tr
 from .preparation import atomic_json, installation_lock, read_json
 from .process import Cancelled, CommandFailure, PreparationError, run_command
@@ -33,9 +34,7 @@ def user_directory():
 
 class Settings:
     def __init__(self, bundle):
-        path = bundle.verify_file(
-            "runtime/nabbit-config.dll" if os.name == "nt" else "runtime/nabbit-config.so"
-        )
+        path = bundle.verify_file(CONFIG_LIBRARY)
         self.api = ctypes.CDLL(str(path), use_last_error=True, use_errno=True)
         self.api.nabbit_setting_get.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t]
         self.api.nabbit_setting_get.restype = ctypes.c_bool
@@ -78,10 +77,11 @@ def start_game(workspace):
         release = installed_release(workspace, verify=True)
         environment = dict(os.environ, NABBIT_USER_DIR=str(user_directory()))
         return subprocess.Popen(
-            [str(Path(release["directory"]) / "nabbit-game.exe")],
+            [str(Path(release["directory"]) / GAME)],
             cwd=release["graphics"]["runtime"],
             env=environment,
-            creationflags=subprocess.CREATE_NO_WINDOW,
+            start_new_session=os.name != "nt",
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
 
 

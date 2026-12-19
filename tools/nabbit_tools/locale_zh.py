@@ -144,7 +144,6 @@ MESSAGES = {
     "incomplete_release": "安装目录中没有完整的可用版本。",
     "release_outside": "游戏版本路径超出了安装目录。",
     "release_damaged": "游戏文件已损坏，请重新准备游戏。",
-    "missing_program": "找不到已安装的游戏程序。",
     "space_required": "准备游戏至少需要 {required} GiB 可用空间，当前磁盘剩余 {free:.1f} GiB。",
     "preparation_cancelled": "已取消准备。",
     "outside_package": "请选择启动器目录以外的安装目录。",
@@ -214,4 +213,5 @@ MESSAGES = {
     "rollback_graphics_failed": "上一版本的图形准备失败，当前版本保持不变。",
     "close_before_rollback": "回滚前请先关闭从此安装目录启动的游戏。",
     "no_previous": "没有可供回滚的其他版本。",
+    "unusable_program": "找不到已安装的游戏程序或无法执行该程序。",
 }

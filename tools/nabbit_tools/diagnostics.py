@@ -10,6 +10,7 @@ import stat
 import tempfile
 import zipfile
 
+from .host import GAME
 from .i18n import tr
 from .preparation import read_json, shared_reader
 
@@ -138,7 +139,7 @@ def release_summary(workspace):
         if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}|[0-9a-f]{64}", value):
             result[key] = value
     files = data.get("files", {}) if isinstance(data, dict) else {}
-    executable = files.get("nabbit-game.exe", {}) if isinstance(files, dict) else {}
+    executable = files.get(GAME, {}) if isinstance(files, dict) else {}
     digest = executable.get("sha256") if isinstance(executable, dict) else None
     if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
         result["executable_sha256"] = digest

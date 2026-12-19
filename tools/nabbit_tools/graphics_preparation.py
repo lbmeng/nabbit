@@ -6,6 +6,7 @@ import re
 import time
 
 from collect_shaders import collect
+from .host import DECODER, GAME
 from .archive import use_yaz0_library
 from .preparation import file_digest, fingerprint, read_json
 from .process import PreparationError
@@ -62,7 +63,7 @@ def prepare_graphics(game, built, content, task):
         for name in ("archive.py", "shader_resources.py", "shader_catalog.py", "nso.py")
     ]
     build = Path(built["directory"])
-    decoder = build / "nabbit-yaz0.dll"
+    decoder = build / DECODER
     identity = {
         "game": content,
         "collector": {str(path.name): file_digest(path) for path in inputs},
@@ -143,7 +144,7 @@ def prepare_graphics(game, built, content, task):
 
         task.emit("log", stage="prepare-graphics", path=str(log_user / "logs/nabbit.log"))
         task.command(
-            [build / "nabbit-game.exe", "--prepare-graphics", catalog, report_path],
+            [build / GAME, "--prepare-graphics", catalog, report_path],
             cwd=runtime,
             env=environment,
             timeout=1800,
@@ -172,7 +173,7 @@ def prepare_graphics(game, built, content, task):
     # Recheck the active device and cached payloads on every explicit preparation request
     graphics = task.stage(
         "prepare-graphics",
-        {"exe": built["files"]["nabbit-game.exe"], "catalog": resource["sha256"]},
+        {"exe": built["files"][GAME], "catalog": resource["sha256"]},
         action,
         valid_graphics,
         reuse=False,

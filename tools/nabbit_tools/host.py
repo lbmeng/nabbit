@@ -1,0 +1,10 @@
+"""Native filenames shared by the launcher, preparation worker and releases."""
+
+import os
+
+WINDOWS = os.name == "nt"
+EXE_SUFFIX = ".exe" if WINDOWS else ""
+LIB_SUFFIX = ".dll" if WINDOWS else ".so"
+GAME = "nabbit-game" + EXE_SUFFIX
+DECODER = "nabbit-yaz0" + LIB_SUFFIX
+CONFIG_LIBRARY = "runtime/nabbit-config" + LIB_SUFFIX

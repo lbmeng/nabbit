@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import uuid
 
+from .host import GAME
 from .i18n import tr
 from .preparation import atomic_json, file_digest, installation_lock, read_json
 from .process import Cancelled, PreparationError, run_command
@@ -53,8 +54,10 @@ def release_record(workspace, result, verify=False, check=lambda: None):
 
     if verify and product_inventory(directory, Verification()) != result["files"]:
         raise PreparationError(tr("release_damaged"))
-    if not (directory / "nabbit-game.exe").is_file():
-        raise PreparationError(tr("missing_program"))
+    if not (directory / GAME).is_file() or (
+        os.name != "nt" and not os.access(directory / GAME, os.X_OK)
+    ):
+        raise PreparationError(tr("unusable_program"))
     return result
 
 
@@ -227,12 +230,7 @@ def prewarm_release(workspace, release, notify=lambda event: None, cancelled=lam
     # Older releases cannot retry report replacement while a Windows reader holds it
     notify({"type": "stage", "stage": "rollback-graphics", "status": "running"})
     run_command(
-        [
-            Path(release["directory"]) / "nabbit-game.exe",
-            "--prepare-graphics",
-            catalog,
-            report_path,
-        ],
+        [Path(release["directory"]) / GAME, "--prepare-graphics", catalog, report_path],
         cwd=graphics["runtime"],
         env=environment,
         timeout=1800,

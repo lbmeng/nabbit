@@ -153,7 +153,6 @@ MESSAGES = {
     "incomplete_release": "No complete game release is available in this installation",
     "release_outside": "The installed release points outside its installation",
     "release_damaged": "The installed game is damaged. Prepare it again.",
-    "missing_program": "The installed game executable is missing",
     "space_required": "Preparation needs at least {required} GiB of free space. This drive has {free:.1f} GiB.",
     "preparation_cancelled": "Preparation cancelled",
     "outside_package": "Choose an installation outside the launcher package",
@@ -223,4 +222,5 @@ MESSAGES = {
     "rollback_graphics_failed": "Rollback graphics preparation failed. The current release is unchanged.",
     "close_before_rollback": "Close games from this installation before rolling back",
     "no_previous": "There is no different previous release to restore",
+    "unusable_program": "The installed game executable is missing or cannot be run",
 }

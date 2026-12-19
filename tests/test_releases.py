@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from nabbit_tools.host import GAME
 from nabbit_tools.preparation import atomic_json, installation_lock, read_json, file_digest
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.releases import (
@@ -45,6 +46,7 @@ class ReleaseTests(unittest.TestCase):
             path = directory / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(name.encode())
+        (directory / GAME).chmod(0o755)
         return {
             "schema": 1,
             "directory": str(directory),

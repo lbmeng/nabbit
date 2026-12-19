@@ -4,17 +4,19 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 from string import Formatter
 import tempfile
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
+from nabbit_tools.host import GAME
 from nabbit_tools import i18n
 from nabbit_tools.bundle import Bundle, PATHS
 from nabbit_tools.bundle_build import package_source, stage_source
 from nabbit_tools.identity import PROFILE, profile_bytes
-from nabbit_tools.launcher import PrepareJob, Settings, installed_release
+from nabbit_tools.launcher import PrepareJob, Settings, installed_release, start_game
 from nabbit_tools.preparation import atomic_json, file_digest, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from prepare_game import PRODUCT_FILES, product_inventory
@@ -180,6 +182,7 @@ class LauncherTests(unittest.TestCase):
             path = self.release / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"synthetic game input")
+        (self.release / GAME).chmod(0o755)
         (self.workspace / "runtime").mkdir()
         self.active = {
             "schema": 1,
@@ -224,6 +227,35 @@ class LauncherTests(unittest.TestCase):
             atomic_json(self.package / "bundle.json", changed)
             with self.assertRaises(PreparationError):
                 Bundle(self.package)
+
+    def test_start_uses_verified_native_binary_and_runtime(self):
+        with (
+            patch("nabbit_tools.launcher.subprocess.Popen") as launch,
+            patch.dict(os.environ, NABBIT_USER_DIR=str(self.root / "玩家")),
+        ):
+            start_game(self.workspace)
+            self.assertEqual(launch.call_args.args[0], [str(self.release / GAME)])
+            self.assertEqual(launch.call_args.kwargs["cwd"], str(self.workspace / "runtime"))
+            self.assertEqual(
+                launch.call_args.kwargs["env"]["NABBIT_USER_DIR"], str(self.root / "玩家")
+            )
+
+    @unittest.skipIf(os.name == "nt", "Unix execute permission")
+    def test_start_rejects_lost_execute_permission(self):
+        (self.release / GAME).chmod(0o644)
+        with self.assertRaisesRegex(PreparationError, "executable"):
+            start_game(self.workspace)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux terminal sessions")
+    def test_game_does_not_share_the_launchers_controlling_terminal(self):
+        (self.release / GAME).write_text("#!/bin/sh\nexec /bin/sleep 30\n", encoding="ascii")
+        self.active["files"] = product_inventory(self.release)
+        atomic_json(self.workspace / "current-build.json", self.active)
+        with start_game(self.workspace) as child:
+            try:
+                self.assertEqual(os.getsid(child.pid), child.pid)
+            finally:
+                child.terminate()
 
     def test_moved_installation_accepts_relative_and_legacy_records(self):
         moved = self.workspace.rename(self.root / "moved installation")

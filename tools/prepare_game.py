@@ -1,4 +1,4 @@
-"""Prepare an isolated Windows game build and publish a verified local release."""
+"""Prepare a native game build and publish a verified local release."""
 
 import argparse
 import json
@@ -11,6 +11,7 @@ import sys
 import time
 
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
+from nabbit_tools.host import DECODER, GAME
 from nabbit_tools.preparation import Task, file_digest, fingerprint, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_preparation import prepare_graphics
@@ -35,8 +36,8 @@ FIELDS = {
     "graphics_sdk",
 }
 PRODUCT_FILES = (
-    "nabbit-game.exe",
-    "nabbit-yaz0.dll",
+    GAME,
+    DECODER,
     "generated/main.bin",
     "generated/sdk.bin",
     "generated/romfs.bin",
@@ -217,6 +218,10 @@ def product_inventory(directory, task=None, *, include_system=True):
         paths += tree_files(system)
     if any(not path.is_file() or not path.stat().st_size for path in paths):
         raise PreparationError("The build is missing required runtime files")
+    if os.name != "nt" and not os.access(directory / GAME, os.X_OK):
+        raise PreparationError(
+            "The game binary is not executable; check permissions and mount options"
+        )
     return inventory(directory, sorted(paths), task, "check-build")
 
 
@@ -580,6 +585,8 @@ class Preparation:
                     while block := reader.read(4 * 1024 * 1024):
                         self.task.check_cancelled()
                         writer.write(block)
+                    if os.name != "nt" and name == GAME:
+                        os.fchmod(writer.fileno(), 0o755)
                     writer.flush()
                     os.fsync(writer.fileno())
             return {"directory": str(destination), "files": files}
