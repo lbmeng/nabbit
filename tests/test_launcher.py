@@ -16,7 +16,14 @@ from nabbit_tools import i18n
 from nabbit_tools.bundle import Bundle, PATHS
 from nabbit_tools.bundle_build import package_source, stage_source
 from nabbit_tools.identity import PROFILE, profile_bytes
-from nabbit_tools.launcher import PrepareJob, Settings, installed_release, launcher_lock, start_game
+from nabbit_tools.launcher import (
+    PrepareJob,
+    Settings,
+    installed_release,
+    launcher_lock,
+    open_path,
+    start_game,
+)
 from nabbit_tools.preparation import atomic_json, file_digest, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from prepare_game import PRODUCT_FILES, product_inventory
@@ -229,6 +236,17 @@ class LauncherTests(unittest.TestCase):
                     pass
             with launcher_lock():
                 pass
+
+    def test_desktop_opener_preserves_path_as_one_argument(self):
+        path = self.root / "准备日志 & 游戏.log"
+        if os.name == "nt":
+            with patch("os.startfile") as launch:
+                open_path(path)
+                launch.assert_called_once_with(path)
+        else:
+            with patch("nabbit_tools.launcher.subprocess.Popen") as launch:
+                open_path(path)
+                launch.assert_called_once_with(["xdg-open", str(path)], start_new_session=True)
 
     def test_damage_and_inventory_escape_are_rejected(self):
         (self.package / "runtime/ninja.exe").write_bytes(b"damage")

@@ -36,6 +36,13 @@ def launcher_lock():
     return exclusive_lock(user_directory() / "launcher.lock", tr("already_running"))
 
 
+def open_path(path):
+    if os.name == "nt":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["xdg-open", str(Path(path).resolve())], start_new_session=True)
+
+
 class Settings:
     def __init__(self, bundle):
         path = bundle.verify_file(CONFIG_LIBRARY)

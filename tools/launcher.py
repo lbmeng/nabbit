@@ -1,4 +1,4 @@
-"""Windows launcher for a self-contained Nabbit package."""
+"""Desktop launcher for a self-contained Nabbit package."""
 
 import ctypes
 from datetime import datetime
@@ -21,6 +21,7 @@ from nabbit_tools.launcher import (
     Settings,
     installed_release,
     launcher_lock,
+    open_path,
     start_game,
     user_directory,
 )
@@ -74,11 +75,13 @@ class Launcher:
         style = ttk.Style(root)
         if "vista" in style.theme_names():
             style.theme_use("vista")
-        if i18n.LANGUAGE == "zh":
+        if os.name == "nt" and i18n.LANGUAGE == "zh":
             root.option_add("*Font", "{Microsoft YaHei UI} 10")
         body = ttk.Frame(root, padding=20)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text="Nabbit", font=("Segoe UI", 22, "bold")).pack(anchor="w")
+        ttk.Label(
+            body, text="Nabbit", font=("Segoe UI" if os.name == "nt" else "sans", 22, "bold")
+        ).pack(anchor="w")
         ttk.Label(body, text=tr("welcome")).pack(anchor="w", pady=(2, 14))
         self.values = {}
         inputs = ttk.LabelFrame(body, text=tr("input_locations"), padding=12)
@@ -199,7 +202,13 @@ class Launcher:
         ttk.Label(body, textvariable=self.status, wraplength=760).pack(anchor="w")
         self.progress = ttk.Progressbar(body, mode="determinate", maximum=100)
         self.progress.pack(fill="x", pady=(8, 12))
-        self.detail = tk.Text(body, height=9, wrap="word", state="disabled", font=("Consolas", 9))
+        self.detail = tk.Text(
+            body,
+            height=9,
+            wrap="word",
+            state="disabled",
+            font=("Consolas", 9) if os.name == "nt" else "TkFixedFont",
+        )
         self.detail.pack(fill="both", expand=True)
         self.update_mode()
         self.refresh_install()
@@ -511,14 +520,14 @@ class Launcher:
     def open_directory(self, directory):
         try:
             directory.mkdir(parents=True, exist_ok=True)
-            os.startfile(directory)
+            open_path(directory)
         except Exception as error:
             self.error(error)
 
     def open_task_log(self):
         try:
             if self.log_path and self.log_path.is_file():
-                os.startfile(self.log_path)
+                open_path(self.log_path)
             else:
                 self.open_directory(self.workspace() / "logs")
         except Exception as error:
@@ -533,7 +542,8 @@ class Launcher:
 
 
 def main():
-    ctypes.windll.user32.SetProcessDPIAware()
+    if os.name == "nt":
+        ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
     root.withdraw()
     try:
