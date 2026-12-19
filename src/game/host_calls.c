@@ -27,12 +27,20 @@ uint32_t hle_alloc(uint32_t size)
     return address;
 }
 
+#ifdef __linux__
+extern const HleImplEntry __start_hle_impls[], __stop_hle_impls[];
+#else
 __attribute__((section(".hle$a"), used)) static const HleImplEntry first[1];
 __attribute__((section(".hle$z"), used)) static const HleImplEntry last[1];
+#endif
 
 static HostFn lookup_host(const char *name)
 {
+#ifdef __linux__
+    const HleImplEntry *begin = __start_hle_impls, *end = __stop_hle_impls;
+#else
     const HleImplEntry *begin = first, *end = last;
+#endif
     __asm__("" : "+r"(begin), "+r"(end));
     for (const HleImplEntry *entry = begin; entry < end; ++entry)
         if (entry->name && !strcmp(entry->name, name))

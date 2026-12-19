@@ -50,3 +50,8 @@ if(NABBIT_CRYPTO)
     "${CMAKE_SOURCE_DIR}/tests/test_game_graphics_cache.py" "$<TARGET_FILE:nabbit-graphics-cache-tests>")
   set_tests_properties(game-graphics-cache PROPERTIES TIMEOUT 20)
 endif()
+
+add_executable(nabbit-host-calls-tests tests/game_host_calls_tests.c src/game/host_calls.c)
+target_include_directories(nabbit-host-calls-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
+target_link_libraries(nabbit-host-calls-tests PRIVATE ${NABBIT_THREADS})
+add_test(NAME game-host-calls COMMAND nabbit-host-calls-tests)
