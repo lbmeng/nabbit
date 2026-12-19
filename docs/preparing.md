@@ -178,6 +178,14 @@ try {
 }
 ```
 
+### Linux (Bash)
+
+```sh
+python3 -B tools/collect_shaders.py --game "$PWD/build/import" \
+  --decoder "$PWD/build/game/nabbit-yaz0.so" --output "$PWD/build/game/catalog.bin"
+(cd build/game && ./nabbit-game --prepare-graphics catalog.bin progress.json)
+```
+
 ### Reading the result
 
 The worker translates resource programs, creates baseline graphics and

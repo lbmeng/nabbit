@@ -63,7 +63,7 @@ The default Windows data directory is `%LOCALAPPDATA%/Nabbit`.
 Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
 to use an existing data directory or copy the files with the game closed.
 
-- [Windows builds and cross-compilation](docs/building.md)
+- [Windows and Linux builds and cross-compilation](docs/building.md)
 - [Packaging the offline launcher](docs/releasing.md)
 - [Local game preparation and recovery](docs/preparing.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)

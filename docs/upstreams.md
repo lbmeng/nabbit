@@ -60,6 +60,10 @@ fetch Khronos Vulkan-Headers `v1.3.290` at revision
 `b379292b2ab6df5771ba9870d53cf8b2c9295daf`. The headers supply API
 declarations under their `LICENSE.md`. Execution uses the host driver.
 
+Native Linux builds can use the distribution's SDL3, shaderc and Vulkan
+development packages. See [the build requirements](building.md#prerequisites)
+for the libraries and headers used on Ubuntu.
+
 ## Ryujinx adaptations
 
 The game adapts the audio Delay effect and both default and random Mii generation.
@@ -75,7 +79,7 @@ core and Vulkan backend from [local sources](../third_party/imgui/UPSTREAM.json)
 Nabbit handles SDL input and builds the panel on the window thread.
 The renderer consumes its draw lists on the existing Vulkan queue.
 The embedded [Noto Sans CJK SC subsets](../third_party/noto/README.md)
-cover the fixed labels in the panel. The game ships the licenses in
+cover the fixed labels on both desktops. The game ships the licenses in
 `licenses/DearImGui.txt` and `licenses/NotoSansCJK.txt`.
 
 ## Import backend

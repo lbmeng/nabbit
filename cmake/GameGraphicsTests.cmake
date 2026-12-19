@@ -1,6 +1,6 @@
 add_executable(nabbit-shader-wait-tests tests/game_shader_wait_tests.c src/game/graphics/shader_wait.c)
 target_include_directories(nabbit-shader-wait-tests PRIVATE src/game)
-target_link_libraries(nabbit-shader-wait-tests PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+target_link_libraries(nabbit-shader-wait-tests PRIVATE ${NABBIT_THREADS})
 add_test(NAME game-shader-wait COMMAND nabbit-shader-wait-tests)
 set_tests_properties(game-shader-wait PROPERTIES TIMEOUT 10)
 add_executable(nabbit-shader-translation-tests tests/game_shader_translation_tests.c
@@ -35,7 +35,7 @@ set_tests_properties(game-shader-catalog PROPERTIES TIMEOUT 15)
 add_library(nabbit-settings-fixture STATIC
   ${NABBIT_DESKTOP_SOURCES} src/game/language.c src/game/language_setting.c)
 target_include_directories(nabbit-settings-fixture PUBLIC src/game)
-target_link_libraries(nabbit-settings-fixture PUBLIC nabbit-settings-panel SDL3::SDL3-static nabbit-options nabbit-pause shell32 gdi32)
+target_link_libraries(nabbit-settings-fixture PUBLIC nabbit-settings-panel ${NABBIT_SDL} nabbit-options nabbit-pause ${NABBIT_UI_LIBRARIES})
 add_executable(nabbit-settings-ui-tests tests/game_settings_ui_tests.c)
 target_link_libraries(nabbit-settings-ui-tests PRIVATE nabbit-settings-fixture)
 add_test(NAME game-settings-ui COMMAND "${Python3_EXECUTABLE}" -B
@@ -66,13 +66,13 @@ target_include_directories(nabbit-spirv-tests PRIVATE "${GAME_BACKEND}/runtime/n
 add_test(NAME game-fragment-termination COMMAND nabbit-spirv-tests)
 add_executable(nabbit-gamepad-tests tests/game_gamepad_tests.c src/game/graphics/gamepad.c src/game/graphics/controls.c)
 target_include_directories(nabbit-gamepad-tests PRIVATE src/game)
-target_link_libraries(nabbit-gamepad-tests PRIVATE SDL3::SDL3-static nabbit-options)
+target_link_libraries(nabbit-gamepad-tests PRIVATE ${NABBIT_SDL} nabbit-options)
 add_test(NAME game-sdl-gamepad COMMAND "${Python3_EXECUTABLE}" -B
   "${CMAKE_SOURCE_DIR}/tests/run_isolated_sdl_test.py" "$<TARGET_FILE:nabbit-gamepad-tests>")
 set_tests_properties(game-sdl-gamepad PROPERTIES TIMEOUT 15)
 add_executable(nabbit-controls-tests tests/game_controls_tests.c src/game/graphics/controls.c)
 target_include_directories(nabbit-controls-tests PRIVATE src/game)
-target_link_libraries(nabbit-controls-tests PRIVATE SDL3::SDL3-static nabbit-settings)
+target_link_libraries(nabbit-controls-tests PRIVATE ${NABBIT_SDL} nabbit-settings)
 add_test(NAME game-default-controls COMMAND "${Python3_EXECUTABLE}" -B
   "${CMAKE_SOURCE_DIR}/tests/run_isolated_sdl_test.py" "$<TARGET_FILE:nabbit-controls-tests>")
 add_executable(nabbit-pacing-tests tests/game_pacing_tests.c)
@@ -88,12 +88,13 @@ add_executable(nabbit-textures-tests tests/game_texture_lifetime_tests.c
   "${GAME_BACKEND}/runtime/nvn/nvn_args.c" "${GAME_BACKEND}/runtime/nvn/tegra.c"
   "${GAME_BACKEND}/runtime/nvn/formats.c")
 target_include_directories(nabbit-textures-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
-target_link_libraries(nabbit-textures-tests PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+target_link_libraries(nabbit-textures-tests PRIVATE ${NABBIT_THREADS})
 add_test(NAME game-texture-lifetime COMMAND nabbit-textures-tests)
 add_executable(nabbit-samplers-tests tests/game_samplers_tests.c "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
 target_include_directories(nabbit-samplers-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-samplers-tests PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(nabbit-samplers-tests PRIVATE -Wl,--gc-sections)
+target_link_libraries(nabbit-samplers-tests PRIVATE ${NABBIT_THREADS})
 add_test(NAME game-sampler-lifetime COMMAND nabbit-samplers-tests)
 add_executable(nabbit-graphics-tests tests/game_graphics_tests.c "${GAME_BACKEND}/runtime/nvn/nvn_args.c")
 target_include_directories(nabbit-graphics-tests PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")

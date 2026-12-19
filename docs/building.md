@@ -22,6 +22,7 @@ installation directly from your checkout.
 
 Install Git, CMake 3.24 or later, Ninja, Python 3.10 or later and a toolchain
 with C++20 support. The Windows graphics subproject requires CMake 3.25 or later.
+The game needs a working display and a Vulkan 1.1 or newer device.
 
 ### Windows
 
@@ -64,6 +65,9 @@ python3 -m pip install cryptography==46.0.5
 export CC=clang-21 CXX=clang++-21
 ```
 
+The basic tests also work with GCC. To build runtime or game targets,
+use 64-bit Clang and install the SDL3, shaderc, Vulkan, Pango/Cairo and
+OpenSSL development packages, along with Python capstone and lz4.
 The profile dialog test needs Tk and a display. For a headless build,
 prefix the configure, build and test commands with `xvfb-run -a`.
 
@@ -279,6 +283,13 @@ defaults to the system loader. Set it to the absolute path of another
 Windows loader or pass `"-DNABBIT_VULKAN_LOADER="` for a driver-free
 build. Without a loader CMake compiles the shader probe but omits GPU
 execution tests. This mode is incompatible with `NABBIT_REQUIRE_GPU_TESTS=ON`.
+
+### Linux
+
+The native build uses shared SDL3 and shaderc, Pango/Cairo, OpenSSL 3,
+POSIX threads and the desktop Vulkan loader. Use a real display session
+and a supported GPU for game and performance checks. Xvfb and a software
+driver can exercise the offscreen tests.
 
 ### Relocatable graphics SDK
 

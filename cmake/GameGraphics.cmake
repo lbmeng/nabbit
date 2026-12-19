@@ -1,4 +1,10 @@
-include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
+if(WIN32)
+  include("${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake")
+  set(NABBIT_SDL SDL3::SDL3-static)
+  set(NABBIT_UI_LIBRARIES shell32 gdi32)
+else()
+  include("${CMAKE_SOURCE_DIR}/cmake/LinuxGraphics.cmake")
+endif()
 
 add_library(nabbit-imgui STATIC
   third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
@@ -10,7 +16,7 @@ target_compile_definitions(nabbit-imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_
 
 add_library(nabbit-settings-panel STATIC src/game/graphics/settings_panel.cpp src/game/graphics/settings_art.cpp)
 target_include_directories(nabbit-settings-panel PRIVATE third_party/noto)
-target_link_libraries(nabbit-settings-panel PRIVATE nabbit-imgui SDL3::SDL3-static)
+target_link_libraries(nabbit-settings-panel PRIVATE nabbit-imgui ${NABBIT_SDL})
 add_dependencies(nabbit-settings-panel nabbit-graphics-dependencies)
 
 set(NABBIT_DESKTOP_SOURCES
@@ -43,23 +49,30 @@ add_library(nabbit-game-graphics OBJECT
   src/game/host_calls.c
   ${GAME_GRAPHICS_SOURCES})
 target_include_directories(nabbit-game-graphics PRIVATE src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}"
-  "${NABBIT_VULKAN_INCLUDE_DIR}" "${NABBIT_SHADERC_INCLUDE}" "${GAME_BACKEND}/third_party/vk_mem_alloc")
-target_compile_definitions(nabbit-game-graphics PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  "${NABBIT_VULKAN_INCLUDE_DIR}" "${NABBIT_SHADERC_INCLUDE}")
+target_include_directories(nabbit-game-graphics SYSTEM PRIVATE "${GAME_BACKEND}/third_party/vk_mem_alloc")
+if(WIN32)
+  target_compile_definitions(nabbit-game-graphics PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
 get_target_property(NABBIT_RENDERER_SOURCES nabbit-game-graphics SOURCES)
 include("${CMAKE_SOURCE_DIR}/cmake/ShaderIdentity.cmake")
 target_compile_definitions(nabbit-game-graphics PRIVATE "SHADER_ID=\"${NABBIT_SHADER_ID}\"")
 target_compile_options(nabbit-game-graphics PRIVATE -O2 -fno-strict-aliasing -ffp-contract=off)
-target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files nabbit-imgui SDL3::SDL3-static nabbit-options)
+target_link_libraries(nabbit-game-graphics PRIVATE nabbit-host-files nabbit-imgui ${NABBIT_SDL} ${NABBIT_UI_LIBRARIES} ${NABBIT_CRYPTO} nabbit-options)
 add_dependencies(nabbit-game-graphics nabbit-graphics-dependencies)
 if(TARGET nabbit-game)
   add_dependencies(nabbit-game nabbit-game-vulkan-import)
   target_sources(nabbit-game PRIVATE $<TARGET_OBJECTS:nabbit-game-graphics>)
-  target_link_libraries(nabbit-game PRIVATE nabbit-settings-panel nabbit-imgui "$<LINK_ONLY:SDL3::SDL3-static>" "${SHADERC_LIBRARY}"
-    "${GAME_VULKAN_IMPORT}" shell32 gdi32)
+  target_link_libraries(nabbit-game PRIVATE nabbit-settings-panel nabbit-imgui "$<LINK_ONLY:${NABBIT_SDL}>" "${SHADERC_LIBRARY}"
+    "${GAME_VULKAN_IMPORT}" ${NABBIT_UI_LIBRARIES})
   set_property(TARGET nabbit-game PROPERTY LINKER_LANGUAGE CXX)
+  if(NABBIT_GRAPHICS_LICENSES)
+    add_custom_command(TARGET nabbit-game POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"
+        "$<TARGET_FILE_DIR:nabbit-game>/licenses" VERBATIM)
+  endif()
   add_custom_command(TARGET nabbit-game POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${NABBIT_GRAPHICS_LICENSES}"
-      "$<TARGET_FILE_DIR:nabbit-game>/licenses"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:nabbit-game>/licenses"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
       "${CMAKE_SOURCE_DIR}/third_party/imgui/LICENSE.txt"
       "$<TARGET_FILE_DIR:nabbit-game>/licenses/DearImGui.txt"

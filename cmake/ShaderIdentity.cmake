@@ -9,7 +9,7 @@ foreach(source IN LISTS NABBIT_RENDERER_SOURCES)
 endforeach()
 list(APPEND NABBIT_SHADER_INPUTS
   "${CMAKE_SOURCE_DIR}/cmake/GameGraphics.cmake"
-  "${CMAKE_SOURCE_DIR}/cmake/WindowsGraphics.cmake"
+  "${CMAKE_SOURCE_DIR}/cmake/${CMAKE_SYSTEM_NAME}Graphics.cmake"
   "${CMAKE_SOURCE_DIR}/cmake/GraphicsDependencies.cmake"
   "${CMAKE_SOURCE_DIR}/cmake/PortableGraphics.cmake"
   "${CMAKE_SOURCE_DIR}/cmake/ShaderIdentity.cmake"

@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(NABBIT_NSTOOL_EXECUTABLE "" CACHE FILEPATH "NSTool 1.9.2 for optional encrypted import tests")
 set(NABBIT_GAME_DIR "" CACHE PATH "Explicit decrypted game folder for the experimental static runner")
-option(NABBIT_RUNTIME_TESTS "Build Windows runtime checks using synthetic metadata, without game content" OFF)
+option(NABBIT_RUNTIME_TESTS "Build native runtime checks using synthetic metadata, without game content" OFF)
 
 if(NOT NABBIT_GAME_DIR)
   add_library(nabbit-arm-helpers STATIC
@@ -90,6 +90,17 @@ if(WIN32)
   set(NABBIT_CRYPTO bcrypt)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(NABBIT_THREADS Threads::Threads m)
+endif()
+
+if(NABBIT_GAME_DIR OR NABBIT_RUNTIME_TESTS)
+  if(NOT (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+      OR NOT CMAKE_C_COMPILER_ID MATCHES "Clang" OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "The game runtime requires 64-bit Clang on Linux or LLVM-MinGW on Windows")
+  endif()
+  if(NOT WIN32)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    set(NABBIT_CRYPTO OpenSSL::Crypto)
+  endif()
 endif()
 
 if(NABBIT_GAME_DIR)

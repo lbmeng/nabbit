@@ -21,25 +21,16 @@ Missing dependencies or extraction errors fail those tests.
 The [separate NSTool build](building.md#building-the-import-backend)
 tests the empty BKTR table with no retail inputs.
 
-### Format and import coverage
+### Coverage by feature
 
-Selected tests in the tools build include the following.
-
-| CTest name | Coverage |
+| Area | What the automated tests check |
 | --- | --- |
-| `ci-checks` | Required CTest probe results and rejection of missing or skipped checks |
-| `project-identity` | GitHub repository selection, renamed repositories and offline release profiles |
-| `windows-asan-runtime` | Native and cross-hosted LLVM-MinGW DLL layouts, including incomplete installations |
-| `shader-identity` | Cache invalidation for the selected renderer and isolation from test changes |
-| `launcher-config-exports` | Public settings and profile symbols on Windows and Linux |
-| `nso-inspection` | NSO/LZ4/NPDM, malformed inputs, CLI metadata |
-| `package-reading` | NSP/XCI bounds, hashes, names, streaming copies |
-| `content-selection` | CNMT content and base/patch matching |
-| `nstool-adapter` | Backend version, arguments, timeouts, errors |
-| `game-import` | Import flow, output protection, incomplete markers |
-| `backend-download` | Pinned download verification and archive layout |
-| `encrypted-game-import` | Optional real-backend encrypted package imports |
-| `elf32-inspection` | MOD0/ELF32 symbols, relocations, entry hints, mapping limits |
+| Module inspection and import | NSO, NPDM and ELF32 metadata, relocations, container bounds, CNMT selection, NSTool arguments, encrypted fixtures and interrupted imports |
+| CPU and host | ARM helpers, instruction discovery, guest memory and write tracking, kernel calls, IPC, host calls and service lifetimes |
+| Storage and settings | RomFS, MiiModel fallback and optional imports, language masks, profiles, save transactions, backup archives and log rotation |
+| Preparation | Child process cleanup, resumable stages, input inventories, Yaz0, resource archives, shader catalogs, SDK checks and rollback |
+| Graphics | NVN ABI, command storage, texture and sampler lifetime, shader translation, cache identity, storage buffers, presentation, pause and settings rendering |
+| Input and audio | Default controls, virtual pads, independent input tracks, vibration, audio decoding and the Delay effect |
 
 The [Linux job](../.github/workflows/build.yml) checks source
 [formatting and lint](building.md#source-style-checks) separately from CTest.
