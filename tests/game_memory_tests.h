@@ -19,6 +19,8 @@ static void check_guest_mapping(void)
     CHECK(!plat_exe_path(short_path, 0));
     CHECK(!plat_exe_path(short_path, 1));
     CHECK(!plat_exe_path(short_path, sizeof short_path));
+    CHECK(!plat_map_shader_code(0));
+    CHECK(!plat_map_shader_code((size_t)HEAP_MAX + 1));
     CHECK(plat_reserve_guest());
     CHECK(!plat_guest_readable(0, 1));
     CHECK(!plat_guest_readable(UINT32_MAX, 2));

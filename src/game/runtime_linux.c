@@ -52,6 +52,16 @@ void plat_commit(uint64_t address, uint64_t size)
         atomic_store_explicit(&committed[page], 1, memory_order_release);
 }
 
+bool plat_map_shader_code(size_t size)
+{
+    if (!size || size > HEAP_MAX)
+        return false;
+    if (!plat_reserve_guest())
+        return false;
+    plat_commit(GUEST_BASE + HEAP_BASE, size);
+    return true;
+}
+
 bool plat_guest_readable(uint64_t address, size_t size)
 {
     if (address >= GUEST_SPACE || size > GUEST_SPACE - address)
