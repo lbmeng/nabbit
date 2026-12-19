@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdlib.h>
 #include "nvn/nvn.h"
 #undef HLE_FUNC
@@ -19,7 +19,7 @@ void rt_fatal_trace(void)
 
 int main(void)
 {
-    CHECK(VirtualAlloc(G2H(0), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == G2H(0));
+    CHECK(test_guest_memory(0x10000));
     Cpu cpu = {0};
     cpu.r[0] = 0x1000;
     hle_nvnSamplerBuilderSetDefaults(&cpu);

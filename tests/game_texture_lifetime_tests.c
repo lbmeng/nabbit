@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdlib.h>
 #include "nvn/nvn.h"
 #undef HLE_FUNC
@@ -29,7 +29,7 @@ void backend_texture_destroyed(NvnTexture *texture)
 
 int main(void)
 {
-    CHECK(VirtualAlloc(G2H(0), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == G2H(0));
+    CHECK(test_guest_memory(0x10000));
     NvnPool pool = {.storage = 0x8000, .size = 0x8000};
     SET_HOST(0x1000, &pool);
     Cpu cpu = {0};

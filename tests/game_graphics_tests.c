@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,9 +15,7 @@
 
 int main(void)
 {
-    CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, 0x10000, MEM_RESERVE | MEM_COMMIT,
-                       PAGE_READWRITE)
-          == (void *)(uintptr_t)GUEST_BASE);
+    CHECK(test_guest_memory(0x10000));
     Cpu cpu = {0};
     cpu.r[0] = 11;
     cpu.r[1] = 0xdeadbeef;

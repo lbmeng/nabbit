@@ -1,4 +1,4 @@
-#include <windows.h>
+#include "game_host.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -33,7 +33,7 @@ float nabbit_applet_audio_gain(void)
 }
 uint64_t plat_now_ns(void)
 {
-    return GetTickCount64() * UINT64_C(1000000);
+    return test_clock_ns();
 }
 void plat_sleep_until_ns(uint64_t deadline)
 {
@@ -160,9 +160,7 @@ static void check_delay_effect(void)
 int main(void)
 {
     nabbit_options_load();
-    CHECK(VirtualAlloc((void *)(uintptr_t)GUEST_BASE, 0x10000, MEM_RESERVE | MEM_COMMIT,
-                       PAGE_READWRITE)
-          == (void *)(uintptr_t)GUEST_BASE);
+    CHECK(test_guest_memory(0x10000));
     check_buffers();
     check_decode();
     check_delay_effect();
