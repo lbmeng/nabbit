@@ -10,6 +10,7 @@
 //   MHGU_SKIP_LOG=1       every draw skipped for a building program / pipeline: its shaders and colour target
 //   MHGU_NO_PREWARM=1     don't translate the game's programs ahead of their first use (see "prewarm"; the ini's
 //                         [Performance] ShaderPrewarm = Off does the same)
+#include <SDL3/SDL_filesystem.h>
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
@@ -1235,7 +1236,7 @@ static void dump_pass(void) {
             px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255;
         }
         char path[128];
-        mkdir("shots");
+        SDL_CreateDirectory("shots");
         snprintf(path, sizeof path, "%s%03d_depth_%ux%u.png", dump_prefix(), g_dump_no, w, h);
         vk_save_png(path, px, w, h);
         free(px);
@@ -1297,7 +1298,7 @@ static void dump_pass(void) {
         ax[i * 4 + 3] = 255;
     }
     char path[128];
-    mkdir("shots");
+    SDL_CreateDirectory("shots");
     if (b->format == VK_FORMAT_R16G16B16A16_SFLOAT && w >= 4 && h >= 4) {  // (HDR) the real values: every 4th texel, RGBA16F
         snprintf(path, sizeof path, "%s%03d_rgba16f_%ux%u.raw", dump_prefix(), g_dump_no, w / 4, h / 4);
         FILE *rf = fopen(path, "wb");
@@ -2473,8 +2474,8 @@ static VkPipelineLayout make_layout(Prog *p, int nsets, VkShaderStageFlags s0, V
 
 static void save_glsl(const char *src, uint64_t addr, const char *suffix) {
     if (!getenv("NABBIT_SAVE_GLSL")) return;
-    mkdir("build");
-    mkdir("build/glsl");
+    SDL_CreateDirectory("build");
+    SDL_CreateDirectory("build/glsl");
     char path[256];
     snprintf(path, sizeof path, "build/glsl/%llx_%s.glsl", (unsigned long long)addr, suffix);
     FILE *f = fopen(path, "w");

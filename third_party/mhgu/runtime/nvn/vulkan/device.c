@@ -1123,7 +1123,7 @@ void backend_present(NvnTexture *t) {
         bool requested = available && nabbit_screenshot_take(path, sizeof path);
         bool shot = available && (requested || shot_frame(g_frames + 1) || g_shot_request[0]);
         if (shot && !requested) {
-            mkdir("shots");
+            SDL_CreateDirectory("shots");
             if (g_shot_request[0]) { snprintf(path, sizeof path, "%s", g_shot_request); g_shot_request[0] = 0; }
             else snprintf(path, sizeof path, "shots/frame_%05llu.png", (unsigned long long)(g_frames + 1));
         }
