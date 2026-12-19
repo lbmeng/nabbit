@@ -237,6 +237,14 @@ def system_inventory(directory, task=None):
 def product_inventory(directory, task=None, *, include_system=True):
     paths = [directory / name for name in PRODUCT_FILES]
     paths += tree_files(directory / "licenses")
+    if not WINDOWS and (directory / "lib").exists():
+        libraries = tree_files(directory / "lib")
+        if {path.relative_to(directory / "lib").as_posix() for path in libraries} != {
+            "libSDL3.so.0",
+            "libshaderc.so.1",
+        }:
+            raise PreparationError("The game has missing or unexpected shared libraries")
+        paths += libraries
     system = directory / "generated/system"
     if include_system and system.exists():
         system_inventory(system, task)

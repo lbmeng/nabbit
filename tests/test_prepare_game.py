@@ -159,6 +159,12 @@ class WorkflowTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"synthetic runtime " + name.encode())
         (build / GAME).chmod(0o755)
+        if not WINDOWS and any(
+            arg.startswith("-DNABBIT_GRAPHICS_SDK=/") for arg in self.commands[-2]
+        ):
+            (build / "lib").mkdir(exist_ok=True)
+            for name in ("libSDL3.so.0", "libshaderc.so.1"):
+                (build / "lib" / name).write_bytes(b"synthetic library")
 
     def prepare(self, request=None):
         def notify(event):
@@ -454,6 +460,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f"-DNABBIT_GRAPHICS_SDK={sdk}", self.commands[0])
         if WINDOWS:
             self.assertIn("-DNABBIT_FETCH_VULKAN_HEADERS=OFF", self.commands[0])
+        else:
+            self.assertIn("lib/libSDL3.so.0", first["files"])
+            self.assertIn("lib/libshaderc.so.1", first["files"])
         self.assertFalse(
             any(arg.startswith("-DNABBIT_GRAPHICS_DEPS_DIR=") for arg in self.commands[0])
         )
