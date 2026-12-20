@@ -23,12 +23,31 @@ Use Python 3.14.10 x64 with Tk, CMake 4.5.1 and the Ninja 1.13.2 wheel
 Use the [runtime build](building.md#runtime-checks) for the launcher and
 configuration library.
 
-Use `python -B tools/build_windows_bundle.py --help` for the required
-inputs. Pass the base Python installation, the complete CMake `data`
-directory and a packages directory with wheel license metadata. The
-builder expects capstone 5.0.9 and lz4 4.4.5.
- It also verifies cryptography
-46.0.5, cffi 2.1.1, pycparser 3.12 and a matching `_cffi_backend*.pyd`.
+The [Windows prerequisites](building.md#windows) install the five Python
+dependencies in one directory. Keep their `.dist-info` directories and
+exactly one `_cffi_backend*.pyd` for that interpreter, even if you skip
+firmware import. Supply the base Python installation and CMake's complete
+`data` directory.
+
+```powershell
+$packages = "$PWD/.venv/Lib/site-packages"
+$pythonHome = python -c "import sys; print(sys.base_prefix)"
+python -B tools/build_windows_bundle.py `
+  --python-home "$pythonHome" --python-packages "$packages" `
+  --cmake-root "$packages/cmake/data" --ninja .venv/Scripts/ninja.exe `
+  --ninja-license "$packages/ninja-1.13.2.dist-info/licenses/LICENSE_Apache_20" `
+  --toolchain "$env:LLVM_MINGW_ROOT" --graphics-sdk build/graphics-sdk `
+  --nstool build/nstool/nstool.exe --nstool-sources build/nstool/_deps `
+  --launcher build/runtime/NabbitLauncher.exe `
+  --config-library build/runtime/nabbit-config.dll --output build/Nabbit
+if ($LASTEXITCODE) { throw "Cannot build the directory bundle" }
+Move-Item -LiteralPath build/Nabbit -Destination "build/offline check"
+python -B tests/test_launcher_bundle.py "$PWD/build/offline check"
+```
+
+The relocation test builds and runs the native targets with only
+Windows system directories on `PATH` and verifies the package inventory.
+The bundle does not include a Vulkan loader or a GPU driver.
 
 The older `tools/build_launcher_bundle.py` entry point invokes the same
 Windows builder with the same arguments.

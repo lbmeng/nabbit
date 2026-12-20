@@ -20,8 +20,8 @@ with absolute paths to your own import and executables.
 {
   "schema": 1,
   "game": "E:/Nabbit/build/import",
-  "cmake": "E:/Tools/cmake/bin/cmake.exe",
-  "ninja": "E:/Tools/ninja/ninja.exe",
+  "cmake": "E:/Nabbit/.venv/Lib/site-packages/cmake/data/bin/cmake.exe",
+  "ninja": "E:/Nabbit/.venv/Scripts/ninja.exe",
   "toolchain": "E:/Tools/llvm-mingw-20261117-ucrt-x86_64",
   "jobs": 8
 }

@@ -31,6 +31,10 @@ from the [official release](https://github.com/mstorsjo/llvm-mingw/releases/tag/
 Its verified SHA-256 is
 `4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412`.
 
+The offline directory builder expects Python 3.14.10 x64, CMake 4.5.1
+and Ninja 1.13.2. Use this Python version to create the environment if
+you also plan to [package the launcher](releasing.md#offline-directory-bundles).
+
 Extract the UCRT x64 archive and adjust the first line to match its
 location. Run these commands once in PowerShell and keep the same session
 for the following examples.
@@ -39,7 +43,7 @@ for the following examples.
 $env:LLVM_MINGW_ROOT = "E:/tools/llvm-mingw-20261117-ucrt-x86_64"
 python -m venv .venv
 $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
-python -m pip install capstone==5.0.9 lz4==4.4.5 `
+python -m pip install cmake==4.5.1 ninja==1.13.2 capstone==5.0.9 lz4==4.4.5 `
   cryptography==46.0.5 cffi==2.1.1 pycparser==3.12
 ```
 
@@ -299,7 +303,7 @@ compile the game. Start with the `build/runtime` configuration using
 
 ```powershell
 $build = "$PWD/build/runtime"
-$cmake = (Get-Command cmake.exe).Source
+$cmake = "$PWD/.venv/Lib/site-packages/cmake/data/bin/cmake.exe"
 python -B tools/export_graphics_sdk.py `
   --dependencies "$build/graphics-deps" `
   --vulkan-headers "$build/_deps/nabbit_vulkan_headers-src/include" `
