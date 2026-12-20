@@ -1,6 +1,7 @@
 # Nabbit
 
-A static recompilation project for New Super Mario Bros. U Deluxe on Windows x64 and Vulkan.
+A static recompilation project for New Super Mario Bros. U Deluxe on
+Windows x64 and Linux x86-64, with Vulkan graphics.
 
 The repository contains no Nintendo game code, assets, console keys, or
 firmware. Automated tests use synthetic data. Game code is statically
@@ -17,23 +18,37 @@ compiled at build time and runs with user-imported resources.
 
 | Component | Current scope |
 | --- | --- |
-| Windows game runner | `nabbit-game.exe`: NVN/Vulkan, SDL audio, keyboard/mouse and Xbox PC gamepad input, rumble, local saves |
+| Offline launcher | Local import, compilation, graphics preparation, version rollback, profiles, backups and diagnostics |
+| Native game | `nabbit-game.exe` on Windows, `nabbit-game` on Linux. NVN/Vulkan, SDL audio and gamepads, keyboard/mouse, rumble, local saves |
 | Build-time A32 translation | Static main/sdk functions, VFP/NEON; unknown paths fail; no interpreter/JIT |
 | Horizon services | Memory, threads, synchronization, IPC, filesystems, required application interfaces; no firmware boot |
 | NSO/NPDM inspection | Segments, hashes, architecture, A32 dynamic symbols/relocations, entry hints |
-| XCI/NSP import | Base 1.0.0 and update 1.0.2 imported; the update lacks equivalent gameplay validation |
+| XCI/NSP import | Base 1.0.0 and update 1.0.2 |
 | CTest | ROM-free instruction, format, kernel, input, save, and graphics-adapter tests |
 
-Use the [launcher guide](docs/launcher.md) for an offline package.
-For a source build, launch the game executable directly.
-Game text follows the Windows display language. Use
-**F10 → Language and Tools → Language** to choose a language for the
-next launch or restore **System default**.
+## Playing
+
+Extract the entire launcher package. Run `.\NabbitLauncher.exe` on Windows
+or `./NabbitLauncher` on Linux. The Linux package targets Ubuntu 26.04
+Desktop x86-64 with Vulkan 1.1 or newer. The launcher uses X11 or XWayland
+and the game supports X11 and native Wayland. The launcher uses Simplified
+Chinese for Chinese system languages and English for all other languages.
+The **Game language** setting only affects the game.
+
+Select your own game and keys, choose **Prepare / Retry**, then choose
+**Start Game** to play.
+See the [launcher guide](docs/launcher.md) for installation and updates.
+
+Game text follows the system language. On either desktop, use
+**F10 → Language and Tools → Language** to change it or return to
+**System default**. The choice is saved and takes effect the next time
+the game starts.
 See [game languages](docs/languages.md) for available translations and settings.
-Firmware is optional: the EXE includes a generated MiiModel fallback with
+Firmware is optional. The executable includes a generated MiiModel fallback with
 invisible Mii heads. It contains no firmware models or textures. Imported
 MiiModel resources take priority when supplied; see [system resources](docs/firmware.md).
-It reads images from adjacent `generated/` by default; one positional argument
+For a source build, run the game executable directly. It reads images
+from the adjacent `generated/` directory by default. One positional argument
 selects another image directory.
 
 Press `Q` + `E` at the title. Move with WASD or the arrow keys, hold `J` to
@@ -41,11 +56,16 @@ run, press `K` or Space to jump or go back, and press `L` to confirm.
 Enter opens the game's pause menu. See the
 [default controls](docs/settings.md#default-controls) for the other
 keys and mouse alternatives.
-Press **F11** to toggle borderless fullscreen on the current display.
+Press **F11** to toggle borderless fullscreen, **F12** to take a screenshot
+and **Pause** to pause or resume.
 Window bounds and fullscreen selection are retained across runs.
 Open the in-game **Settings** panel with **F10** or **Start + Back** on a
-controller. Use **Tab** or the shoulder buttons to change sections.
+controller. Windows and Linux share the same panel in windowed and
+fullscreen modes. Use **Tab** or the shoulder buttons to change sections.
 See [in-game settings](docs/settings.md) for controls and device behavior.
+
+The launcher manages up to eight local profiles and their independent saves.
+See [profiles and save backups](docs/saves.md) for import, export and recovery.
 Xbox PC controllers use Switch button positions by default. Press
 LB + RB at the title, move with the left stick or D-pad, use A to jump/back,
 B to confirm, X to run, and Menu to pause. Controllers can be connected
@@ -53,15 +73,23 @@ before or after launch and join stable slots for up to four local players.
 Use Settings to reassign devices. See [controller options](docs/settings.md#xbox-pc-controllers)
 for label-based mapping and device selection.
 
-The Windows game uses the GUI subsystem and opens no console window.
-It writes diagnostics to `%LOCALAPPDATA%/Nabbit/logs/nabbit.log`.
-Each launch rotates the previous logs, keeping the current run plus four
-previous runs (`nabbit.log.1` through `.4`, newest first). With
-`NABBIT_USER_DIR` set, logs go in its `logs/` subdirectory instead.
+## Player data
 
-The default Windows data directory is `%LOCALAPPDATA%/Nabbit`.
-Earlier directories are not migrated automatically. Set `NABBIT_USER_DIR`
-to use an existing data directory or copy the files with the game closed.
+| Platform | Default user directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Nabbit` |
+| Linux | `$XDG_DATA_HOME/Nabbit`, or `$HOME/.local/share/Nabbit` if the variable is unset, empty or relative |
+
+An explicit `NABBIT_USER_DIR` overrides the whole path on both platforms.
+The launcher and game share `settings.ini`, `save/`, `backups/`, `screenshots/`
+and `logs/` there. The launcher initially suggests `installation/` under
+this directory. The game retains `logs/nabbit.log` and four previous runs
+(`nabbit.log.1` through `.4`, newest first).
+
+Earlier directories are not read or migrated automatically. Close both
+programs before copying existing data or point `NABBIT_USER_DIR` at it.
+
+## Development
 
 - [Windows and Linux builds and cross-compilation](docs/building.md)
 - [Packaging the offline launcher](docs/releasing.md)

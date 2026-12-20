@@ -28,7 +28,7 @@ storage object. The embedded data requires no extraction or disk writes.
 
 ## Importing original resources (optional)
 
-The Windows launcher accepts a firmware ZIP or NCA directory under **Firmware
+The launcher accepts a firmware ZIP or NCA directory under **Firmware
 (optional)**. Select your own `prod.keys` and prepare the game.
 The offline launcher directory includes the importer and its dependencies.
 
@@ -71,8 +71,8 @@ hexadecimal IDs for other resources. Output contains `<data-id>.bin` and
 source hashes in `import.json`.
 
 ROMs, imports, and generated images remain ignored local data and must not
-be committed or distributed with the code. Running the EXE needs the
-generated resource images, not the keys or firmware ZIP.
+be committed or distributed with the code. The game uses only the generated
+resource images at runtime. Keep keys and the firmware ZIP outside the release.
 
 Tests cover fallback geometry/texture bounds, independent RomFS extraction,
 embedded-image reads and closure, absence of the entire system directory,

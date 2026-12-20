@@ -1,25 +1,36 @@
 # Nabbit Launcher
 
 Extract the entire launcher package. You do not need to install Python,
-a compiler, CMake, or Nintendo firmware separately.
+a compiler, CMake, or Nintendo firmware separately. Your GPU and driver must
+support Vulkan 1.1 or later.
 
-On Windows x64, run `NabbitLauncher.exe`. Your GPU and driver must support
-Vulkan.
-
-The launcher checks your first preferred Windows display language each
-time it starts. All Chinese variants, including Traditional Chinese, use
-Simplified Chinese. Other languages and unknown settings use English.
+The launcher checks the system language each time it starts. All
+Chinese locales, including Traditional Chinese, use Simplified Chinese.
+Other locales and unknown settings use English. Windows uses the first
+preferred display language. Linux uses the first nonempty value of
+`LC_ALL`, `LC_MESSAGES`, and `LANG`, in that order.
 
 The **Game language** setting controls the game text independently.
 Changing it leaves the launcher language unchanged.
 
+- On **Windows x64**, run `NabbitLauncher.exe`.
+- The **Linux x86-64** package targets Ubuntu 26.04 Desktop. On a file
+  system that allows execution, run `tar -xzf Nabbit-linux-x86_64.tar.gz`
+  to preserve executable permissions. Open the `Nabbit-linux-x86_64`
+  directory and run `./NabbitLauncher`. The launcher uses X11 or XWayland.
+  The game supports X11 and native Wayland. If you see boxes in place of
+  text, install Chinese fonts such as `fonts-noto-cjk`. Opening directories
+  from the launcher requires `xdg-open`.
+
 1. Select the base game NSP or XCI, an optional update, and your own
    `prod.keys`. You can also select a game directory that Nabbit has
    already imported successfully.
-2. Choose an installation directory outside the launcher directory.
-   Allow at least 16 GiB of free space for an imported game or 24 GiB
-   if you start from a package. Nabbit keeps intermediate files so you
-   can resume after a failure.
+2. The installation directory defaults to `installation` under the user
+   directory. You can choose another directory outside the launcher
+   directory where you can write files and run programs. Allow at least
+   16 GiB of free space for an imported game or 24 GiB if you start
+   from a package. Nabbit keeps intermediate files so you can resume
+   after a failure.
 3. Choose **Prepare / Retry**. The launcher imports the game, compiles
    it, and prepares graphics resources for your GPU. The first run can
    take several minutes, depending on your CPU, storage, and GPU.
@@ -48,15 +59,26 @@ Choose **Cancel Operation** to stop. Cancellation or failure leaves the
 current version active. Roll back again to return to the newer version.
 Profiles, saves, and settings stay as they are.
 
-Choose the game language in the launcher or press **F10** and select
-**Language and Tools** in the game. The change takes effect the next
-time you start the game.
+On both Windows and Linux, choose the game language in the launcher
+or press **F10** and select **Language and Tools** in the game. The
+change takes effect the next time you start the game.
 
-By default, Nabbit stores settings, run logs, and saves in
-`%LOCALAPPDATA%\Nabbit`. Set `NABBIT_USER_DIR` to use a separate user
-directory. Preparation logs are in the `logs` subdirectory of the installation
-directory. Use the launcher buttons to open the log and save directories.
-Close the game before backing up your progress.
+Nabbit keeps settings, run logs, screenshots, saves, and backups in the
+same user directory.
+
+| Platform | Default user directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Nabbit` |
+| Linux | `$XDG_DATA_HOME/Nabbit` or `$HOME/.local/share/Nabbit` if `XDG_DATA_HOME` is unset, empty or relative |
+
+Set `NABBIT_USER_DIR` to specify the user directory directly. Nabbit
+does not migrate older directories automatically. If you used a lowercase
+`nabbit` directory on Linux, set `NABBIT_USER_DIR` to its absolute path
+to keep using your existing installation and saves. Close both programs
+before copying any data.
+
+Preparation logs are in `logs` under the installation directory. Game
+logs are in `logs` under the user directory.
 
 With the default layout, press **Q + E** at the title screen. Move with
 **WASD** or the arrow keys. Hold **J** to run and press **K** or **Space**

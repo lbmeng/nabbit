@@ -334,8 +334,17 @@ not establish castle completion or equivalent 1.0.2 gameplay on Windows.
 Other Windows sessions exercised local multiplayer, save recovery, audio
 and world map performance. The full performance measurements used a GTX 1080.
 
+On Linux, checks covered preparation, rollback, save recovery and the
+first course on both 1.0.0 and 1.0.2.
+
+Linux Coin Battle checks used input replay for two players.
+Rumble and reconnection with multiple physical controllers still need
+testing on Linux.
+
 GPU storage-buffer writeback and the audio mixer's Delay effect have
 dedicated tests. Separate tests cover default and random Mii generation,
 controller support and Challenge mode jump table discovery. These
 checks do not establish full Mario or Luigi U campaign completion or
 coverage across different GPUs.
+Use `NABBIT_USER_DIR` to retest an installation in isolation. See the
+[platform defaults](../README.md#player-data).

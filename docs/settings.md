@@ -1,6 +1,6 @@
 # In-game settings
 
-Adjust settings directly in the game.
+Windows and Linux both display the settings panel inside the game.
 Press **F10** or **Start + Back** on a controller to open the panel
 in windowed or fullscreen mode. The game keeps running while the panel
 is open. The controls you use in the panel do not reach the game. Press
@@ -123,6 +123,11 @@ $env:NABBIT_PAD = 'Xbox'
 $env:NABBIT_PAD_POSITIONAL = '0'
 ```
 
+```sh
+export NABBIT_PAD=Xbox
+export NABBIT_PAD_POSITIONAL=0
+```
+
 For devices exposing SDL rumble, the game's low/high vibration amplitudes
 drive the low/high motors. Each band takes the maximum of the left and right
 Switch device amplitudes. HD Rumble frequencies are not reproduced.
@@ -215,6 +220,7 @@ a physical six-speaker setup are still needed.
 size, and fullscreen state and restores them on the next launch. If the
 original monitor is unavailable, Nabbit moves the window back into view.
 Maximizing or minimizing the window preserves its normal size.
+On Wayland, the desktop compositor determines the final window position.
 
 Press **Pause** or choose **Pause Game** under **F10 → Window**.
 Press **Pause** again or choose **Resume Game** in the same place to
@@ -251,8 +257,10 @@ comes from a Vulkan readback and excludes the settings panel and FPS
 overlay. Open the screenshot or log directory from
 **F10 → Language and Tools**.
 
-Nabbit stores `settings.ini` in the user directory, which defaults to
-`%LOCALAPPDATA%\Nabbit`. Set `NABBIT_USER_DIR` to choose another location.
+Nabbit stores `settings.ini` in the user directory. The Windows default
+is `%LOCALAPPDATA%\Nabbit`. Linux uses `$XDG_DATA_HOME/Nabbit` or, if
+`XDG_DATA_HOME` is unset, empty or relative, `$HOME/.local/share/Nabbit`.
+On either platform, set `NABBIT_USER_DIR` to choose another location.
 
 Nabbit writes settings atomically. If a write fails, the current settings
 stay in effect. Game saves are separate, so restoring the default bindings

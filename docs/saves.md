@@ -59,8 +59,11 @@ from a different source or game version can still be incompatible.
 
 ## Moving player data
 
-The default user directory is `%LOCALAPPDATA%\Nabbit`. Set
-`NABBIT_USER_DIR` to choose a different directory.
+On Windows, the default user directory is `%LOCALAPPDATA%\Nabbit`.
+On Linux, it is `$XDG_DATA_HOME/Nabbit`. If `XDG_DATA_HOME` is unset,
+empty or relative, Nabbit uses `$HOME/.local/share/Nabbit`. On either platform,
+set `NABBIT_USER_DIR` to the full path of a different directory. Nabbit
+does not migrate older directories automatically.
 
 The buttons for opening the save and backup directories take you to the
 selected profile. To move all your data, keep the profile configuration
