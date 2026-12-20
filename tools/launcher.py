@@ -215,6 +215,8 @@ class Launcher:
             font=("Consolas", 9) if os.name == "nt" else "TkFixedFont",
         )
         self.detail.pack(fill="both", expand=True)
+        self.install_timer = None
+        self.values["install"].trace_add("write", self.install_changed)
         self.update_mode()
         self.refresh_install()
         root.update_idletasks()
@@ -288,7 +290,21 @@ class Launcher:
             raise ValueError(tr("absolute_install"))
         return Path(value).resolve()
 
+    def install_changed(self, *_):
+        # Invalidate the old selection immediately, but avoid inspecting
+        # every intermediate directory while the user types a new path.
+        self.play_button.configure(state="disabled")
+        self.rollback_button.configure(state="disabled")
+        self.status.set(tr("checking_install"))
+        if self.install_timer is not None:
+            self.root.after_cancel(self.install_timer)
+        self.install_timer = self.root.after(200, self.refresh_install)
+
     def refresh_install(self):
+        if self.install_timer is not None:
+            self.root.after_cancel(self.install_timer)
+            self.install_timer = None
+            self.status.set(tr("select_install"))
         ready = False
         rollback = False
         try:

@@ -15,6 +15,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from nabbit_tools import i18n
 from launcher import Launcher
+from nabbit_tools.host import GAME
+from nabbit_tools.preparation import atomic_json
 from nabbit_tools.profiles import DEFAULT_PROFILE
 from nabbit_tools.saves import Saves
 from nabbit_tools.process import Cancelled
@@ -231,6 +233,35 @@ class ProfileUiTests(LauncherFixture):
         self.finish()
         self.assertEqual(len(self.errors), 1)
         self.assertEqual(self.dialog.note.get(), i18n.tr("save_error"))
+
+    def test_editing_the_install_path_refreshes_the_release_buttons(self):
+        workspace = (self.user / "已有 安装").resolve()
+        release = workspace / "releases/test"
+        release.mkdir(parents=True)
+        (release / GAME).touch(mode=0o755)
+        (workspace / "runtime").mkdir()
+        record = {
+            "schema": 1,
+            "directory": str(release),
+            "files": {},
+            "graphics_prepared": True,
+            "graphics": {"runtime": str(workspace / "runtime")},
+        }
+        for name in ("current-build.json", "previous-build.json"):
+            atomic_json(workspace / name, record)
+        entry = self.app.values["install_widgets"][0]
+        entry.delete(0, "end")
+        entry.insert(0, str(workspace))
+        deadline = time.monotonic() + 2
+        while self.app.play_button.instate(["disabled"]) and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(0.01)
+        self.assertFalse(self.app.play_button.instate(["disabled"]))
+        self.assertFalse(self.app.rollback_button.instate(["disabled"]))
+        entry.delete(0, "end")
+        self.assertTrue(self.app.play_button.instate(["disabled"]))
+        self.assertTrue(self.app.rollback_button.instate(["disabled"]))
+        self.assertNotEqual(self.app.status.get(), i18n.tr("ready"))
 
     def test_only_a_successful_launch_remembers_an_existing_installation(self):
         original = str(self.user / "old")

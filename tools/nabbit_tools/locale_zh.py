@@ -91,6 +91,8 @@ MESSAGES = {
     "firmware_hint": "固件用于显示完整 Mii 头像，留空时头像不可见。修改后请重新准备游戏。",
     "firmware_zip": "固件 ZIP",
     "install_save_error": "无法保存安装目录：{error}",
+    "checking_install": "正在检查安装目录…",
+    "select_install": "请选择已有安装目录，或点击“准备 / 重试”。",
     "profiles_title": "档案与存档",
     "create_profile": "新建档案…",
     "rename_profile": "重命名…",
