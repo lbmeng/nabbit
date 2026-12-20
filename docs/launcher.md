@@ -22,6 +22,17 @@ Changing it leaves the launcher language unchanged.
   text, install Chinese fonts such as `fonts-noto-cjk`. Opening directories
   from the launcher requires `xdg-open`.
 
+**Existing installation**
+
+Paste the path into **Installation Directory** or choose **Browse** and
+select the directory containing `current-build.json`. Once the launcher
+recognizes it, choose **Start Game**. You can leave the game package
+and key fields empty. The launcher remembers the installation directory
+after a successful launch. The original import directory supplies the
+input files for preparing a new version.
+
+**First-time setup**
+
 1. Select the base game NSP or XCI, an optional update, and your own
    `prod.keys`. You can also select a game directory that Nabbit has
    already imported successfully.

@@ -37,6 +37,10 @@ The **Game language** setting only affects the game.
 
 Select your own game and keys, choose **Prepare / Retry**, then choose
 **Start Game** to play.
+For an existing installation, select or paste its directory under
+**Installation Directory**, then choose **Start Game**. The launcher
+remembers the directory
+after it starts the game.
 See the [launcher guide](docs/launcher.md) for installation and updates.
 
 Game text follows the system language. On either desktop, use

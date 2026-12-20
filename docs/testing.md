@@ -229,8 +229,9 @@ retention, stdout/stderr and native handle output, Unicode paths, default
 and overridden user directories, GUI startup without standard handles,
 concurrent-writer rejection, abrupt termination, and rotation failures.
 It uses isolated directories and does not alter the player's logs.
-`game-gui-startup` checks the actual game's PE subsystem, detached `--help`
-startup, arguments containing spaces, and logging of early image failures.
+`game-gui-startup` checks the actual game's Windows GUI subsystem or Linux
+ELF header, `--help` startup, arguments containing spaces and logging of
+early image failures. The Windows startup check uses a detached process.
 The GUI startup test requires the game build. Neither test needs retail
 images at execution time.
 
@@ -389,9 +390,12 @@ and world map performance. The full performance measurements used a GTX 1080.
 
 On Linux, checks covered preparation, rollback, save recovery and the
 first course on both 1.0.0 and 1.0.2. Base 1.0.0 resumed a quick save at
-Acorn Plains-2 in a new process and entered the underground area.
+Acorn Plains-2 in a new process and entered the underground area. The
+update continued from a copy of that save, cleared Acorn Plains-2
+and resumed at the tower. Separate checks covered Luigi U and Mii
+Challenges. A castle rendering check used a temporary course substitution.
 
-Linux Coin Battle checks used input replay for two players.
+Linux Coin Battle checks used input replay for two and four players.
 Rumble and reconnection with multiple physical controllers still need
 testing on Linux.
 
