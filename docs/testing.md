@@ -395,6 +395,12 @@ update continued from a copy of that save, cleared Acorn Plains-2
 and resumed at the tower. Separate checks covered Luigi U and Mii
 Challenges. A castle rendering check used a temporary course substitution.
 
+A later 1.0.2 run cleared Acorn Plains-3, Acorn Plains-5 and the castle.
+After restarting, the regular castle save restored the character, lives,
+collected Star Coin and unlocked route. The player entered Layer-Cake
+Desert-1. The [language checks](languages.md#validation-status) reached
+the mode selection menu in 15 languages on both platforms.
+
 Linux Coin Battle checks used input replay for two and four players.
 Rumble and reconnection with multiple physical controllers still need
 testing on Linux.

@@ -54,11 +54,11 @@ The Japanese title's English start prompt was checked against the original
 Japanese message resource and is expected. The guest selects Japanese, and
 the mode-selection menu renders Japanese text correctly.
 
-The 1.0.2 launcher release was also started in 15 isolated user directories,
-one for each language above. Frame-based input reached the mode-selection
-menu in every run. Native screenshots were inspected for translated labels,
-missing glyphs and clipped menu text; no such problems were found there.
-This covers that menu, not all dialogue, subtitles or gameplay.
+On both Windows and Linux, the 1.0.2 launcher builds were tested with 15
+isolated user directories per platform, one for each language above.
+Frame-based input reached the mode-selection menu in every run. The
+translated labels showed no missing glyphs or clipped text in the game
+screenshots. This check covers only that menu.
 
 The automated tests cover supported languages, saved settings and changes
 applied at startup. They do not inspect the game's translated text.
