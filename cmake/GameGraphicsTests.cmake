@@ -1,3 +1,6 @@
+add_executable(nabbit-adapter-tests tests/game_adapter_tests.c src/game/graphics/adapter.c)
+target_include_directories(nabbit-adapter-tests PRIVATE src/game "${NABBIT_VULKAN_INCLUDE_DIR}")
+add_test(NAME game-vulkan-adapter COMMAND nabbit-adapter-tests)
 add_executable(nabbit-shader-wait-tests tests/game_shader_wait_tests.c src/game/graphics/shader_wait.c)
 target_include_directories(nabbit-shader-wait-tests PRIVATE src/game)
 target_link_libraries(nabbit-shader-wait-tests PRIVATE ${NABBIT_THREADS})

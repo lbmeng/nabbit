@@ -38,6 +38,7 @@ add_library(nabbit-game-graphics OBJECT
   src/game/graphics/host.c
   src/game/graphics/cache.c
   ${NABBIT_DESKTOP_SOURCES}
+  src/game/graphics/adapter.c
   src/game/graphics/catalog.c
   src/game/graphics/prepare.c
   src/game/graphics/report_sink_${NABBIT_PLATFORM}.c

@@ -23,6 +23,7 @@
 #include "fsr.h"
 #include "hdr.h"
 #include "vk.h"
+#include "graphics/adapter.h"
 #include "graphics/cache.h"
 #include "graphics/status_ui.h"
 #include "graphics/screenshot.h"
@@ -142,9 +143,6 @@ static bool has_ext(VkExtensionProperties *e, uint32_t n, const char *name) {
     return false;
 }
 
-// Discrete GPU first (MHGU_GPU=<index> picks one), every Vulkan 1.2 device before any 1.1 one, a GPU's own
-// driver before Windows' D3D12 one; needs a queue that can
-// draw, compute and present.
 // The device can't run the game: the player sees why, not "the details are in log.txt" (which a phone can't easily open)
 static void no_vulkan(const char *why) {
     LOG("[vk] %s (Vulkan 1.1 required)\n", why);
@@ -161,40 +159,17 @@ static void pick_device(void) {
         FATAL("no Vulkan device\n");
     }
     VkPhysicalDevice *pd = calloc(n, sizeof *pd);
+    if (!pd) FATAL("cannot allocate Vulkan device list\n");
     vkEnumeratePhysicalDevices(g_vk.inst, &n, pd);
-    int want = getenv("NABBIT_GPU") ? atoi(getenv("NABBIT_GPU")) : -1, best = -1, best_score = -100;
-    for (uint32_t i = 0; i < n; i++) {
-        VkPhysicalDeviceProperties p;
-        vkGetPhysicalDeviceProperties(pd[i], &p);
-        LOG("[vk] gpu %u: %s (api %u.%u.%u)\n", i, p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion),
-            VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion));
-        if (p.apiVersion < VK_API_VERSION_1_1) continue;
-        int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
-        if (p.apiVersion < VK_API_VERSION_1_2) score -= 3;
-        // Windows' "OpenCL, OpenGL, and Vulkan Compatibility Pack" (Mesa's Dozen) lists each GPU a second time, as
-        // "Microsoft Direct3D12 (...)": Vulkan run over D3D12, and listed first. It crashes inside D3D12Core.dll when
-        // a quest loads, so the GPU's own driver goes first whenever there is one.
-        if (!strncmp(p.deviceName, "Microsoft Direct3D12", 20)) score -= 4;
-        if ((int)i == want) score = 100;
-        if (score > best_score) { best_score = score; best = (int)i; }
-    }
-    if (best < 0) no_vulkan("no Vulkan 1.1 device");
+    int want = getenv("NABBIT_GPU") ? atoi(getenv("NABBIT_GPU")) : -1;
+    int best = nabbit_select_adapter(pd, n, g_vk.surface, want, &g_vk.qfam);
+    if (best == NABBIT_NO_VULKAN) no_vulkan("no Vulkan 1.1 device");
+    if (best == NABBIT_NO_PRESENT_QUEUE) FATAL("no graphics+compute+present queue for this window\n");
+    if (best < 0) FATAL("cannot allocate Vulkan queue properties\n");
     g_vk.phys = pd[best];
     free(pd);
     vkGetPhysicalDeviceProperties(g_vk.phys, &g_vk.props);
     g_vk.api11 = g_vk.props.apiVersion < VK_API_VERSION_1_2 || (getenv("NABBIT_VK11") && atoi(getenv("NABBIT_VK11")));
-    uint32_t nq = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(g_vk.phys, &nq, NULL);
-    VkQueueFamilyProperties *qp = calloc(nq, sizeof *qp);
-    vkGetPhysicalDeviceQueueFamilyProperties(g_vk.phys, &nq, qp);
-    g_vk.qfam = UINT32_MAX;
-    for (uint32_t i = 0; i < nq; i++) {
-        VkBool32 present = VK_FALSE;
-        vkGetPhysicalDeviceSurfaceSupportKHR(g_vk.phys, i, g_vk.surface, &present);
-        if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && (qp[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && present) { g_vk.qfam = i; break; }
-    }
-    free(qp);
-    if (g_vk.qfam == UINT32_MAX) FATAL("no graphics+present queue\n");
     LOG("[vk] using %s, driver %#x\n", g_vk.props.deviceName, g_vk.props.driverVersion);
 }
 
