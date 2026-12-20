@@ -79,11 +79,15 @@ class Launcher:
             root.option_add("*Font", "{Microsoft YaHei UI} 10")
         body = ttk.Frame(root, padding=20)
         body.pack(fill="both", expand=True)
+        header = ttk.Frame(body)
+        header.pack(fill="x")
         ttk.Label(
-            body, text="Nabbit", font=("Segoe UI" if os.name == "nt" else "sans", 22, "bold")
+            header, text="Nabbit", font=("Segoe UI" if os.name == "nt" else "sans", 22, "bold")
         ).pack(anchor="w")
-        ttk.Label(body, text=tr("welcome")).pack(anchor="w", pady=(2, 14))
+        ttk.Label(header, text=tr("welcome")).pack(anchor="w", pady=(2, 14))
         self.values = {}
+        self.input_rows = {}
+        self.compact = False
         inputs = ttk.LabelFrame(body, text=tr("input_locations"), padding=12)
         inputs.pack(fill="x")
         inputs.columnconfigure(1, weight=1)
@@ -139,6 +143,7 @@ class Launcher:
                 widgets = (entry, button)
             self.editable.extend(widgets)
             self.values[key + "_widgets"] = widgets
+            self.input_rows[key] = inputs.grid_slaves(row=row)
         ttk.Label(inputs, text=tr("firmware_hint"), wraplength=740).grid(
             row=7, column=0, columnspan=3, sticky="w", pady=(6, 0)
         )
@@ -215,6 +220,29 @@ class Launcher:
         root.update_idletasks()
         width = min(max(920, root.winfo_reqwidth()), root.winfo_screenwidth() - 80)
         height = min(max(700, root.winfo_reqheight()), root.winfo_screenheight() - 80)
+        # Pack allocates space in order. Switch to the compact layout when
+        # the header and normal padding would leave fewer than three lines.
+        threshold = body.winfo_reqheight() - self.detail.winfo_reqheight() * 2 // 3
+
+        def resize(event):
+            compact = event.height < threshold
+            if compact == self.compact:
+                return
+            self.compact = compact
+            if compact:
+                header.pack_forget()
+            else:
+                header.pack(before=inputs, fill="x")
+            body.configure(padding=8 if compact else 20)
+            inputs.configure(padding=6 if compact else 12)
+            self.update_mode()
+            gap = 4 if compact else 12
+            options.pack_configure(pady=gap)
+            for row in (profiles, controls, versions):
+                row.pack_configure(pady=(0, gap))
+            self.progress.pack_configure(pady=(4, 4) if compact else (8, 12))
+
+        body.bind("<Configure>", resize)
         root.geometry(f"{width}x{height}")
         root.after(80, self.drain)
 
@@ -238,12 +266,19 @@ class Launcher:
                 self.refresh_install()
 
     def update_mode(self):
-        for key in ("source", "update", "keys", "firmware", "game", "install"):
+        imported = self.mode.get() == "game"
+        for key, row in self.input_rows.items():
+            visible = key in {"install", "firmware", "keys"} or (key == "game") == imported
+            for widget in row:
+                if visible:
+                    widget.grid(pady=1 if self.compact else 3)
+                else:
+                    widget.grid_remove()
             enabled = (
-                key in {"install", "firmware"}
-                or (key == "game") == (self.mode.get() == "game")
-                or (key == "keys" and bool(self.values["firmware"].get().strip()))
-            ) and not self.busy
+                visible
+                and not self.busy
+                and (key != "keys" or not imported or bool(self.values["firmware"].get().strip()))
+            )
             for widget in self.values[key + "_widgets"]:
                 widget.configure(state="normal" if enabled else "disabled")
 

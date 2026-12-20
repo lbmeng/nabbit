@@ -136,6 +136,41 @@ class EnglishLauncherTests(LauncherFixture):
         self.app.drain()
         self.assertIn("test {raw} 日志\n", self.app.detail.get("1.0", "end"))
 
+    def test_small_window_keeps_progress_and_log_visible(self):
+        self.root.deiconify()
+        for width, height, mode in (
+            (920, 640, "package"),
+            (920, 640, "game"),
+            (920, 900, "game"),
+            (820, 620, "package"),
+        ):
+            with self.subTest(height=height, mode=mode):
+                self.app.mode.set(mode)
+                self.app.update_mode()
+                self.root.geometry(f"{width}x{height}")
+                self.root.update()
+                for key in ("source", "update", "game"):
+                    entry = self.app.values[key + "_widgets"][0]
+                    self.assertEqual(entry.winfo_ismapped(), (key == "game") == (mode == "game"))
+                for widget in (self.app.play_button, self.app.progress, self.app.detail):
+                    self.assertTrue(widget.winfo_ismapped(), widget)
+                    bottom = widget.winfo_rooty() + widget.winfo_height()
+                    self.assertLessEqual(bottom, self.root.winfo_rooty() + self.root.winfo_height())
+                for widget in (
+                    self.app.prepare_button,
+                    self.app.cancel_button,
+                    self.app.play_button,
+                    self.app.profile_button,
+                    self.app.rollback_button,
+                    self.app.diagnostic_button,
+                ):
+                    self.assertTrue(widget.winfo_ismapped(), widget)
+                    self.assertGreaterEqual(
+                        widget.winfo_width(), widget.winfo_reqwidth(), widget["text"]
+                    )
+                line = self.root.tk.call("font", "metrics", self.app.detail["font"], "-linespace")
+                self.assertGreaterEqual(self.app.detail.winfo_height(), 2 * int(line))
+
 
 class ChineseLauncherTests(EnglishLauncherTests):
     language = "zh"
