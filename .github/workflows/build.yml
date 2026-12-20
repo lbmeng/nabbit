@@ -218,3 +218,78 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
+
+  linux-runtime:
+    name: Linux runtime and offline launcher
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    timeout-minutes: 45
+    env:
+      CC: clang-21
+      CXX: clang++-21
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+      SDL_VIDEO_DRIVER: x11
+    steps:
+      - name: Install the Ubuntu build and virtual display packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential clang-21 libclang-rt-21-dev lld-21 llvm-21 libstdc++-15-dev \
+            cmake ninja-build pkg-config patchelf python3-venv python3-tk \
+            libssl-dev libsdl3-dev libshaderc-dev libvulkan-dev libpango1.0-dev \
+            libglib2.0-dev libcairo2-dev libharfbuzz-dev mesa-vulkan-drivers \
+            xauth xvfb fonts-dejavu-core fonts-noto-cjk
+      - uses: actions/checkout@v4
+      - name: Run the Linux AddressSanitizer probe
+        run: |
+          cmake -S tests/linux_asan -B build/asan -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/asan
+          ctest --test-dir build/asan --no-tests=error --output-on-failure
+      - name: Build the pinned import backend and Python environment
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install capstone==5.0.9 lz4==4.4.5 cryptography==51.0.1 cffi==2.1.1 pycparser==3.12
+          cmake -S cmake/nstool -B build/nstool -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/nstool --parallel 4
+          ctest --test-dir build/nstool --no-tests=error --output-on-failure
+      - name: Compare generated NEON operations against Unicorn
+        run: |
+          .venv/bin/python -m pip install unicorn==2.1.4
+          .venv/bin/python -B tests/test_recompiler_neon.py --backend third_party/mhgu \
+            --clang clang-21 --objcopy llvm-objcopy-21
+      - name: Build the host, graphics, audio and test programs
+        run: |
+          cmake -S . -B build/linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DNABBIT_RUNTIME_TESTS=ON -DNABBIT_REQUIRE_GPU_TESTS=ON \
+            "-DPython3_EXECUTABLE=$PWD/.venv/bin/python" \
+            "-DNABBIT_NSTOOL_EXECUTABLE=$PWD/build/nstool/nstool"
+          cmake --build build/linux --parallel 4
+      - name: Run ROM-free checks with a virtual display
+        run: |
+          xvfb-run -a ctest --test-dir build/linux --no-tests=error --output-on-failure --parallel 4 --output-junit Testing/Temporary/results.xml
+          python3 -B tests/check_probes.py build/linux/Testing/Temporary/results.xml game-linux-memory game-shader-gpu game-settings-gpu
+      - name: Relocate and exercise the packaged launcher and compiler
+        run: |
+          # actions/checkout sets safe.directory only in its temporary HOME
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
+          GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
+          .venv/bin/python -B tools/build_linux_bundle.py \
+            --python-packages .venv/lib/python3.14/site-packages \
+            --nstool build/nstool/nstool --nstool-sources build/nstool/_deps \
+            --launcher build/linux/NabbitLauncher --config-library build/linux/nabbit-config.so \
+            --output build/Nabbit
+          mv build/Nabbit "$RUNNER_TEMP/离线 Nabbit"
+          xvfb-run -a python3 -B tests/test_launcher_bundle.py "$RUNNER_TEMP/离线 Nabbit"
+      - name: Retain failed test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-runtime-test-logs
+          path: |
+            build/linux/Testing/Temporary/*
+            build/asan/Testing/Temporary/*
+            build/nstool/Testing/Temporary/*
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
