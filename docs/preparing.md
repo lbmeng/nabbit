@@ -35,6 +35,26 @@ python -B tools/prepare_game.py --request build/request.json `
   --workspace E:/Games/Nabbit
 ```
 
+### Linux (Bash)
+
+Choose a toolchain directory containing both `bin/clang` and `bin/clang++`.
+
+```json
+{
+  "schema": 1,
+  "game": "/home/player/Nabbit/build/import",
+  "cmake": "/usr/bin/cmake",
+  "ninja": "/usr/bin/ninja",
+  "toolchain": "/usr/lib/llvm-21",
+  "jobs": 8
+}
+```
+
+```sh
+python3 -B tools/prepare_game.py --request build/request.json \
+  --workspace /home/player/Games/Nabbit
+```
+
 ### Inputs and workspace
 
 Use a separate workspace, outside the imported game and source inputs.
@@ -54,10 +74,12 @@ also restores the older release's resource selection. Without `firmware`, the
 runtime uses its built-in fallback with invisible Mii heads. This import
 requires Python `cryptography` in addition to the recompiler dependencies.
 
-`graphics_deps` can select an existing graphics dependency build directory.
+On Windows, `graphics_deps` can select an existing graphics dependency build directory.
 Do not build it concurrently from another workspace. `vulkan_headers` can
 select an existing include directory containing `vulkan/vulkan.h`.
 Without these options, CMake obtains the pinned graphics sources and headers.
+Linux uses the system packages or a Linux `graphics_sdk` and rejects both
+Windows-specific fields.
 
 For a [verified graphics SDK](building.md#relocatable-graphics-sdk), set
 `graphics_sdk` to its absolute path and omit `graphics_deps` and
@@ -93,7 +115,8 @@ run identifier.
 {"run_id":"the identifier from the active task event"}
 ```
 
-Cancellation stops the command's Windows job, including its descendants.
+Cancellation stops the command's Windows job or Linux process group,
+including child build processes.
 The worker returns 130. A request for an old run does not cancel a later
 retry. Closing or killing a worker also releases its process and workspace
 locks. The next run retries unfinished stages.
@@ -103,9 +126,9 @@ locks. The next run retries unfinished stages.
 `prepare.json` journals stage inputs and results. Completed stages are reused
 only when their input fingerprints match and their outputs still validate.
 Compiler scratch files live under `builds/`, imports under `imports/`, and
-published runtime files under `releases/`. A release contains the EXE,
-generated module/resource images, and dependency licenses; generated C files
-remain in the build directory.
+published runtime files under `releases/`. A release includes the native
+executable, generated module/resource images and dependency licenses.
+Generated C files remain in the build directory.
 
 The `directory` field in each release pointer is relative to the installation
 directory (`releases/<id>`). Move the whole installation together, including
@@ -125,7 +148,7 @@ a release. The result then reports `graphics_prepared: true`, the catalog
 digest, program count, renderer/device identity, and `graphics.runtime`.
 Resolve `graphics.runtime` (`runtime`) under the same installation directory.
 Launch the game with that directory as its working directory to reuse the
-prepared `cache/`. Generated game images are still loaded beside the EXE.
+prepared `cache/`. Game images are still loaded beside the executable.
 
 Every explicit preparation rechecks the active GPU and cache files, even
 when the previous run succeeded. The collector reuses unchanged resource results. Native worker

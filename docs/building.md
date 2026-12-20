@@ -53,7 +53,8 @@ toolchain file selects the Windows compiler and resource compiler from
 
 ### Linux
 
-Use Ubuntu 26.04 x86-64. These Bash commands set up the tool tests and select Clang 21 for new build trees.
+Use Ubuntu 26.04 x86-64. These Bash commands set up the development,
+test and packaging dependencies and select Clang 21 for new build trees.
 Keep this shell open while following the examples.
 
 ```sh
@@ -61,17 +62,21 @@ sudo apt-get update
 sudo apt-get install --no-install-recommends \
   ca-certificates git build-essential clang-21 libstdc++-15-dev \
   cmake ninja-build python3-venv llvm-21 python3-tk \
-  libssl-dev xauth xvfb fonts-dejavu-core
+  libssl-dev xauth xvfb fonts-dejavu-core \
+  libclang-rt-21-dev lld-21 pkg-config libsdl3-dev libshaderc-dev libvulkan-dev \
+  libpango1.0-dev libglib2.0-dev libcairo2-dev libharfbuzz-dev \
+  mesa-vulkan-drivers fonts-noto-cjk xdg-utils patchelf
 
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install cryptography==46.0.5
+python3 -m pip install capstone==5.0.9 lz4==4.4.5 \
+  cryptography==51.0.1 cffi==2.1.1 pycparser==3.12
 export CC=clang-21 CXX=clang++-21
 ```
 
-The basic tests also work with GCC. To build runtime or game targets,
-use 64-bit Clang and install the SDL3, shaderc, Vulkan, Pango/Cairo and
-OpenSSL development packages, along with Python capstone and lz4.
+Use SDL3 3.4 or later and a shaderc package linked with glslang and
+SPIRV-Tools. Native game and runtime builds require 64-bit Clang.
+The basic tool configuration also supports GCC.
 The profile dialog test needs Tk and a display. For a headless build,
 prefix the configure, build and test commands with `xvfb-run -a`.
 
@@ -120,6 +125,16 @@ cmake -S . -B build/launcher -G Ninja `
   "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
   "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
   "-DBUILD_TESTING=OFF"
+cmake --build build/launcher --target nabbit-launcher --parallel 4
+```
+
+### Linux
+
+```sh
+cmake -S . -B build/launcher -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  "-DPython3_EXECUTABLE=$PWD/.venv/bin/python" \
+  -DBUILD_TESTING=OFF
 cmake --build build/launcher --target nabbit-launcher --parallel 4
 ```
 
@@ -211,7 +226,22 @@ cmake --build build/runtime --parallel 4
 ctest --test-dir build/runtime --no-tests=error --output-on-failure --parallel 4
 ```
 
-See [testing](testing.md) for coverage and additional checks.
+#### Linux
+
+```sh
+cmake -S . -B build/runtime -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  "-DPython3_EXECUTABLE=$PWD/.venv/bin/python" \
+  -DNABBIT_RUNTIME_TESTS=ON \
+  "-DNABBIT_NSTOOL_EXECUTABLE=$PWD/build/nstool/nstool"
+cmake --build build/runtime --parallel 4
+xvfb-run -a ctest --test-dir build/runtime --no-tests=error --output-on-failure --parallel 4
+```
+
+Use [CTest and the standalone probes](testing.md) to check the selected
+configuration. CI names its runtime directory `build/windows` on Windows
+and `build/linux` on Linux. The local examples use `build/runtime` on
+both systems.
 
 ## Building the game
 
@@ -236,6 +266,16 @@ cmake -S . -B build/game -G Ninja `
 cmake --build build/game --target nabbit-game nabbit-yaz0 --parallel 8
 ```
 
+### Linux
+
+```sh
+cmake -S . -B build/game -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  "-DPython3_EXECUTABLE=$PWD/.venv/bin/python" \
+  "-DNABBIT_GAME_DIR=$PWD/build/import"
+cmake --build build/game --target nabbit-game nabbit-yaz0 --parallel 8
+```
+
 For the full set of tests, build all targets in this directory before
 [running CTest](testing.md). See [static recompilation](recompiler.md#module-startup)
 for the generated files and startup checks.
@@ -243,7 +283,8 @@ for the generated files and startup checks.
 ## Running the game
 
 The runner finds `generated/` beside the executable. An optional positional
-argument selects another image directory.
+argument selects another image directory. Linux resolves the executable
+via `/proc/self/exe`.
 The graphics cache lives in `cache/` under the working directory. The
 examples start in `build/game` to keep the cache with this build.
 To protect existing progress, set `NABBIT_USER_DIR` to a separate
@@ -258,6 +299,10 @@ try {
 }
 ```
 
+```sh
+(cd build/game && ./nabbit-game)
+```
+
 The game sends standard output and errors to `logs/nabbit.log` inside
 the user directory. The current log and four earlier runs are retained.
 Each start rotates the files through `nabbit.log.1` to `nabbit.log.4`,
@@ -267,7 +312,8 @@ while another process holds `logs/nabbit.lock` there.
 The Windows GUI executable opens no console and reports log initialization
 errors in a dialog.
 Windows graphics preparation writes these errors to standard error to
-avoid blocking the worker. See [player data](../README.md#player-data)
+avoid blocking the worker.
+Linux uses standard error in both modes. See [player data](../README.md#player-data)
 for the default directories.
 
 ## Graphics dependencies
@@ -324,6 +370,10 @@ importing targets. It rejects missing, unexpected, changed or linked files
 and incompatible inputs. The SDK identity participates in shader cache
 selection. No game content is included.
 
+The Linux directory builder assembles its own SDK from Ubuntu headers
+and shared libraries. Select the SDK for the target platform even when
+cross-compiling.
+
 ## AddressSanitizer builds
 
 For an imported game, add `"-DNABBIT_GAME_ASAN=ON"` to the game
@@ -345,6 +395,18 @@ cmake -S tests/windows_asan -B build/asan -G Ninja `
   "-DCMAKE_BUILD_TYPE=Release" `
   "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
   "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT"
+cmake --build build/asan --parallel 4
+ctest --test-dir build/asan --no-tests=error --output-on-failure
+```
+
+### Linux
+
+Install the matching `libclang-rt-21-dev` package. The probe checks
+instrumented stack redzones and signal handling in the Linux entry point.
+
+```sh
+cmake -S tests/linux_asan -B build/asan -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release
 cmake --build build/asan --parallel 4
 ctest --test-dir build/asan --no-tests=error --output-on-failure
 ```

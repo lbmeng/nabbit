@@ -92,6 +92,7 @@ programs before copying existing data or point `NABBIT_USER_DIR` at it.
 ## Development
 
 - [Windows and Linux builds and cross-compilation](docs/building.md)
+- [Preparing, updating, and rolling back a local build](docs/preparing.md)
 - [Packaging the offline launcher](docs/releasing.md)
 - [Local game preparation and recovery](docs/preparing.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)

@@ -51,3 +51,28 @@ The bundle does not include a Vulkan loader or a GPU driver.
 
 The older `tools/build_launcher_bundle.py` entry point invokes the same
 Windows builder with the same arguments.
+
+### Linux
+
+Install the [Ubuntu prerequisites](building.md#linux). Complete the
+[NSTool build](building.md#building-the-import-backend) and
+[runtime build](building.md#runtime-checks) first. The builder assembles
+the SDK from Ubuntu 26.04 headers and shared libraries. It expects Python
+3.14, Tk 8.6, CMake 4.2, Clang/LLD 21 and GCC 15 development files. Use `--prefix`
+for an additional extracted Ubuntu `/usr` tree.
+
+```sh
+python3 -B tools/build_linux_bundle.py \
+  --python-packages .venv/lib/python3.14/site-packages \
+  --nstool build/nstool/nstool --nstool-sources build/nstool/_deps \
+  --launcher build/runtime/NabbitLauncher --config-library build/runtime/nabbit-config.so \
+  --output build/Nabbit
+xvfb-run -a python3 -B tests/test_launcher_bundle.py "$PWD/build/Nabbit"
+```
+
+The package includes Tk and a private Python interpreter. The test checks the relocated runtime with an empty `PATH`.
+
+The prepared game keeps SDL3 and shaderc in `lib/` beside its executable.
+It uses the desktop Vulkan loader and driver, Pango/Cairo, OpenSSL 3 and
+system runtime libraries. The compiler sysroot is private to the build.
+Earlier glibc releases and other distributions have not been validated.

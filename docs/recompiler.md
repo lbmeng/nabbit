@@ -47,12 +47,18 @@ ignored build directories and out of distributed packages.
 
 The kernel adapts pinned thread, handle, and synchronization code with the
 game title ID and host clock/diagnostics. Windows commits guest heap pages
-on demand. Unmapped non-heap accesses fail. NPDM supplies main-thread priority and stack size. `NABBIT_TRACE_SVC=1` logs system calls.
+on demand. Linux reserves a fixed four GiB virtual address window without
+replacing existing mappings. It enables access to committed pages with
+`mprotect` and tracks their availability for host reads. The graphics
+runtime uses asynchronous write protection and `PAGEMAP_SCAN` when
+available and falls back to content hashing otherwise. Set
+`NABBIT_DISABLE_WRITE_WATCH=1` to exercise the Linux fallback.
+NPDM supplies main-thread priority and stack size. `NABBIT_TRACE_SVC=1` logs system calls.
 `NABBIT_DUMP_THREADS=10` reports threads after ten seconds. `game-kernel`
 checks memory, heap limits, event waits/timeouts, and thread lifecycle using
 handwritten native functions. Guest threads retain ideal, allowed, and active
 virtual cores for affinity queries and updates. These IDs drive per-core
-completion events independently of Windows processor IDs. Semantics follow
+completion events independently of host processor IDs. Semantics follow
 the [open-source Horizon kernel](https://github.com/Atmosphere-NX/Atmosphere/blob/master/libraries/libmesosphere/source/svc/kern_svc_thread.cpp).
 Argument handling is independently implemented and tests require two child
 threads to observe distinct virtual cores.

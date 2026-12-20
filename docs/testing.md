@@ -32,15 +32,33 @@ tests the empty BKTR table with no retail inputs.
 | Graphics | NVN ABI, command storage, texture and sampler lifetime, shader translation, cache identity, storage buffers, presentation, pause and settings rendering |
 | Input and audio | Default controls, virtual pads, independent input tracks, vibration, audio decoding and the Delay effect |
 
+### Continuous integration
+
 The [Linux job](../.github/workflows/build.yml) checks source
 [formatting and lint](building.md#source-style-checks) separately from CTest.
 It covers both platforms' code. The style step trusts only the mounted
 checkout for its Git commands. A probe simulates a different owner and
 requires Git to find tracked C and Python files before running the
 formatters.
-The Windows and Linux tool jobs use Ninja with LLVM-MinGW and Clang 21
-respectively. Both jobs use official NSTool binaries for synthetic imports.
-Windows also builds the runtime with synthetic module metadata.
+
+[GitHub Actions](../.github/workflows/build.yml) runs two jobs per platform.
+The Debug jobs cover formats and imports with the official NSTool,
+host services, the native launcher entry point and the Tk profile dialog.
+The launcher tests check Windows display language selection, Linux locale
+precedence, English fallback and matching message placeholders. They also
+exercise progress updates and small windows in both English and Simplified
+Chinese, including when the game language differs from the launcher.
+The Release jobs build our patched NSTool, run its empty-BKTR regression,
+compare the generated NEON code with Unicorn and require the offscreen
+Vulkan tests. Windows builds the Vulkan loader and registers Lavapipe
+only for the test run. Linux uses Mesa with a virtual display. These
+software drivers exercise render paths without testing physical GPUs.
+
+Both runtime jobs also run a standalone
+[AddressSanitizer probe](building.md#addresssanitizer-builds) before the
+runtime build. Each failed job retains CTest logs for seven days. The
+[JUnit checks](#required-gpu-probes) require the appropriate platform
+memory result in both jobs and every GPU result in the runtime job.
 
 ## Required GPU probes
 
@@ -63,6 +81,18 @@ ctest --test-dir build/runtime --no-tests=error --output-on-failure `
 if ($LASTEXITCODE) { throw "Runtime tests failed" }
 python -B tests/check_probes.py build/runtime/Testing/Temporary/results.xml `
   game-windows-memory game-shader-gpu game-settings-gpu
+```
+
+### Linux (Bash)
+
+```sh
+cmake -S . -B build/runtime -DNABBIT_REQUIRE_GPU_TESTS=ON
+cmake --build build/runtime --parallel 4
+SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/runtime \
+  --no-tests=error --output-on-failure --parallel 4 \
+  --output-junit Testing/Temporary/results.xml
+python3 -B tests/check_probes.py build/runtime/Testing/Temporary/results.xml \
+  game-linux-memory game-shader-gpu game-settings-gpu
 ```
 
 ### Memory checks
@@ -95,6 +125,8 @@ foreach ($dll in 'libclang_rt.asan_dynamic-x86_64.dll', 'libc++.dll', 'libunwind
   }
 }
 ```
+On Linux the probe also checks that the native entry point leaves ASan's
+signal handlers installed.
 
 ## NEON differential tests
 
@@ -122,10 +154,16 @@ python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
   --clang clang-21 --objcopy llvm-objcopy-21
 ```
 
+## Launcher packages
+
+Both Release jobs move the launcher to a path containing spaces and
+Chinese characters. The packaged tools then rebuild and run native
+tests without a game import or development tools on PATH.
+
 ## Game build checks
 
 Configure [the game](building.md#building-the-game) with `NABBIT_GAME_DIR`
-on Windows. Build all targets to include the test programs.
+on Windows or Linux. Build all targets to include the test programs.
 Run the following commands from the checkout.
 
 ```sh
@@ -164,6 +202,11 @@ runtime build and pass it to the wrapper.
 ```powershell
 $previews = New-Item -ItemType Directory -Path "build/runtime/previews-$([guid]::NewGuid())"
 python -B tests/run_settings_ui_test.py build/runtime/nabbit-settings-gpu-tests.exe $previews.FullName
+```
+
+```sh
+previews=$(mktemp -d "$PWD/build/runtime/previews-XXXXXXXX") &&
+  python3 -B tests/run_settings_ui_test.py build/runtime/nabbit-settings-gpu-tests "$previews"
 ```
 
 The wrapper runs each fixture in a temporary user directory and checks
@@ -239,6 +282,16 @@ cmake --build build/game --parallel 8
 ctest --test-dir build/game --no-tests=error --output-on-failure -R '^game-graphics-preparation$'
 ```
 
+### Linux (Bash)
+
+```sh
+python3 -B tools/collect_shaders.py --game "$PWD/build/import" \
+  --decoder "$PWD/build/game/nabbit-yaz0.so" --output "$PWD/build/catalog.bin"
+cmake -S . -B build/game "-DNABBIT_TEST_SHADER_CATALOG=$PWD/build/catalog.bin"
+cmake --build build/game --parallel 8
+ctest --test-dir build/game --no-tests=error --output-on-failure -R '^game-graphics-preparation$'
+```
+
 ## Input replay
 
 Set `NABBIT_INPUT_REPLAY` to an absolute path to a local text file.
@@ -278,12 +331,12 @@ This does not validate Mii appearance. The fallback has invisible heads.
 
 Keep separate copies of the same initial save snapshot and select each with
 `NABBIT_USER_DIR`. A save directory cannot be opened by two processes at once.
-Keep EXEs, game images, keys, saves, raw frame captures, and logs out of Git.
+Keep executables, game images, keys, saves, raw frame captures and logs out of Git.
 For each screenshot used as evidence, record the game version, scene and
 limits of the check.
 
 For interactive checks, unset `NABBIT_INPUT_REPLAY` so live input is active.
-Start `nabbit-game.exe` without arguments from a different working directory
+Start `nabbit-game.exe` or `nabbit-game` without arguments from a different working directory
 to verify adjacent-image discovery. Check the following milestones.
 
 1. Title text, save slots, player count, character selection, and world map
@@ -294,7 +347,7 @@ to verify adjacent-image discovery. Check the following milestones.
 6. Acorn Plains castle movement, heat distortion, and frame pacing
 
 See the [default controls](settings.md#default-controls). Record the tested commit,
-EXE SHA-256, game version, relevant settings, and observed progress. State
+executable SHA-256, game version, relevant settings, and observed progress. State
 whether evidence comes from automated capture or a person playing.
 
 Frame-based replay can help reproduce inputs, but it does not freeze guest
@@ -335,7 +388,8 @@ Other Windows sessions exercised local multiplayer, save recovery, audio
 and world map performance. The full performance measurements used a GTX 1080.
 
 On Linux, checks covered preparation, rollback, save recovery and the
-first course on both 1.0.0 and 1.0.2.
+first course on both 1.0.0 and 1.0.2. Base 1.0.0 resumed a quick save at
+Acorn Plains-2 in a new process and entered the underground area.
 
 Linux Coin Battle checks used input replay for two players.
 Rumble and reconnection with multiple physical controllers still need

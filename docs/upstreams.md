@@ -36,7 +36,8 @@ and label mappings, axes/triggers, and rumble output limiting. Its
 `MHGU_PAD` and `MHGU_PAD_POSITIONAL` options use the `NABBIT_` prefix here.
 MHGU-specific menus, camera actions, plugins, and Android haptics are outside
 this adapter's scope. The copyright notice is retained in the C source.
-`third_party/mhgu/LICENSE` provides the MIT license and is copied beside the EXE.
+`third_party/mhgu/LICENSE` provides the MIT license and is copied beside the
+game executable on both platforms.
 
 `src/game/input.c` adapts the amplitude mixing and atomic rumble handoff from
 [runtime/services/misc.c](https://github.com/morerokk/MHGURecomp/blob/f46132735ffa5d81fd682e2259d3d55672838336/runtime/services/misc.c)
