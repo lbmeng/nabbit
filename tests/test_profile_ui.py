@@ -232,6 +232,43 @@ class ProfileUiTests(LauncherFixture):
         self.assertEqual(len(self.errors), 1)
         self.assertEqual(self.dialog.note.get(), i18n.tr("save_error"))
 
+    def test_only_a_successful_launch_remembers_an_existing_installation(self):
+        original = str(self.user / "old")
+        selected = (self.user / "已准备 游戏").resolve()
+        self.app.settings.set("launcher.install", original)
+        with (
+            patch("launcher.filedialog.askdirectory", return_value=str(selected)),
+            patch("launcher.installed_release", return_value={}),
+        ):
+            self.app.browse("install", True)
+            self.assertEqual(str(self.app.play_button["state"]), "normal")
+            self.assertEqual(self.app.settings.get("launcher.install"), original)
+            with patch("launcher.start_game", side_effect=OSError("damaged")):
+                self.app.play()
+                self.finish()
+            self.assertIsNone(self.app.game)
+            self.assertEqual(self.app.settings.get("launcher.install"), original)
+            game = SimpleNamespace(poll=lambda: None)
+            with patch("launcher.start_game", return_value=game) as start:
+                self.app.play()
+                self.finish()
+            start.assert_called_once_with(selected)
+            self.assertIs(self.app.game, game)
+            self.assertEqual(self.app.settings.get("launcher.install"), str(selected))
+            self.assertEqual(str(self.app.play_button["state"]), "disabled")
+
+    def test_install_setting_failure_does_not_lose_the_running_game(self):
+        game = SimpleNamespace(poll=lambda: None)
+        with (
+            patch("launcher.start_game", return_value=game),
+            patch.object(self.app.settings, "set", side_effect=OSError("disk full")),
+        ):
+            self.app.play()
+            self.finish()
+        self.assertIs(self.app.game, game)
+        self.assertEqual(self.app.status.get(), i18n.tr("started"))
+        self.assertIn("disk full", self.app.detail.get("1.0", "end"))
+
     def test_rollback_runs_off_the_ui_thread_and_restores_controls(self):
         with patch("launcher.rollback_release", return_value={}) as rollback:
             self.app.rollback()

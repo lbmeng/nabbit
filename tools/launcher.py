@@ -465,9 +465,17 @@ class Launcher:
         def worker():
             try:
                 game = start_game(workspace)
-                self.events.put({"type": "started", "game": game})
             except Exception as error:
                 self.events.put({"type": "finished", "status": "failed", "message": str(error)})
+                return
+            # A pre-existing installation may never have been prepared by
+            # this user. Remember it only after verification and startup.
+            try:
+                if self.settings.get("launcher.install") != str(workspace):
+                    self.settings.set("launcher.install", str(workspace))
+            except (OSError, ValueError) as error:
+                self.events.put({"type": "error", "message": tr("install_save_error", error=error)})
+            self.events.put({"type": "started", "game": game})
 
         threading.Thread(target=worker, daemon=True).start()
 

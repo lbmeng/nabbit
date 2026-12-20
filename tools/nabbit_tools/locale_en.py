@@ -90,6 +90,7 @@ MESSAGES = {
     "folder": "Folder…",
     "firmware_hint": "Mii heads require firmware. After changing this field, prepare the game again.",
     "firmware_zip": "Firmware ZIP",
+    "install_save_error": "Could not save the installation directory: {error}",
     "profiles_title": "Profiles and Saves",
     "create_profile": "New Profile…",
     "rename_profile": "Rename…",
