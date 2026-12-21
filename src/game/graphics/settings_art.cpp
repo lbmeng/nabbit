@@ -1,5 +1,7 @@
 #include "settings_art.h"
 
+#include <numbers>
+
 namespace nabbit {
 
 void Canvas::icon(Icon kind, float x, float y, ImU32 col) const
@@ -65,8 +67,8 @@ void Canvas::icon(Icon kind, float x, float y, ImU32 col) const
         }
         break;
     case Close:
-        stroke(x - 6, y - 6, x + 6, y + 6, col, 2.6f);
-        stroke(x - 6, y + 6, x + 6, y - 6, col, 2.6f);
+        stroke(x - 7, y - 7, x + 7, y + 7, col, 4.5f);
+        stroke(x - 7, y + 7, x + 7, y - 7, col, 4.5f);
         break;
     case Info:
         ring(x, y, 8.5f, col, 1.8f);
@@ -76,57 +78,140 @@ void Canvas::icon(Icon kind, float x, float y, ImU32 col) const
     }
 }
 
-// Draw the header in panel coordinates so it stays sharp on high-density displays
+void Canvas::gear(float x, float y, float size) const
+{
+    Canvas c = local(x, y, size / 30);
+    auto teeth = [&](float offset, float extra, ImU32 fill) {
+        c.dot(0, offset, 23 + extra, fill);
+        for (int i = 0; i < 4; ++i) {
+            float angle = i * std::numbers::pi_v<float> / 4;
+            float dx = 23 * std::cos(angle), dy = 23 * std::sin(angle);
+            c.stroke(-dx, offset - dy, dx, offset + dy, fill, 14 + 2 * extra);
+            c.dot(-dx, offset - dy, 7 + extra, fill);
+            c.dot(dx, offset + dy, 7 + extra, fill);
+        }
+    };
+    teeth(3, 3, color(0x103e70));
+    teeth(0, 3, color(0x103e70));
+    teeth(2, 0, color(0xea790f));
+    teeth(-1, 0, color(0xffcf21));
+    c.ring(0, -1, 19, color(0xffea75), 2.5f);
+    c.dot(0, 0, 12, color(0xffed88));
+    c.dot(0, -2, 11, color(0xb45014));
+    c.dot(0, -1, 9, color(0x163b62));
+    c.dot(0, 1, 6.5f, color(0x79dfff));
+    c.dot(-14, -19, 3, white);
+}
+
+static void cloud(const Canvas &c)
+{
+    auto layer = [&](float y, ImU32 fill) {
+        c.box(-43, y - 12, 86, 24, 12, fill);
+        c.dot(-22, y - 7, 15, fill);
+        c.dot(-3, y - 13, 21, fill);
+        c.dot(17, y - 7, 16, fill);
+    };
+    layer(4, color(0x53b8eb));
+    layer(1, color(0xc6f3ff));
+    layer(-3, color(0xffffff));
+}
+
+static void hill(const Canvas &c, float x, float top, float width, bool lime)
+{
+    float r = width / 2;
+    c.box(x - r - 2, top - 2, width + 4, 108, r + 2, color(0x1b9670));
+    c.gradient(x - r, top, width, 106, r, lime ? color(0xeaff66) : color(0x81fda2),
+               lime ? color(0x69c526) : color(0x05b07d), ImDrawFlags_RoundCornersTop);
+    c.oval(x - .38f * r, top + .47f * r, .15f * r, .23f * r, color(0xffffff, 151));
+    c.oval(x + .39f * r, top + 1.15f * r, .2f * r, .3f * r, color(0x118535, 55));
+    c.oval(x - .16f * r, top + 1.62f * r, .2f * r, .3f * r, color(0x118535, 50));
+}
+
+static void coin(const Canvas &c)
+{
+    c.oval(0, 1, 11, 15, color(0x844014));
+    c.oval(0, 0, 10, 14, color(0xf1870b));
+    c.oval(-1, -1, 9, 13, color(0xffdc17));
+    c.oval(-1, -1, 6, 10, color(0xed8507));
+    c.oval(-1, 0, 5, 9, color(0xffbf08));
+    c.box(-2.5f, -7, 3, 14, 1.5f, color(0xfff383));
+    c.oval(-5, -9, 2, 3, white);
+}
+
+static void flag(const Canvas &c)
+{
+    c.box(-3, 0, 6, 72, 3, color(0x1a517b));
+    c.box(-1.5f, 0, 3, 72, 1.5f, white);
+    c.dot(0, 0, 5.5f, color(0x85411a));
+    c.dot(0, -.5f, 4, color(0xffcd1e));
+    c.dot(-1, -2, 1.4f, white);
+    c.box(2, 6, 44, 26, 2, color(0xbd2b30));
+    for (int i = 0; i < 5; ++i)
+        for (int j = 0; j < 3; ++j)
+            c.box(4 + i * 8, 8 + j * 7, 8, 7, 0, (i + j) % 2 ? white : color(0xff3935));
+}
+
+static void flower(const Canvas &c)
+{
+    c.stroke(0, 0, 0, 10, color(0x188435), 2);
+    for (int i = 0; i < 5; ++i) {
+        float a = i * 2 * std::numbers::pi_v<float> / 5;
+        c.dot(4 * std::sin(a), -4 * std::cos(a), 3.4f, white);
+    }
+    c.dot(0, 0, 3, color(0xffae13));
+}
+
 void Canvas::sky(float width, float height) const
 {
-    gradient(0, 0, width, height, 24, color(0x332767), color(0x6745ac),
+    gradient(0, 0, width, height, 24, color(0x0492ef), color(0x90f7ff),
              ImDrawFlags_RoundCornersTop);
-    const float x = width - 170, y = height * .44f;
-    for (int r = 1; r <= 8; ++r)
-        dot(x, y, 21 + 5 * r, color(0xffc27b, 7));
-    dot(x, y, 21, color(0xffe49c));
-    dot(x + 8, y - 5, 18, color(0x57408e));
-    auto glint = [this](float px, float py, float r, ImU32 col) {
-        const ImVec2 star[] = {point(px, py - r),        point(px + .23f * r, py - .23f * r),
-                               point(px + .76f * r, py), point(px + .23f * r, py + .23f * r),
-                               point(px, py + r),        point(px - .23f * r, py + .23f * r),
-                               point(px - .76f * r, py), point(px - .23f * r, py - .23f * r)};
-        draw->AddConcavePolyFilled(star, IM_ARRAYSIZE(star), col);
-    };
-    for (int i = 0; i < 47; ++i) {
-        float px = 300 + (width - 388) * ((i * 137) % 71) / 71.f;
-        float py = 6 + (height - 12) * ((i * 59) % 43) / 43.f;
-        if (std::hypot(px - x, py - y) > 29)
-            dot(px, py, 1 + .35f * (i % 3), color(0xffefff, 75 + 32 * (i % 5)));
+    // Anchor the landscape to the right edge, preserving its aspect ratio in compact mode
+    Canvas c = local(width, 0, height / 94);
+    float time = (float)ImGui::GetTime();
+    float drift = 8 * std::sin(time * .43f);
+    cloud(c.local(-529 + drift, 45, .93f));
+    cloud(c.local(-342 + drift, 28, .58f));
+    cloud(c.local(-132 + drift, 34, .82f));
+    for (int i = 0; i < 8; ++i) {
+        float y = 43 + (i * 17) % 29;
+        c.box(-640 + i * 81, y, 93, 92, 46, color(0x40bfd6, 176));
     }
-    float twinkle = std::sin((float)ImGui::GetTime() * 2);
-    glint(x + 53, y - 11, 6 + twinkle, color(0xffebaa));
-    glint(x - 56, y + 6, 7 - 2 * twinkle, white);
-    glint(x + 9, y - 6, 5, gold);
-    if (width > 700) {
-        draw->AddTriangleFilled(point(x - 309, y + 9), point(x - 228, y - 20),
-                                point(x - 308, y + 12), color(0xe2c1ff, 100));
-        glint(x - 309, y + 11, 9, color(0xffefbd));
-        glint(x - 401, y - 17, 5, color(0xe1ceff));
+    hill(c, -484, 26, 68, false);
+    hill(c, -530, 55, 58, true);
+    hill(c, -236, 19, 76, false);
+    hill(c, -199, 48, 61, true);
+    hill(c, -57, 50, 105, false);
+    flag(c.local(-155, 16));
+    for (int i = 0; i < 3; ++i) {
+        float x = -415 + 33 * i;
+        float y = (i == 1 ? 31 : 48) + 2.5f * std::sin(time * 3 - i * .7f);
+        coin(c.local(x, y));
+        float gleam = 3 + 2 * std::sin(time * 3 + i * 2);
+        c.stroke(x + 9, y - 12 - gleam, x + 9, y - 12 + gleam, white);
+        c.stroke(x + 9 - gleam, y - 12, x + 9 + gleam, y - 12, white);
     }
-    // Overlapping silhouettes keep the horizon continuous at both aspect ratios
-    for (int layer = 0; layer < 2; ++layer) {
-        ImU32 shade = layer ? color(0x30295a) : color(0x483683);
-        for (int i = 0; i < 7; ++i) {
-            float peak = width - 26 - i * 84 - layer * 38;
-            if (peak < 334)
-                break;
-            float base = height - 1;
-            float high = base - (16 + (i * 17 + 12) % 32) * (layer ? .6f : 1.f) * height / 94;
-            float right = std::min(peak + 110, width);
-            draw->AddTriangleFilled(point(peak - 110, base), point(peak, high), point(right, base),
-                                    shade);
-            if (right == width)
-                draw->AddTriangleFilled(point(peak, high), point(width, high + 6),
-                                        point(width, base), shade);
+    for (int i = 0; i < 2; ++i) {
+        float x = -316 + i * 28;
+        c.box(x, 44, 29, 29, 5, color(0x99401c));
+        c.gradient(x + 2, 46, 25, 23, 4, color(0xffc46e), color(0xec702b));
+        c.box(x + 4, 49, 21, 3, 1, color(0xffe1a1));
+        c.box(x + 3, 56, 23, 2, 0, color(0xba4b23));
+        c.box(x + (i ? 10 : 17), 48, 2, 9, 0, color(0xba4b23));
+        c.box(x + (i ? 17 : 10), 57, 2, 11, 0, color(0xba4b23));
+    }
+    for (float x : {-553.f, -464.f, -193.f, -90.f}) {
+        for (int i = -1; i <= 1; ++i) {
+            c.dot(x + 15 * i, 86, i ? 14 : 21, color(0x239949));
+            c.dot(x + 15 * i, 84, i ? 12 : 18, color(0x72db30));
         }
     }
-    stroke(0, height - 1, width, height - 1, color(0x9678d6, 128), 1.5f);
+    for (float x : {-566.f, -448.f, -214.f, -105.f})
+        flower(c.local(x, 76));
+    box(0, height - 10, width, 10, 0, color(0x208844));
+    box(0, height - 8, width, 5, 0, color(0x8ce331));
+    box(0, height - 8, width, 2, 0, color(0xd7ff6c));
+    for (float x = 0; x < width - 10; x += 18)
+        stroke(x, height - 3, x + 6, height - 7, color(0x52bb24), 4);
 }
 
 } // namespace nabbit

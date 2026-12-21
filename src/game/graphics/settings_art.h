@@ -26,6 +26,12 @@ struct Canvas {
         return {left + x * scale, top + y * scale};
     }
 
+    Canvas local(float x, float y, float zoom = 1) const
+    {
+        ImVec2 origin = point(x, y);
+        return {draw, origin.x, origin.y, scale * zoom};
+    }
+
     void box(float x, float y, float w, float h, float radius, ImU32 fill) const
     {
         draw->AddRectFilled(point(x, y), point(x + w, y + h), fill, radius * scale);
@@ -67,6 +73,11 @@ struct Canvas {
         draw->AddCircle(point(x, y), r * scale, col, 0, std::max(1.f, width * scale));
     }
 
+    void oval(float x, float y, float rx, float ry, ImU32 col) const
+    {
+        draw->AddEllipseFilled(point(x, y), {rx * scale, ry * scale}, col);
+    }
+
     void chevron(float x, float y, float dir, ImU32 col) const
     {
         ImVec2 path[] = {point(x - dir * 3, y - 6), point(x + dir * 3, y),
@@ -75,6 +86,7 @@ struct Canvas {
     }
 
     void icon(Icon kind, float x, float y, ImU32 col) const;
+    void gear(float x, float y, float size) const;
     void sky(float width, float height) const;
 };
 

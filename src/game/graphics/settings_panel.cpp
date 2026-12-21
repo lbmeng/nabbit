@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <cstdio>
 #include <cstring>
+#include <numbers>
 
 namespace {
 using namespace nabbit;
@@ -45,8 +46,10 @@ static void init()
     tried_fallback = false;
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = io.LogFilename = nullptr;
-    // The Vulkan backend is attached lazily on the first submitted panel
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    // Vulkan attaches after the first frame has been built. Its vertex offsets
+    // allow ImGui to split a large high-DPI panel into 16-bit index ranges.
+    io.BackendFlags |=
+        ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     io.Fonts->TexMinWidth = 1024;
     regular = io.Fonts->AddFontFromMemoryCompressedBase85TTF(Regular_compressed_data_base85, 20);
     bold = io.Fonts->AddFontFromMemoryCompressedBase85TTF(Bold_compressed_data_base85, 20);
@@ -132,27 +135,59 @@ struct Menu : Canvas {
         return ImGui::InvisibleButton(name, {w * scale, h * scale});
     }
 
+    float title(float x, float mid, const char *str) const
+    {
+        float step = compact ? 30 : 40;
+        float size = std::round(step * 1.39f * scale);
+        int n = 0;
+        while (*str) {
+            const char *start = str;
+            SDL_StepUTF8(&str, nullptr);
+            ImVec2 origin = point(x, mid + (n % 2 ? 1 : -1));
+            origin.y -= size * .5f;
+            float border = std::max(1.f, step * scale * .08f);
+            auto stamp = [&](float dx, float dy, ImU32 col) {
+                draw->AddText(bold, size, {origin.x + dx * border, origin.y + dy * border}, col,
+                              start, str);
+            };
+            for (int i = 0; i < 12; ++i) {
+                float a = i * std::numbers::pi_v<float> / 6;
+                float dx = std::cos(a), dy = std::sin(a);
+                stamp(dx, dy, color(0x0b335b));
+                if (dy >= 0)
+                    stamp(dx, dy + .9f, color(0x0b335b));
+            }
+            stamp(0, 0, n < 2 ? white : color(0xffed4a));
+            x += step;
+            ++n;
+        }
+        return x;
+    }
+
     void banner()
     {
         draw->PushClipRect(point(0, 0), point(width, header), true);
         sky(width, header);
         draw->PopClipRect();
-        float mid = header * .5f, cx = compact ? 40 : 50;
-        box(cx - 23, mid - 20, 46, 46, 14, color(0x251843, 150));
-        gradient(cx - 23, mid - 23, 46, 46, 14, color(0xffeb87), color(0xffb52b));
-        icon(Sliders, cx, mid, ink);
-        float tx = cx + 40;
-        text(tx, mid, 204, state.max_players ? "连接控制器" : "游戏设置", compact ? 27 : 32, white,
-             true);
-        if (!compact)
-            text(tx + (state.max_players ? 166 : 138), mid + 4, 140, "N A B B I T", 14,
-                 color(0xd3bff7), true);
-        if (button("close", width - 65, mid - 22, 44, 44))
+        float mid = header * .5f - 5, cx = compact ? 35 : 48;
+        gear(cx, mid, compact ? 21 : 28);
+        float end = title(compact ? 66 : 90, mid, state.max_players ? "连接控制器" : "游戏设置");
+        if (!compact) {
+            box(end + 11, mid - 10, 88, 29, 14, color(0x123867));
+            box(end + 11, mid - 12, 88, 27, 14, white);
+            box(end + 13, mid - 10, 84, 23, 12, color(0xef3129));
+            text(end + 13, mid, 84, "N A B B I T", 14, white, true, .5f);
+        }
+        float x = width - 43;
+        if (button("close", x - 23, mid - 23, 46, 46))
             command = {MENU_CLOSE, state.row};
         bool hover = ImGui::IsItemHovered();
-        dot(width - 43, mid, 19, hover ? gold : color(0x211943, 164));
-        ring(width - 43, mid, 19, color(0xffffff, 58), 1.2f);
-        icon(Close, width - 43, mid, hover ? ink : white);
+        dot(x, mid + 3, 24, color(0x163f6d));
+        dot(x, mid, 23, white);
+        dot(x, mid, 20, color(0xb6251b));
+        dot(x, mid - 2, 18, hover ? color(0xff7f24) : color(0xff373a));
+        oval(x - 7, mid - 15, 4, 1.6f, color(0xffffff, 165));
+        icon(Close, x, mid - 1, white);
     }
 
     void navigation()
