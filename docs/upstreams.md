@@ -83,6 +83,15 @@ The embedded [Noto Sans CJK SC subsets](../third_party/noto/README.md)
 cover the fixed labels on both desktops. The game ships the licenses in
 `licenses/DearImGui.txt` and `licenses/NotoSansCJK.txt`.
 
+The settings header uses a [1280 x 140 landscape](../src/game/graphics/assets/game_settings_bg.png)
+cropped from an Acorn Plains-1 capture. The offline launcher
+includes only that strip. Builds without the image use the original
+drawn landscape. The [Xbox 360](https://commons.wikimedia.org/wiki/File:Xbox-360-S-Controller.png)
+and [Xbox One](https://commons.wikimedia.org/wiki/File:Microsoft-Xbox-One-controller.jpg)
+photos by Evan-Amos are public domain. See the [photo credits and source
+hashes](../third_party/controllers/NOTICE.txt), also shipped as
+`licenses/ControllerPhotos.txt`.
+
 ## Import backend
 
 [NSTool v1.9.2](https://github.com/jakcron/nstool/releases/tag/v1.9.2) runs as

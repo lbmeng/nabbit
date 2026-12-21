@@ -191,6 +191,13 @@ and language changes on the next initialization.
 When the Vulkan loader is available, `game-settings-gpu` renders the panel
 offscreen with SDL's dummy video driver. It checks all sections, binding
 capture, player assignment and dismissal at sizes from 320×240 to 1920×1080.
+For each view it compares the interior pixels with a blend of 70% reference
+panel and 30% known background. Synthetic views exercise both
+controller photographs, including clicks on the physical controls and
+their side labels. The input test checks that a virtual device advertising
+Microsoft IDs still gets the generic diagram. Attach real hardware to
+check the IDs reported by a specific driver.
+
 Local builds skip this test when no usable Vulkan 1.1 device is available.
 [Required probes](#required-gpu-probes) also
 check sample-rate shading, unformatted storage image writes, 64-bit

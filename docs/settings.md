@@ -8,6 +8,11 @@ is open. The controls you use in the panel do not reach the game. Press
 
 This guide gives the English equivalents of the Chinese control labels.
 
+The panel overlays the game at 30% transparency. On GPUs that support
+linear scaling, Nabbit softens the image behind the panel to keep text
+legible over moving scenes. The banner shows trees and mountains from
+a screenshot of the first course.
+
 | Action | Keyboard | Controller (Xbox layout) |
 | --- | --- | --- |
 | Switch categories | Tab / Shift + Tab | RB / LB |
@@ -141,11 +146,22 @@ devices are closed, and unsupported actuators are skipped.
 
 You can bind the controller buttons and both triggers individually to
 game buttons. Nabbit saves a separate layout for each device.
-Select a game button on the diagram or use the Left and Right keys.
-Confirm **Rebind Controller**, then press the desired button or trigger.
-The default layout follows Switch button positions. Regardless of your
-game bindings, the panel uses the physical D-pad for navigation, the
-bottom button to confirm, and the right button to go back.
+Select a device under **Devices → Configure Controller**, then open
+**Controller**. The diagram is hidden when no controller is connected.
+
+Nabbit shows a photo of an Xbox 360 controller for recognized Microsoft
+Xbox 360 devices. It uses an Xbox One photo for the Xbox One, Elite,
+and Series families. Other devices, SDL virtual controllers, and
+recognizable Steam Input devices use a generic diagram. Detection relies
+on the type and hardware IDs reported by the driver. An adapter that
+fully emulates the same hardware is indistinguishable from it.
+
+Use Left and Right to select a game button or click it on the diagram.
+The Xbox photo and labels on both sides show the current physical
+bindings. Confirm **Rebind Controller**,
+then press the desired button or trigger. The settings panel always
+uses the physical D-pad for navigation, the bottom button to confirm,
+and the right button to go back.
 
 Dead zone and rumble strength changes apply immediately to all
 controllers. Each player's input and rumble remain independent.

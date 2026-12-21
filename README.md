@@ -3,9 +3,10 @@
 A static recompilation project for New Super Mario Bros. U Deluxe on
 Windows x64 and Linux x86-64, with Vulkan graphics.
 
-The repository contains no Nintendo game code, assets, console keys, or
-firmware. Automated tests use synthetic data. Game code is statically
-compiled at build time and runs with user-imported resources.
+The repository contains no Nintendo game code, console keys or firmware.
+The settings header uses a [cropped landscape](src/game/graphics/assets/game_settings_bg.png).
+Game code is statically compiled at build time and runs with user-imported
+resources. Runtime tests can render the settings without a game import.
 
 > **Packaged source**  If you opened `source/README.md` in a launcher bundle,
 > read the top-level `README.md` for setup and launch instructions.
@@ -121,6 +122,8 @@ Thanks to the contributors to these projects.
 - [Dear ImGui](https://github.com/ocornut/imgui) supplies the settings UI
   and Vulkan renderer under the MIT license. The embedded [Noto Sans CJK
   subsets](third_party/noto/README.md) use the SIL Open Font License 1.1.
+- The public-domain [Xbox controller photographs](third_party/controllers/NOTICE.txt)
+  by Evan-Amos illustrate the corresponding hardware families.
 - [Ryujinx](third_party/ryujinx/README.md) is the source of the
   MIT-licensed adaptations for the audio Delay effect, Mii generation,
   applet storage and controller support.
