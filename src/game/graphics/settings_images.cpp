@@ -15,6 +15,8 @@ struct Artwork {
 
 Artwork images[] = {
     {game_settings_bg, sizeof game_settings_bg - 1},
+    {xbox_360, sizeof xbox_360 - 1},
+    {xbox_one, sizeof xbox_one - 1},
 };
 
 void load(Artwork &art, bool banner)

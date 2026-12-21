@@ -1,0 +1,16 @@
+Xbox controller photographs by Evan-Amos (Vanamo Media), public domain.
+
+Xbox 360 S wireless controller
+https://commons.wikimedia.org/wiki/File:Xbox-360-S-Controller.png
+Source (500 px wide, PNG)
+https://upload.wikimedia.org/wikipedia/commons/thumb/e/ed/Xbox-360-S-Controller.png/500px-Xbox-360-S-Controller.png
+SHA-256 90d89693418a59dcac094bc8fd055d1866d7bc64a868fb0c09db5d78cf1dba8a
+
+Xbox One wireless controller
+https://commons.wikimedia.org/wiki/File:Microsoft-Xbox-One-controller.jpg
+Source (500 px wide, JPEG)
+https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/Microsoft-Xbox-One-controller.jpg/500px-Microsoft-Xbox-One-controller.jpg
+SHA-256 6ef4e26536e8c9b7a5d92146eb17fbd674f3ae23269f4ea16af06b505b87d48a
+
+Both images are stored as base64 PNGs. The Xbox One JPEG was decoded to
+RGB and encoded losslessly as PNG at the original thumbnail dimensions.

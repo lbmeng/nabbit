@@ -1,6 +1,7 @@
-"""Pack the user-supplied settings banner into a C++ include."""
+"""Pack the user-supplied settings banner and controller photos into a C++ include."""
 
 import argparse
+import base64
 from pathlib import Path
 
 
@@ -20,6 +21,13 @@ def main():
     args = parser.parse_args()
     with args.output.open("w", encoding="ascii", newline="\n") as stream:
         emit(stream, "game_settings_bg", args.banner.read_bytes() if args.banner.is_file() else b"")
+        for model in ("360", "one"):
+            photo = root / "third_party/controllers" / f"xbox-{model}.png.b64"
+            emit(
+                stream,
+                "xbox_" + model,
+                base64.b64decode(b"".join(photo.read_bytes().split()), validate=True),
+            )
 
 
 if __name__ == "__main__":

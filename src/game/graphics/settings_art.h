@@ -15,7 +15,7 @@ constexpr ImU32 color(unsigned rgb, unsigned alpha = 255)
 constexpr ImU32 white = color(0xffffff), gold = color(0xffd329), red = color(0xf33227);
 constexpr ImU32 ink = color(0x173759), blue = color(0x0677cf), muted = color(0x566679);
 
-enum class Picture { SettingsBackground };
+enum class Picture { SettingsBackground, Xbox360, XboxOne };
 void reset_pictures();
 
 enum Icon { Devices, Keyboard, Buttons, Sound, Screen, Window, World, Close, Info };

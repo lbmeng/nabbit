@@ -21,6 +21,7 @@ add_custom_command(OUTPUT "${NABBIT_SETTINGS_ART}"
   COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/embed_settings_art.py"
     "${NABBIT_SETTINGS_ART}" ${NABBIT_SETTINGS_BANNER}
   DEPENDS tools/embed_settings_art.py ${NABBIT_SETTINGS_BANNER}
+    third_party/controllers/xbox-360.png.b64 third_party/controllers/xbox-one.png.b64
   VERBATIM)
 add_library(nabbit-settings-panel STATIC src/game/graphics/settings_panel.cpp src/game/graphics/settings_art.cpp
   src/game/graphics/settings_images.cpp "${NABBIT_SETTINGS_ART}")
@@ -89,6 +90,9 @@ if(TARGET nabbit-game)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
       "${CMAKE_SOURCE_DIR}/third_party/noto/LICENSE.txt"
       "$<TARGET_FILE_DIR:nabbit-game>/licenses/NotoSansCJK.txt"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+      "${CMAKE_SOURCE_DIR}/third_party/controllers/NOTICE.txt"
+      "$<TARGET_FILE_DIR:nabbit-game>/licenses/ControllerPhotos.txt"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
       "${GAME_BACKEND}/third_party/vk_mem_alloc/LICENSE.txt"
       "$<TARGET_FILE_DIR:nabbit-game>/licenses/VulkanMemoryAllocator.txt" VERBATIM)
