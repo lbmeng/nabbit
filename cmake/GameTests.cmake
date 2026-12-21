@@ -1,6 +1,9 @@
 if(BUILD_TESTING)
   add_test(NAME game-language-metadata COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_game_language_metadata.py")
+  add_test(NAME game-settings-art COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_embed_settings_art.py" "${NABBIT_BANNER_PATH}")
+  set_tests_properties(game-settings-art PROPERTIES TIMEOUT 30)
   if(TARGET nabbit-game)
     add_test(NAME game-gui-startup COMMAND "${Python3_EXECUTABLE}" -B
       "${CMAKE_SOURCE_DIR}/tests/test_game_gui.py" "$<TARGET_FILE:nabbit-game>")

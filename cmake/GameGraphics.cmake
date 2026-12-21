@@ -14,8 +14,17 @@ target_include_directories(nabbit-imgui PUBLIC third_party/imgui PRIVATE "${NABB
 target_compile_definitions(nabbit-imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
   IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
 
-add_library(nabbit-settings-panel STATIC src/game/graphics/settings_panel.cpp src/game/graphics/settings_art.cpp)
-target_include_directories(nabbit-settings-panel PRIVATE third_party/noto)
+set(NABBIT_BANNER_PATH "${CMAKE_SOURCE_DIR}/src/game/graphics/assets/game_settings_bg.png")
+file(GLOB NABBIT_SETTINGS_BANNER CONFIGURE_DEPENDS "${NABBIT_BANNER_PATH}")
+set(NABBIT_SETTINGS_ART "${CMAKE_CURRENT_BINARY_DIR}/settings_images.inc")
+add_custom_command(OUTPUT "${NABBIT_SETTINGS_ART}"
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/embed_settings_art.py"
+    "${NABBIT_SETTINGS_ART}" ${NABBIT_SETTINGS_BANNER}
+  DEPENDS tools/embed_settings_art.py ${NABBIT_SETTINGS_BANNER}
+  VERBATIM)
+add_library(nabbit-settings-panel STATIC src/game/graphics/settings_panel.cpp src/game/graphics/settings_art.cpp
+  src/game/graphics/settings_images.cpp "${NABBIT_SETTINGS_ART}")
+target_include_directories(nabbit-settings-panel PRIVATE third_party/noto "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(nabbit-settings-panel PRIVATE nabbit-imgui ${NABBIT_SDL})
 add_dependencies(nabbit-settings-panel nabbit-graphics-dependencies)
 

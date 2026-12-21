@@ -50,7 +50,8 @@ static void init()
     // allow ImGui to split a large high-DPI panel into 16-bit index ranges.
     io.BackendFlags |=
         ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-    io.Fonts->TexMinWidth = 1024;
+    io.Fonts->TexMinWidth = 2048;
+    reset_pictures();
     regular = io.Fonts->AddFontFromMemoryCompressedBase85TTF(Regular_compressed_data_base85, 20);
     bold = io.Fonts->AddFontFromMemoryCompressedBase85TTF(Bold_compressed_data_base85, 20);
     ImGui::GetStyle().WindowPadding = {0, 0};
@@ -168,7 +169,9 @@ struct Menu : Canvas {
     void banner()
     {
         draw->PushClipRect(point(0, 0), point(width, header), true);
-        sky(width, header);
+        if (!picture(Picture::SettingsBackground, 0, 0, width, header, 24,
+                     ImDrawFlags_RoundCornersTop))
+            sky(width, header);
         draw->PopClipRect();
         float mid = header * .5f - 5, cx = compact ? 35 : 48;
         gear(cx, mid, compact ? 21 : 28);

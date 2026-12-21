@@ -15,6 +15,9 @@ constexpr ImU32 color(unsigned rgb, unsigned alpha = 255)
 constexpr ImU32 white = color(0xffffff), gold = color(0xffd329), red = color(0xf33227);
 constexpr ImU32 ink = color(0x173759), blue = color(0x0677cf), muted = color(0x566679);
 
+enum class Picture { SettingsBackground };
+void reset_pictures();
+
 enum Icon { Devices, Keyboard, Buttons, Sound, Screen, Window, World, Close, Info };
 
 struct Canvas {
@@ -85,6 +88,8 @@ struct Canvas {
     void icon(Icon kind, float x, float y) const;
     void pad_shell() const;
     void gear(float x, float y, float size) const;
+    bool picture(Picture image, float x, float y, float w, float h, float r = 0,
+                 ImDrawFlags flags = 0) const;
     void sky(float width, float height) const;
 };
 
