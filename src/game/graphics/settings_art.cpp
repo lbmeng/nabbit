@@ -4,78 +4,149 @@
 
 namespace nabbit {
 
-void Canvas::icon(Icon kind, float x, float y, ImU32 col) const
+void Canvas::icon(Icon kind, float x, float y) const
 {
-    const float pen = std::max(scale * 2.2f, 1.2f);
+    Canvas c = local(x, y);
     switch (kind) {
     case Devices: {
         ImVec2 pad[] = {
-            point(x - 13, y + 5), point(x - 10, y - 6), point(x - 7, y - 8),  point(x + 7, y - 8),
-            point(x + 10, y - 6), point(x + 13, y + 5), point(x + 12, y + 8), point(x + 9, y + 8),
-            point(x + 5, y + 4),  point(x - 5, y + 4),  point(x - 9, y + 8),  point(x - 12, y + 8),
+            c.point(-16, 6), c.point(-13, -6), c.point(-9, -10), c.point(9, -10),
+            c.point(13, -6), c.point(16, 6),   c.point(15, 10),  c.point(11, 11),
+            c.point(6, 6),   c.point(-6, 6),   c.point(-11, 11), c.point(-15, 10),
         };
-        draw->AddPolyline(pad, IM_ARRAYSIZE(pad), col, pen, ImDrawFlags_Closed);
-        stroke(x - 8, y - 2, x - 3, y - 2, col);
-        stroke(x - 5.5f, y - 4.5f, x - 5.5f, y + .5f, col);
-        dot(x + 4, y - .5f, 1.5f, col);
-        dot(x + 7, y - 3.5f, 1.5f, col);
+        draw->AddConcavePolyFilled(pad, IM_ARRAYSIZE(pad), white);
+        draw->AddPolyline(pad, IM_ARRAYSIZE(pad), ink, 2 * scale, ImDrawFlags_Closed);
+        c.box(-11, -3, 9, 3, 1, ink);
+        c.box(-8, -6, 3, 9, 1, ink);
+        c.dot(5, 0, 2.3f, red);
+        c.dot(9, -4, 2.3f, blue);
         break;
     }
     case Keyboard:
-        outline(x - 13, y - 9, 26, 18, 4, col, 2);
+        c.box(-16, -11, 32, 22, 5, ink);
+        c.box(-14, -9, 28, 18, 3, gold);
         for (int i = -2; i <= 2; ++i)
             for (int j = -1; j <= 0; ++j)
-                dot(x + i * 4, y + j * 4, 1.1f, col);
-        stroke(x - 5, y + 4, x + 5, y + 4, col);
+                c.box(5 * i - 1.5f, 4.5f * j - 2, 3, 3, .6f, ink);
+        c.box(-8, 3, 16, 3, 1, ink);
         break;
-    case Buttons:
-        ring(x, y - 8, 3.4f, col);
-        ring(x, y + 8, 3.4f, col);
-        ring(x - 8, y, 3.4f, col);
-        dot(x + 8, y, 4.4f, col);
+    case Buttons: {
+        const ImU32 tones[] = {color(0x5df27c), gold, white, red};
+        for (int i = 0; i < 4; ++i) {
+            int dx = (i % 2 ? 9 : 0) * (i < 2 ? -1 : 1);
+            int dy = (i % 2 ? 0 : 9) * (i < 2 ? -1 : 1);
+            c.dot(dx, dy, 6.6f, ink);
+            c.dot(dx, dy, 4.5f, tones[i]);
+            c.dot(dx - 1, dy - 1.5f, 1.5f, white);
+        }
         break;
+    }
     case Sound: {
-        ImVec2 speaker[] = {point(x - 11, y - 4), point(x - 6, y - 4), point(x, y - 10),
-                            point(x, y + 10),     point(x - 6, y + 4), point(x - 11, y + 4)};
-        draw->AddPolyline(speaker, IM_ARRAYSIZE(speaker), col, pen, ImDrawFlags_Closed);
-        for (int r : {6, 11}) {
-            draw->PathArcTo(point(x, y), r * scale, -.81f, .81f);
-            draw->PathStroke(col, pen);
+        ImVec2 speaker[] = {c.point(-14, -5), c.point(-7, -5), c.point(0, -12),
+                            c.point(0, 12),   c.point(-7, 5),  c.point(-14, 5)};
+        draw->AddConcavePolyFilled(speaker, IM_ARRAYSIZE(speaker), gold);
+        draw->AddPolyline(speaker, IM_ARRAYSIZE(speaker), ink, 2 * scale, ImDrawFlags_Closed);
+        c.stroke(-7, -4, -7, 4, color(0xd96a07));
+        for (int r : {7, 13}) {
+            draw->PathArcTo(c.point(0, 0), r * scale, -.83f, .83f);
+            draw->PathStroke(white, std::max(1.5f, scale * 3));
         }
         break;
     }
     case Screen:
-        outline(x - 12, y - 10, 24, 16, 3, col, 2.2f);
-        stroke(x, y + 6, x, y + 10, col);
-        stroke(x - 7, y + 10, x + 7, y + 10, col);
+        c.box(-9, 10, 18, 3, 1.5f, ink);
+        c.box(-3, 5, 6, 6, 1, ink);
+        c.box(-15, -12, 30, 21, 4, ink);
+        c.box(-12, -9, 24, 15, 2, color(0x72edff));
+        c.dot(6, -5, 2.5f, gold);
+        c.box(-11, -1, 13, 6, 5, color(0x1ebd78));
+        c.box(-4, 1, 15, 4, 3, color(0xabf943));
         break;
     case Window:
-        outline(x - 11, y - 10, 22, 20, 4, col, 2.2f);
-        stroke(x - 10, y - 4, x + 10, y - 4, col);
-        dot(x - 6, y - 7, 1, col);
+        c.box(-14, -12, 28, 24, 5, ink);
+        c.box(-12, -10, 24, 20, 3, white);
+        c.box(-12, -10, 24, 7, 2, red);
+        c.dot(-8, -6.5f, 1.5f, white);
+        c.dot(-3, -6.5f, 1.5f, white);
+        c.box(-9, 0, 18, 2, 1, color(0x85b5d7));
+        c.box(-9, 4, 12, 2, 1, color(0x85b5d7));
         break;
     case World:
-        ring(x, y, 11, col);
-        draw->AddEllipse(point(x, y), {5 * scale, 11 * scale}, col, 0, 0, pen * .82f);
-        stroke(x - 11, y, x + 11, y, col);
-        break;
-    case Sliders:
-        for (int i = -1; i <= 1; ++i) {
-            float cx = x + (i ? -4 : 5), cy = y + 8 * i;
-            stroke(x - 12, cy, x + 12, cy, col, 2.6f);
-            dot(cx, cy, 3.5f, col);
-        }
+        c.dot(0, 0, 14, ink);
+        c.dot(0, 0, 12, color(0x49deff));
+        c.box(-10, -9, 12, 8, 4, color(0x79d81e));
+        c.box(-6, -3, 6, 12, 3, color(0x79d81e));
+        c.box(3, -3, 8, 7, 3, color(0x79d81e));
+        c.ring(0, 0, 12, white, 1.5f);
+        c.oval(-6, -7, 3, 2, color(0xffffff, 192));
         break;
     case Close:
-        stroke(x - 7, y - 7, x + 7, y + 7, col, 4.5f);
-        stroke(x - 7, y + 7, x + 7, y - 7, col, 4.5f);
+        c.stroke(-7, -7, 7, 7, white, 4.5f);
+        c.stroke(-7, 7, 7, -7, white, 4.5f);
         break;
     case Info:
-        ring(x, y, 8.5f, col, 1.8f);
-        dot(x, y - 3.5f, 1.2f, col);
-        stroke(x, y, x, y + 5, col);
+        c.dot(0, 0, 10, blue);
+        c.dot(0, -4, 1.6f, white);
+        c.box(-1.5f, -1, 3, 7, 1, white);
         break;
     }
+}
+
+void Canvas::arrow(float x, float y, int direction, ImU32 fill) const
+{
+    ImVec2 p[] = {point(x - direction * 5, y - 7), point(x + direction * 5, y),
+                  point(x - direction * 5, y + 7)};
+    if (direction < 0)
+        std::swap(p[0], p[2]);
+    draw->AddTriangleFilled(p[0], p[1], p[2], fill);
+    draw->AddPolyline(p, 3, fill, std::max(1.f, 2.4f * scale), ImDrawFlags_Closed);
+}
+
+void Canvas::dots(float x, float y, float w, float h, float spacing, ImU32 fill) const
+{
+    for (int i = 0; i * spacing < h; ++i)
+        for (float dx = (i % 2 ? .5f : 1.f) * spacing; dx < w - 3; dx += spacing)
+            dot(x + dx, y + i * spacing, 1.8f, fill);
+}
+
+void Canvas::cap(float x, float y, float w, float h, float r, ImU32 top_color, ImU32 bottom,
+                 ImU32 base, float depth) const
+{
+    box(x, y + depth, w, h, r, base);
+    gradient(x, y, w, h, r, top_color, bottom);
+    outline(x, y, w, h, r, base, 1.6f);
+    outline(x + 2, y + 2, w - 4, h - 4, r - 2, color(0xffffff, 150), 1.6f);
+}
+
+void Canvas::pad_shell() const
+{
+    auto shell = [&](float offset) {
+        Canvas c = local(0, offset);
+        draw->PathLineTo(c.point(-83, -32));
+        draw->PathLineTo(c.point(83, -32));
+        draw->PathBezierCubicCurveTo(c.point(118, -32), c.point(124, 0), c.point(130, 40));
+        draw->PathBezierCubicCurveTo(c.point(133, 72), c.point(110, 70), c.point(83, 36));
+        draw->PathLineTo(c.point(-83, 36));
+        draw->PathBezierCubicCurveTo(c.point(-110, 70), c.point(-133, 72), c.point(-130, 40));
+        draw->PathBezierCubicCurveTo(c.point(-124, 0), c.point(-118, -32), c.point(-83, -32));
+    };
+    shell(4);
+    draw->PathFillConcave(ink);
+    shell(4);
+    draw->PathStroke(ink, 3 * scale, ImDrawFlags_Closed);
+    shell(0);
+    draw->PathFillConcave(color(0x9fc8e3));
+    shell(-5);
+    draw->PathFillConcave(white);
+    shell(-5);
+    draw->PathStroke(ink, 3 * scale, ImDrawFlags_Closed);
+    for (int side : {-1, 1}) {
+        stroke(side * 105, 30, side * 117, 41, color(0xbbe3f7), 3);
+        stroke(side * 107, 25, side * 119, 36, color(0xbbe3f7), 3);
+    }
+    for (int i = -2; i <= 2; ++i)
+        for (int j = 0; j < 2; ++j)
+            dot(i * 6, 9 + j * 6, 1.6f, color(0x88a9c3));
 }
 
 void Canvas::gear(float x, float y, float size) const

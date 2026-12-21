@@ -95,7 +95,8 @@ struct Menu : Canvas {
           right(width - (compact ? 14 : 26)), page(section_index(panel.row))
     {
         draw = ImGui::GetWindowDrawList();
-        float margin = compact ? 14 : std::clamp(size.y * .105f, 28.f, 210.f);
+        float margin = compact ? std::clamp(std::min(size.x, size.y) * .065f, 14.f, 36.f)
+                               : std::clamp(size.y * .105f, 28.f, 210.f);
         scale = std::min((size.x - margin) / width, (size.y - margin) / height);
         scale = std::max(.1f, scale);
         left = std::round((size.x - width * scale) * .5f);
@@ -150,12 +151,12 @@ struct Menu : Canvas {
                 draw->AddText(bold, size, {origin.x + dx * border, origin.y + dy * border}, col,
                               start, str);
             };
-            for (int i = 0; i < 12; ++i) {
-                float a = i * std::numbers::pi_v<float> / 6;
+            for (int i = 0; i < 16; ++i) {
+                float a = i * std::numbers::pi_v<float> / 8;
                 float dx = std::cos(a), dy = std::sin(a);
                 stamp(dx, dy, color(0x0b335b));
                 if (dy >= 0)
-                    stamp(dx, dy + .9f, color(0x0b335b));
+                    stamp(dx, dy + .77f, color(0x0b335b));
             }
             stamp(0, 0, n < 2 ? white : color(0xffed4a));
             x += step;
@@ -181,66 +182,90 @@ struct Menu : Canvas {
         float x = width - 43;
         if (button("close", x - 23, mid - 23, 46, 46))
             command = {MENU_CLOSE, state.row};
+        if (ImGui::IsItemActive())
+            mid += 2;
         bool hover = ImGui::IsItemHovered();
         dot(x, mid + 3, 24, color(0x163f6d));
         dot(x, mid, 23, white);
         dot(x, mid, 20, color(0xb6251b));
         dot(x, mid - 2, 18, hover ? color(0xff7f24) : color(0xff373a));
         oval(x - 7, mid - 15, 4, 1.6f, color(0xffffff, 165));
-        icon(Close, x, mid - 1, white);
+        icon(Close, x, mid - 1);
     }
 
     void navigation()
     {
         float available = height - header - footer;
-        float gap = compact ? 5 : 7, pad = compact ? 10 : 16;
+        float gap = compact ? 6 : 8, pad = compact ? 10 : 14;
         float step = (available - 2 * pad + gap) / section_count;
-        box(0, header, nav, available, 0, color(0x1c1b36));
-        stroke(nav, header, nav, height - footer, line, 1);
+        gradient(0, header, nav, available, 0, color(0x0089e7), color(0x0665c3));
+        dots(0, header + 6, nav, available - 8, 18, color(0xffffff, 24));
+        stroke(nav, header, nav, height - footer, color(0x105aaa), 3);
+        stroke(nav + 2, header, nav + 2, height - footer, white, 2);
         for (int i = 0; i < section_count; ++i) {
             ImGui::PushID(i);
-            float y = header + pad + i * step, h = step - gap, mid = y + h / 2;
+            float y = header + pad + i * step, h = step - gap, mid = y + h * .5f;
             bool active = page == i, locked = state.max_players && i;
             if (button("category", pad, y, nav - 2 * pad, h) && !locked)
                 command = {MENU_SELECT, sections[i].first};
             bool hover = ImGui::IsItemHovered() && !locked;
             if (active) {
-                gradient(pad, y, nav - 2 * pad, h, 13, color(0x7453c7), color(0x583ca8));
-                outline(pad, y, nav - 2 * pad, h, 13, color(0xb091ff, 130));
+                float w = nav - 2 * pad, r = h * .44f;
+                box(pad - 2, y + 1, w + 4, h + 4, r + 2, color(0x024d9c));
+                cap(pad, y, w, h - 2, r, color(0xff6040), color(0xea201f), color(0xbc201e));
+                outline(pad - 1, y - 1, w + 2, h + 2, r + 1, white, 2.5f);
                 if (!compact)
-                    chevron(nav - 36, mid, 1, white);
-            } else if (hover)
-                box(pad, y, nav - 2 * pad, h, 13, color(0x363057));
-            ImU32 fg = locked ? color(0x64607d) : (active || hover) ? white : muted;
-            icon(sections[i].icon, compact ? nav * .5f : 45, mid, fg);
-            if (!compact)
-                text(72, mid, 101, sections[i].label, 20, fg, true);
+                    arrow(nav - 34, mid, 1, gold);
+            } else if (hover) {
+                box(pad, y, nav - 2 * pad, h, h * .45f, color(0xffffff, 47));
+            }
+            float cx = compact ? nav * .5f : 45;
+            icon(sections[i].icon, cx, mid);
+            if (!compact) {
+                text(71, mid + 1.7f, 107, sections[i].label, 21,
+                     active ? color(0xa81b16) : color(0x055099), true);
+                text(71, mid, 107, sections[i].label, 21, white, true);
+            }
+            if (locked)
+                box(0, y - 3, nav, h + gap, 0, color(0x0666b6, 137));
             ImGui::PopID();
         }
     }
 
     void heading(float mid) const
     {
+        const Section &section = sections[page];
+        char request[128];
+        const char *title = section.title;
         if (state.max_players) {
-            char title[128];
-            std::snprintf(title, sizeof title, "需要 %u 至 %u 名玩家", state.min_players,
+            std::snprintf(request, sizeof request, "需要 %u 至 %u 名玩家", state.min_players,
                           state.max_players);
-            text(body, mid, 280, title, 22, white, true);
-        } else {
-            text(body, mid, 236, sections[page].title, compact ? 22 : 24, white, true);
+            title = request;
         }
-        if (page == 0) {
+        float size = compact ? 23 : 25;
+        text(body + 2, mid, 300, title, size, ink, true);
+        float after =
+            body + 20
+            + bold->CalcTextSizeA(std::round(size * scale * 1.25f), FLT_MAX, 0, title).x / scale;
+        if (section.first == ROW_PAD_ACTION) {
+            text(body + 204, mid, right - body - 204, state.items[ROW_DEVICE].text, 17, muted, true,
+                 1);
+            return;
+        }
+        bool players = section.first == ROW_KEY_PLAYER;
+        for (float x = after; x < right - (players ? 200 : 3); x += 9)
+            dot(x, mid + 1, 1.9f, color(0xe5c58d));
+        if (players) {
+            constexpr ImU32 colors[] = {red, color(0x159c53), blue, color(0xbd7900)};
             for (int i = 0; i < 4; ++i) {
                 bool connected = state.player_mask & (1u << i);
                 float x = right - (4 - i) * 48 + 6;
                 char label[] = {'P', (char)('1' + i), 0};
-                box(x, mid - 13, 42, 26, 9, connected ? color(0x2e5759) : color(0x33334f));
-                text(x, mid, 42, label, 16, connected ? color(0x84f1c0) : color(0x9999b8), true,
-                     .5f);
+                box(x, mid - 12, 42, 27, 13, connected ? color(0x163b5d) : color(0xcac5b9));
+                box(x, mid - 14, 42, 26, 13, connected ? colors[i] : color(0xeee9db));
+                outline(x, mid - 14, 42, 26, 13, connected ? white : color(0xdad0be), 1.4f);
+                text(x, mid - 1, 42, label, 17, connected ? white : muted, true, .5f);
             }
-        } else if (page == 2) {
-            text(body + 204, mid, right - body - 204, state.items[ROW_DEVICE].text, 17, muted, true,
-                 1);
         }
     }
 
@@ -258,57 +283,72 @@ struct Menu : Canvas {
                 command = {MENU_LEVEL, row, value};
         }
         float amount = w * value / item.maximum;
-        box(start, mid - 4, w, 8, 4, active ? color(0x694811, 68) : color(0x17172c));
+        box(start - 2, mid - 7, w + 4, 14, 7, color(0x5883a7));
+        box(start, mid - 5, w, 10, 5, color(0xe2eff2));
         if (amount > 0)
-            box(start, mid - 4, amount, 8, 4, active ? ink : color(0xb49aff));
-        dot(start + amount, mid + 1, 9, color(0x16132b, 90));
-        dot(start + amount, mid, 8, white);
+            gradient(start, mid - 5, amount, 10, 5, color(0x3bdeff), color(0x0079e7));
+        float knob = start + amount;
+        dot(knob, mid + 1, 11, ink);
+        dot(knob, mid - 1, 10, white);
+        dot(knob, mid - 1, 8, active ? red : blue);
+        oval(knob - 2, mid - 4, 3, 2, color(0xffffff, 195));
         char number[32];
         std::snprintf(number, sizeof number, item.maximum == 100 ? "%d%%" : "%d", value);
-        text(finish + 15, mid, 73, number, 18, active ? ink : white, true, 1);
+        text(finish + 15, mid, 73, number, 18, active ? ink : color(0x085cae), true, 1);
     }
 
     void row(int index, float y, float h)
     {
         const SettingsItem &item = state.items[index];
         ImGui::PushID(index + section_count);
-        float mid = y + h * .5f, w = right - body;
+        float w = right - body;
         bool active = index == state.row;
         bool clicked = button("row", body, y, w, h);
+        if (ImGui::IsItemActive() && !item.disabled && item.kind != LEVEL)
+            y += 2;
+        float mid = y + h * .5f;
         bool hover = ImGui::IsItemHovered();
         bool twice = ImGui::IsItemActivated() && ImGui::IsMouseDoubleClicked(0);
         bool enabled = !item.disabled;
         if (clicked)
             command = {MENU_SELECT, index};
         if (active) {
-            box(body, y + 3, w, h, 12, color(0xa66219));
-            gradient(body, y, w, h, 12, color(0xffe887), color(0xffc140));
-            outline(body, y, w, h, 12, color(0xffed9b), 1.6f);
+            box(body - 2, y + 1, w + 4, h + 3, 16, color(0xcf8413));
+            cap(body - 1, y - 1, w + 2, h + 1, 15, color(0xfff379), color(0xffcc1e),
+                color(0xee9e05));
+            // Keep a pointer as a second focus cue for players who cannot distinguish the fills
+            float cursor = body + 1;
+            local(cursor, mid + 1, 1.65f).arrow(0, 0, 1, color(0xac5720));
+            local(cursor, mid - 1, 1.65f).arrow(0, 0, 1, white);
+            local(cursor, mid - 1, 1.25f).arrow(0, 0, 1, red);
         } else {
-            box(body, y, w, h, 12, hover ? color(0x48436d) : color(0x343253));
-            outline(body, y, w, h, 12, hover ? color(0x9385d6) : color(0x464464));
+            ImU32 base = hover ? color(0x64a4df) : color(0xe0ceb1);
+            ImU32 fill = hover ? color(0xe9f7ff) : enabled ? white : color(0xf5f1e6);
+            box(body, y + 2, w, h, 14, base);
+            box(body, y, w, h, 14, fill);
+            outline(body, y, w, h, 14, base, 1.5f);
         }
-        ImU32 fg = active ? ink : enabled ? white : color(0x9a9ab6);
-        ImU32 value = active ? ink : enabled ? color(0xe0dbff) : color(0x9495af);
-        float start = body + (compact ? 15 : 20);
+        ImU32 fg = enabled || active ? ink : color(0x747886);
+        ImU32 value = active ? ink : enabled ? color(0x085cae) : color(0x767a85);
+        float start = body + (compact ? 19 : 23);
         float controls = right - (compact ? 253 : 308);
         if (item.kind == CHOICE)
             controls = right - 328;
         float font = compact ? 19 : 20;
         text(start, mid, (item.kind == ACTION ? right - 133 : controls - 5) - start, item.label,
-             font, fg, active);
+             font, fg, true);
         if (index == ROW_RESOLUTION || index == ROW_LANGUAGE) {
             float x = start + (index == ROW_LANGUAGE ? 156 : 120);
             if (!compact || index == ROW_RESOLUTION) {
-                box(x, mid - 11, 72, 22, 6, active ? color(0xa15b12, 55) : color(0x554977));
-                text(x, mid, 72, "重启生效", 14, active ? ink : color(0xe3d9ff), true, .5f);
+                box(x, mid - 11, 72, 22, 11, active ? color(0xfff8cc) : color(0xffeadb));
+                text(x, mid, 72, "重启生效", 14, color(0xb6370c), true, .5f);
             }
         }
         switch (item.kind) {
         case CHOICE:
             if (enabled) {
-                chevron(controls + 16, mid, -1, value);
-                chevron(right - 23, mid, 1, value);
+                arrow(controls + 16, mid, -1, active ? red : blue);
+                arrow(right - 23, mid, 1, active ? red : blue);
                 if (clicked && mouse_x >= controls)
                     command = {mouse_x < controls + 42 ? MENU_PREVIOUS : MENU_NEXT, index};
                 else if (twice && mouse_x < controls)
@@ -322,23 +362,28 @@ struct Menu : Canvas {
             level(item, index, mid, controls + 12, right - 110, active);
             break;
         case TOGGLE: {
-            float x = right - 71;
-            box(x, mid - 13, 51, 26, 13,
-                item.value ? color(0x207e68)
-                : active   ? color(0x946a30)
-                           : color(0x555477));
-            dot(x + (item.value ? 38 : 13), mid, 10, white);
+            float x = right - 76;
+            ImU32 base = item.value ? color(0x137b42) : color(0x8294a6);
+            cap(x, mid - 14, 56, 28, 14, item.value ? color(0x4ad758) : color(0xc6d7e4),
+                item.value ? color(0x1aab4d) : color(0x9cb3ca), base, 1.5f);
+            float thumb = x + (item.value ? 42 : 14);
+            dot(thumb, mid + 1, 11, base);
+            dot(thumb, mid - 1, 10.5f, white);
             if (item.value) {
-                stroke(x + 9, mid, x + 13, mid + 4, white);
-                stroke(x + 13, mid + 4, x + 20, mid - 4, white);
+                stroke(x + 10, mid, x + 15, mid + 5, white, 3);
+                stroke(x + 15, mid + 5, x + 23, mid - 5, white, 3);
+            } else {
+                stroke(x + 34, mid, x + 45, mid, white, 3);
             }
             if (clicked)
                 command = {MENU_ACTIVATE, index};
             break;
         }
         case BINDING:
-            box(controls, mid - 15, right - controls - 15, 30, 8,
-                active ? color(0xfff2b7) : color(0x22213a));
+            box(controls, mid - 15, right - controls - 15, 30, 9,
+                active ? color(0xfff9cc) : color(0xe7f4ff));
+            outline(controls, mid - 15, right - controls - 15, 30, 9,
+                    active ? color(0xf4a519) : color(0xa8cdea));
             text(controls + 9, mid, right - controls - 33, item.text, 17, value, true, .5f);
             if (clicked && enabled)
                 command = {MENU_ACTIVATE, index};
@@ -346,7 +391,7 @@ struct Menu : Canvas {
         case ACTION:
             text(right - 124, mid, 74, item.text, 16, value, true, 1);
             if (enabled)
-                chevron(right - 23, mid, 1, value);
+                arrow(right - 23, mid, 1, active ? red : blue);
             if (clicked && enabled)
                 command = {MENU_ACTIVATE, index};
             break;
@@ -366,51 +411,54 @@ struct Menu : Canvas {
             ImGui::PopID();
             return selected == action || hover;
         };
-        ImVec2 origin = point(cx, cy);
-        Canvas c{draw, origin.x, origin.y, zoom * scale};
+        Canvas c = local(cx, cy, zoom);
         auto symbol = [&](float x, float y, const char *label, float size, bool active) {
             text(cx + (x - 15) * zoom, cy + y * zoom, 30 * zoom, label, size * zoom,
                  active ? ink : white, true, .5f);
         };
-        for (int sign : {-1, 1}) {
-            int side = sign == 1;
+        c.pad_shell();
+        for (int side = 0; side < 2; ++side) {
+            float x = side ? 79 : -79;
             for (int i = 0; i < 2; ++i) {
-                float x = sign * 79.f, y = -39.f - 16 * i;
+                float y = -42.f - 17 * i;
                 bool on = target(6 + 2 * i + side, x, y, 52, 15);
-                c.box(x - 26, y - 7, 52, 15, 5, on ? gold : color(0x4c4972));
-                symbol(x, y, i ? (side ? "ZR" : "ZL") : (side ? "R" : "L"), 12, on);
+                c.box(x - 26, y - 7, 52, 17, 6, on ? red : ink);
+                c.box(x - 24, y - 5.5f, 48, 14, 5, on ? gold : color(0x326494));
+                symbol(x, y, i ? (side ? "ZR" : "ZL") : (side ? "R" : "L"), 13, on);
             }
         }
-        draw->PathLineTo(c.point(-83, -32));
-        draw->PathLineTo(c.point(83, -32));
-        draw->PathBezierCubicCurveTo(c.point(118, -32), c.point(124, 0), c.point(130, 40));
-        draw->PathBezierCubicCurveTo(c.point(133, 72), c.point(110, 70), c.point(83, 36));
-        draw->PathLineTo(c.point(-83, 36));
-        draw->PathBezierCubicCurveTo(c.point(-110, 70), c.point(-133, 72), c.point(-130, 40));
-        draw->PathBezierCubicCurveTo(c.point(-124, 0), c.point(-118, -32), c.point(-83, -32));
-        draw->PathFillConcave(color(0x504a79));
         for (int side = 0; side < 2; ++side) {
             float x = side ? 45 : -45;
             bool on = target(4 + side, x, 11, 35, 35);
-            c.dot(x, 11, 19, color(0x201f3e));
-            c.dot(x, 11, 15, on ? gold : color(0x766eab));
-            c.ring(x, 11, 11, on ? ink : color(0xafa6e2), 1.4f);
-            on = target(side ? 10 : 11, side ? 18 : -18, -15, 20, 20);
-            c.dot(side ? 18 : -18, -15, 10, on ? gold : color(0x2d284e));
-            symbol(side ? 18 : -18, -15, side ? "+" : "−", 16, on);
+            c.dot(x, 11, 19, on ? red : ink);
+            c.dot(x, 10, 16, on ? gold : color(0x6795bb));
+            c.dot(x, 10, 13, on ? color(0xffe778) : color(0x285282));
+            c.ring(x, 9, 10, on ? color(0xf29418) : color(0x507fae), 1.5f);
+            x = side ? 18 : -18;
+            on = target(side ? 10 : 11, x, -15, 20, 20);
+            c.dot(x, -15, 11, on ? red : ink);
+            c.dot(x, -15, 9, on ? gold : color(0x326494));
+            symbol(x, -15, side ? "+" : "−", 16, on);
         }
+        constexpr ImU32 colors[] = {color(0xe92e29), color(0x0d9345), color(0x0076d7),
+                                    color(0x8857c8)};
         const char *const faces[] = {"A", "B", "X", "Y"};
         const int offsets[][2] = {{1, 0}, {0, 1}, {0, -1}, {-1, 0}};
         const int dpad[] = {14, 15, 13, 12};
+        c.dot(-90, 1, 25, color(0xd1e6f3));
+        c.box(-97, -6, 14, 14, 2, ink);
         for (int i = 0; i < 4; ++i) {
             float x = offsets[i][0], y = offsets[i][1];
-            bool face = target(i, 90 + 16 * x, 1 + 16 * y, 16, 16);
+            float fx = 90 + 17 * x, fy = 1 + 17 * y;
+            bool face = target(i, fx, fy, 17, 17);
             bool direction = target(dpad[i], -90 + x * 15, 1 + y * 15, 15, 15);
-            c.dot(90 + 16 * x, 1 + 16 * y, 10.5f, face ? gold : color(0x2d284e));
-            symbol(90 + x * 16, 1 + y * 16, faces[i], 13, face);
-            c.box(-97 + x * 15, -6 + y * 15, 14, 14, 3, direction ? gold : color(0x272343));
+            c.dot(fx, fy, face ? 12 : 11, face ? red : ink);
+            c.dot(fx, fy - .5f, 9.3f, face ? gold : colors[i]);
+            symbol(fx, fy - 1, faces[i], 14, face);
+            c.box(-97 + x * 15, -6 + y * 15, 14, 14, 3, direction ? red : ink);
+            if (direction)
+                c.box(-95 + x * 15, -4 + y * 15, 10, 10, 2, gold);
         }
-        c.box(-97, -6, 14, 14, 2, color(0x272343));
     }
 
     void content()
@@ -419,14 +467,17 @@ struct Menu : Canvas {
             end = page + 1 < section_count ? sections[page + 1].first : ROW_COUNT;
         float start = header + (compact ? 50 : 66);
         float bottom = height - footer - (compact ? 45 : 61);
+        float diagram = first == ROW_PAD_ACTION ? (bottom - start) * .43f : 0;
+        float step = std::min(compact ? 58.f : 72.f, (bottom - start - diagram) / (end - first));
+        // Skip the area hidden by opaque rows when drawing the paper pattern
+        float below = start + diagram + (end - first) * step;
+        dots(nav, header + 6, width - nav, start + diagram - header - 6, 22, color(0xdaa93e, 36));
+        dots(nav, below, width - nav, height - footer - below - 4, 22, color(0xdaa93e, 36));
         heading((header + start) * .5f);
-        float available = bottom - start;
-        if (first == ROW_PAD_ACTION) {
-            float space = available * .43f;
-            controller((right + body) / 2, start + space * .45f, space / 137);
-            start += space;
+        if (diagram) {
+            controller((right + body) / 2, start + diagram * .48f, diagram / 143);
+            start += diagram;
         }
-        float step = std::min(compact ? 58.f : 72.f, (bottom - start) / (end - first));
         for (int i = first; i < end; ++i)
             row(i, start + (i - first) * step, step - (compact ? 6 : 9));
         const SettingsItem &item = state.items[state.row];
@@ -436,8 +487,8 @@ struct Menu : Canvas {
         if (state.failed)
             hint = "保存失败，原设置保持不变。请检查用户目录。";
         float mid = height - footer - (compact ? 25 : 34);
-        ImU32 col = state.failed ? color(0xff968a) : muted;
-        icon(Info, body + 11, mid, col);
+        ImU32 col = state.failed ? color(0xbe2c17) : muted;
+        icon(Info, body + 11, mid);
         if (device_detail && !state.failed && !state.max_players)
             text(body + 31, mid, right - body - 31, device_detail, 16, col, true);
         else
@@ -450,18 +501,26 @@ struct Menu : Canvas {
         bool clickable = action != MENU_NONE;
         bool hit = clickable && button(keys, x - 6, y - 20, w + 58, 40);
         bool hover = clickable && ImGui::IsItemHovered();
+        if (clickable && ImGui::IsItemActive())
+            y += 2;
         if (hit)
             command = {action, state.row};
-        box(x, y - 13, w, 26, 7, hover ? gold : color(0x37344f));
-        if (!hover)
-            outline(x, y - 13, w, 26, 7, color(0x615e80));
-        text(x, y, w, keys, 15, hover ? ink : white, true, .5f);
-        text(x + w + 8, y, 73, name, 16, hover ? gold : muted);
+        bool back = action == MENU_CLOSE;
+        bool accept = action == MENU_ACTIVATE || hover;
+        ImU32 a = accept ? color(0xfff593) : back ? color(0xff6453) : white;
+        ImU32 b = accept ? color(0xffcb08) : back ? red : color(0xd9efff);
+        cap(x, y - 14, w, 27, w == 30 ? 14 : 8, a, b, color(0x083d84));
+        text(x, y - 1, w, keys, 16, back && !hover ? white : ink, true, .5f);
+        text(x + w + 8, y, 73, name, 17, hover ? gold : white, true);
     }
 
     void hints()
     {
-        stroke(0, height - footer, width, height - footer, line, 1);
+        float y = height - footer;
+        gradient(0, y, width, footer, 24, color(0x0d76cc), color(0x0656af),
+                 ImDrawFlags_RoundCornersBottom);
+        stroke(0, y, width, y, color(0x074e9d), 3);
+        stroke(0, y + 2, width, y + 2, color(0x4daaf4), 2);
         const SettingsItem &item = state.items[state.row];
         bool pad = state.gamepad;
         if (!compact && !state.max_players)
@@ -483,26 +542,34 @@ struct Menu : Canvas {
     {
         bool pad = state.capture == CAPTURE_PAD;
         float cx = width * .5f, cy = height * .5f;
-        box(0, 0, width, height, 24, color(0x09071c, 193));
-        gradient(cx - 211, cy - 112, 422, 224, 22, color(0x493479), color(0x25223e));
-        outline(cx - 211, cy - 112, 422, 224, 22, color(0xb89cff), 2);
-        dot(cx, cy - 65, 25, gold);
-        icon(pad ? Devices : Keyboard, cx, cy - 65, ink);
-        text(cx - 190, cy - 9, 380, pad ? "请按手柄按钮或扳机" : "请按键盘或鼠标按钮", 25, white,
+        box(0, 0, width, height, 24, color(0x062044, 174));
+        box(cx - 215, cy - 108, 430, 230, 26, color(0x082f5a));
+        cap(cx - 211, cy - 112, 422, 224, 22, white, color(0xfff4d4), color(0xe4ab49), 5);
+        outline(cx - 212, cy - 113, 424, 226, 23, white, 4);
+        dot(cx, cy - 76, 36, ink);
+        dot(cx, cy - 78, 35, white);
+        dot(cx, cy - 78, 31, blue);
+        local(cx, cy - 78, 1.48f).icon(pad ? Devices : Keyboard, 0, 0);
+        text(cx - 190, cy - 14, 380, pad ? "请按手柄按钮或扳机" : "请按键盘或鼠标按钮", 26, ink,
              true, .5f);
         char action[256];
         std::snprintf(action, sizeof action, "当前动作  ·  %s",
                       state.items[pad ? ROW_PAD_ACTION : ROW_KEY_ACTION].text);
-        text(cx - 185, cy + 30, 370, action, 18, gold, true, .5f);
-        text(cx - 185, cy + 76, 370, "Esc  取消", 17, muted, false, .5f);
+        text(cx - 185, cy + 25, 370, action, 20, color(0xbb3615), true, .5f);
+        cap(cx - 52, cy + 55, 51, 28, 8, white, color(0xe0f6ff), color(0x678aab));
+        text(cx - 52, cy + 69, 51, "Esc", 17, ink, true, .5f);
+        text(cx + 9, cy + 70, 56, "取消", 18, muted, true);
     }
 
     SettingsCommand paint()
     {
-        draw->AddRectFilled({0, 0}, ImGui::GetIO().DisplaySize, color(0x09071d, 151));
+        draw->AddRectFilled({0, 0}, ImGui::GetIO().DisplaySize, color(0x072344, 130));
         for (int i = 1; i <= 8; ++i)
             box(-i * 2, 6 - i, width + 4 * i, height + 3 * i, 24 + i * 2, color(0x09071b, 15));
-        box(0, 0, width, height, 24, color(0x211f3c));
+        box(-7, -6, width + 14, height + 19, 31, color(0x073969));
+        box(-5, -4, width + 10, height + 12, 29, color(0x84c9f0));
+        box(-5, -5, width + 10, height + 10, 29, white);
+        box(0, 0, width, height, 24, color(0xfff7dc));
         if (state.capture)
             ImGui::BeginDisabled();
         banner();
@@ -513,7 +580,7 @@ struct Menu : Canvas {
             ImGui::EndDisabled();
             capture();
         }
-        outline(0, 0, width, height, 24, color(0xafa0ed, 142), 1.8f);
+        outline(0, 0, width, height, 24, color(0x07559b), 2);
         return command;
     }
 };

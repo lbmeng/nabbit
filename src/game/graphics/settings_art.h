@@ -12,10 +12,10 @@ constexpr ImU32 color(unsigned rgb, unsigned alpha = 255)
     return IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha);
 }
 
-constexpr ImU32 white = color(0xfcfaff), gold = color(0xffd357), muted = color(0xb8b9d7);
-constexpr ImU32 ink = color(0x28203e), line = color(0x535174, 120);
+constexpr ImU32 white = color(0xffffff), gold = color(0xffd329), red = color(0xf33227);
+constexpr ImU32 ink = color(0x173759), blue = color(0x0677cf), muted = color(0x566679);
 
-enum Icon { Devices, Keyboard, Buttons, Sound, Screen, Window, World, Sliders, Close, Info };
+enum Icon { Devices, Keyboard, Buttons, Sound, Screen, Window, World, Close, Info };
 
 struct Canvas {
     ImDrawList *draw;
@@ -78,14 +78,12 @@ struct Canvas {
         draw->AddEllipseFilled(point(x, y), {rx * scale, ry * scale}, col);
     }
 
-    void chevron(float x, float y, float dir, ImU32 col) const
-    {
-        ImVec2 path[] = {point(x - dir * 3, y - 6), point(x + dir * 3, y),
-                         point(x - dir * 3, y + 6)};
-        draw->AddPolyline(path, 3, col, std::max(1.5f, 2.8f * scale));
-    }
-
-    void icon(Icon kind, float x, float y, ImU32 col) const;
+    void arrow(float x, float y, int direction, ImU32 fill) const;
+    void dots(float x, float y, float w, float h, float spacing, ImU32 fill) const;
+    void cap(float x, float y, float w, float h, float r, ImU32 top_color, ImU32 bottom, ImU32 base,
+             float depth = 3) const;
+    void icon(Icon kind, float x, float y) const;
+    void pad_shell() const;
     void gear(float x, float y, float size) const;
     void sky(float width, float height) const;
 };
