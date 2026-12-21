@@ -145,6 +145,9 @@ int main(void)
     CHECK(nabbit_gamepad_model(0) == NABBIT_PAD_NONE);
     CHECK(nabbit_gamepad_model(SDL_GetJoystickID(first)) == NABBIT_PAD_GENERIC);
 
+    int inputs[16];
+    nabbit_gamepad_inputs(SDL_GetJoystickID(first), inputs);
+    CHECK(inputs[8] == 100 && inputs[9] == 101);
     static const struct {
         SDL_GamepadButton button;
         uint64_t mask;
@@ -337,6 +340,12 @@ int main(void)
     nabbit_gamepad_init();
     pump();
     CHECK((read_pad(sticks) & 0xf) == 1);
+    nabbit_gamepad_inputs(SDL_GetJoystickID(first), inputs);
+    CHECK(inputs[0] == SDL_GAMEPAD_BUTTON_SOUTH + 1);
+    CHECK(nabbit_gamepad_bind(SDL_GetJoystickID(first), 0, 101));
+    CHECK(nabbit_gamepad_bind(SDL_GetJoystickID(first), 1, 0));
+    nabbit_gamepad_inputs(SDL_GetJoystickID(first), inputs);
+    CHECK(inputs[0] == 101 && !inputs[1]);
     nabbit_gamepad_rumble(true, UINT32_MAX, SDL_GetTicksNS());
     detach(first);
     CHECK(read_pad(sticks) == 0);

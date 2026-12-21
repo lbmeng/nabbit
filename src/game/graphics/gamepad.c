@@ -394,6 +394,60 @@ unsigned nabbit_gamepad_devices(SDL_JoystickID *ids, unsigned capacity)
     return count;
 }
 
+static const struct {
+    SDL_GamepadButton sdl;
+    unsigned bit;
+} buttons[] = {
+    {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 6}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 7},
+    {SDL_GAMEPAD_BUTTON_START, 10},        {SDL_GAMEPAD_BUTTON_BACK, 11},
+    {SDL_GAMEPAD_BUTTON_DPAD_UP, 13},      {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 15},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 12},    {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 14},
+    {SDL_GAMEPAD_BUTTON_LEFT_STICK, 4},    {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 5},
+};
+static const SDL_GamepadButton face[] = {
+    SDL_GAMEPAD_BUTTON_SOUTH,
+    SDL_GAMEPAD_BUTTON_EAST,
+    SDL_GAMEPAD_BUTTON_WEST,
+    SDL_GAMEPAD_BUTTON_NORTH,
+};
+
+static unsigned face_action(SDL_Gamepad *pad, unsigned i)
+{
+    static const unsigned switch_at[] = {1, 0, 3, 2};
+    if (positional)
+        return switch_at[i];
+    switch (SDL_GetGamepadButtonLabel(pad, face[i])) {
+    case SDL_GAMEPAD_BUTTON_LABEL_A:
+        return 0;
+    case SDL_GAMEPAD_BUTTON_LABEL_B:
+        return 1;
+    case SDL_GAMEPAD_BUTTON_LABEL_X:
+        return 2;
+    case SDL_GAMEPAD_BUTTON_LABEL_Y:
+        return 3;
+    default:
+        return i;
+    }
+}
+
+void nabbit_gamepad_inputs(SDL_JoystickID id, int inputs[16])
+{
+    memset(inputs, 0, 16 * sizeof *inputs);
+    int index = find_pad(id);
+    if (index < 0)
+        return;
+    Pad *p = &pads[index];
+    for (unsigned i = 0; i < SDL_arraysize(buttons); ++i)
+        inputs[buttons[i].bit] = buttons[i].sdl + 1;
+    for (unsigned i = 0; i < SDL_arraysize(face); ++i)
+        inputs[face_action(p->pad, i)] = face[i] + 1;
+    inputs[8] = 100;
+    inputs[9] = 101;
+    for (unsigned i = 0; i < 16; ++i)
+        if (p->bindings[i] >= 0)
+            inputs[i] = p->bindings[i];
+}
+
 uint64_t nabbit_gamepad_read_player(unsigned player, bool focused, int32_t sticks[4])
 {
     memset(sticks, 0, 4 * sizeof *sticks);
@@ -401,52 +455,14 @@ uint64_t nabbit_gamepad_read_player(unsigned player, bool focused, int32_t stick
         return 0;
     SDL_Gamepad *pad = players[player]->pad;
 
-    // NpadButton bit order, with face buttons at Switch positions by default
-    static const struct {
-        SDL_GamepadButton sdl;
-        unsigned bit;
-    } buttons[] = {
-        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 6}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 7},
-        {SDL_GAMEPAD_BUTTON_START, 10},        {SDL_GAMEPAD_BUTTON_BACK, 11},
-        {SDL_GAMEPAD_BUTTON_DPAD_UP, 13},      {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 15},
-        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 12},    {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 14},
-        {SDL_GAMEPAD_BUTTON_LEFT_STICK, 4},    {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 5},
-    };
     uint64_t held = 0;
-    for (unsigned i = 0; i < sizeof buttons / sizeof *buttons; ++i)
+    // NpadButton bit order, with face buttons at Switch positions by default
+    for (unsigned i = 0; i < SDL_arraysize(buttons); ++i)
         if (SDL_GetGamepadButton(pad, buttons[i].sdl))
             held |= UINT64_C(1) << buttons[i].bit;
-    static const SDL_GamepadButton face[] = {
-        SDL_GAMEPAD_BUTTON_SOUTH,
-        SDL_GAMEPAD_BUTTON_EAST,
-        SDL_GAMEPAD_BUTTON_WEST,
-        SDL_GAMEPAD_BUTTON_NORTH,
-    };
-    static const unsigned switch_at[] = {1, 0, 3, 2}, xbox_at[] = {0, 1, 2, 3};
-    for (unsigned i = 0; i < 4; ++i) {
-        unsigned bit = switch_at[i];
-        if (!positional) {
-            switch (SDL_GetGamepadButtonLabel(pad, face[i])) {
-            case SDL_GAMEPAD_BUTTON_LABEL_A:
-                bit = 0;
-                break;
-            case SDL_GAMEPAD_BUTTON_LABEL_B:
-                bit = 1;
-                break;
-            case SDL_GAMEPAD_BUTTON_LABEL_X:
-                bit = 2;
-                break;
-            case SDL_GAMEPAD_BUTTON_LABEL_Y:
-                bit = 3;
-                break;
-            default:
-                bit = xbox_at[i];
-                break;
-            }
-        }
+    for (unsigned i = 0; i < SDL_arraysize(face); ++i)
         if (SDL_GetGamepadButton(pad, face[i]))
-            held |= UINT64_C(1) << bit;
-    }
+            held |= UINT64_C(1) << face_action(pad, i);
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000)
         held |= UINT64_C(1) << 8;
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000)

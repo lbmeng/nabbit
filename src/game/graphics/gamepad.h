@@ -13,6 +13,8 @@ typedef enum {
 NabbitPadModel nabbit_gamepad_identify(SDL_GamepadType type, Uint16 vendor, Uint16 product,
                                        bool virtual_pad);
 NabbitPadModel nabbit_gamepad_model(SDL_JoystickID id);
+// Resolve the game's 16 buttons to physical binding codes for the selected device
+void nabbit_gamepad_inputs(SDL_JoystickID id, int inputs[16]);
 void nabbit_gamepad_init(void);
 void nabbit_gamepad_event(const SDL_Event *event);
 uint64_t nabbit_gamepad_read(bool focused, int32_t sticks[4]);
