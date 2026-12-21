@@ -80,6 +80,7 @@ static void device_font(const char *name)
 struct Menu : Canvas {
     const SettingsPanel &state;
     SettingsCommand command{};
+    const char *device_detail = nullptr;
     bool compact;
     float width, height, header, footer, nav, body, right, mouse_x;
     int page;
@@ -100,7 +101,7 @@ struct Menu : Canvas {
     }
 
     // Clip at a character boundary. Device names are arbitrary UTF-8, including literal "##"
-    void text(float x, float y, float w, const char *str, float size, ImU32 col, bool heavy = false,
+    bool text(float x, float y, float w, const char *str, float size, ImU32 col, bool heavy = false,
               float align = 0) const
     {
         ImFont *font = heavy ? bold : regular;
@@ -122,6 +123,7 @@ struct Menu : Canvas {
             p.x += font->CalcTextSizeA(size, FLT_MAX, 0, str, end).x;
             draw->AddText(font, size, p, col, "…");
         }
+        return shorten;
     }
 
     bool button(const char *name, float x, float y, float w, float h) const
@@ -255,8 +257,8 @@ struct Menu : Canvas {
         ImU32 value = active ? ink : enabled ? color(0xe0dbff) : color(0x9495af);
         float start = body + (compact ? 15 : 20);
         float controls = right - (compact ? 253 : 308);
-        if (index == ROW_LANGUAGE || index == ROW_AUDIO_DEVICE || index == ROW_DEVICE)
-            controls = body + (compact ? 207 : 280);
+        if (item.kind == CHOICE)
+            controls = right - 328;
         float font = compact ? 19 : 20;
         text(start, mid, (item.kind == ACTION ? right - 133 : controls - 5) - start, item.label,
              font, fg, active);
@@ -277,7 +279,9 @@ struct Menu : Canvas {
                 else if (twice && mouse_x < controls)
                     command = {MENU_ACTIVATE, index};
             }
-            text(controls + 34, mid, right - controls - 74, item.text, 18, value, true, .5f);
+            if (text(controls + 34, mid, right - controls - 74, item.text, 18, value, true, .5f)
+                && active && (index == ROW_DEVICE || index == ROW_AUDIO_DEVICE))
+                device_detail = item.text;
             break;
         case LEVEL:
             level(item, index, mid, controls + 12, right - 110, active);
@@ -399,7 +403,10 @@ struct Menu : Canvas {
         float mid = height - footer - (compact ? 25 : 34);
         ImU32 col = state.failed ? color(0xff968a) : muted;
         icon(Info, body + 11, mid, col);
-        text(body + 31, mid, right - body - 31, hint, 16, col);
+        if (device_detail && !state.failed && !state.max_players)
+            text(body + 31, mid, right - body - 31, device_detail, 16, col, true);
+        else
+            text(body + 31, mid, right - body - 31, hint, 16, col);
     }
 
     void key_hint(float x, float w, const char *keys, const char *name, SettingsAction action)
