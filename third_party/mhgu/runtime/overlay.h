@@ -12,6 +12,10 @@ typedef struct {
     VkPipelineCache cache;
     VkRenderPass pass;
     uint32_t width, height, frames;
+    // When provided, image is in TRANSFER_SRC and pass loads the same attachment
+    VkImage image;
+    VkFormat format;
+    VkFramebuffer framebuffer;
 } OverlayTarget;
 
 #ifdef __cplusplus

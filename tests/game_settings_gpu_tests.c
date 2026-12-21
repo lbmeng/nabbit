@@ -27,6 +27,7 @@ static VkCommandBuffer cb;
 static VkImage image;
 static VkImageView view;
 static VkFramebuffer fb;
+static VkRenderPass clear_pass;
 static VkBuffer readback;
 static VkDeviceMemory pixels, storage;
 static SDL_Window *window;
@@ -134,19 +135,31 @@ static void create_surface(int width, int height)
     VkSubpassDescription subpass = {.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
                                     .colorAttachmentCount = 1,
                                     .pColorAttachments = &ref};
-    VkSubpassDependency dep = {.srcSubpass = 0,
-                               .dstSubpass = VK_SUBPASS_EXTERNAL,
-                               .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                               .dstStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT,
-                               .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                               .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
+    VkSubpassDependency dep[] = {
+        {.srcSubpass = VK_SUBPASS_EXTERNAL,
+         .dstSubpass = 0,
+         .srcStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT,
+         .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+         .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+         .dstAccessMask =
+             VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT},
+        {.srcSubpass = 0,
+         .dstSubpass = VK_SUBPASS_EXTERNAL,
+         .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+         .dstStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT,
+         .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+         .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT},
+    };
     VkRenderPassCreateInfo rp = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
                                  .attachmentCount = 1,
                                  .pAttachments = &color,
                                  .subpassCount = 1,
                                  .pSubpasses = &subpass,
-                                 .dependencyCount = 1,
-                                 .pDependencies = &dep};
+                                 .dependencyCount = SDL_arraysize(dep),
+                                 .pDependencies = dep};
+    VK(vkCreateRenderPass(target.dev, &rp, NULL, &clear_pass));
+    color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    color.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     VK(vkCreateRenderPass(target.dev, &rp, NULL, &target.pass));
     VkImageCreateInfo img = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                              .imageType = VK_IMAGE_TYPE_2D,
@@ -176,8 +189,11 @@ static void create_surface(int width, int height)
                                   .height = height,
                                   .layers = 1};
     VK(vkCreateFramebuffer(target.dev, &fi, NULL, &fb));
+    target.image = image;
+    target.format = color.format;
+    target.framebuffer = fb;
     VkBufferCreateInfo buf = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                              .size = width * height * 4,
+                              .size = width * height * 8,
                               .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VK(vkCreateBuffer(target.dev, &buf, NULL, &readback));
     vkGetBufferMemoryRequirements(target.dev, readback, &req);
@@ -195,6 +211,7 @@ static void free_surface(void)
     vkDestroyBuffer(target.dev, readback, NULL);
     vkFreeMemory(target.dev, pixels, NULL);
     vkDestroyRenderPass(target.dev, target.pass, NULL);
+    vkDestroyRenderPass(target.dev, clear_pass, NULL);
 }
 
 static void render(const char *name)
@@ -202,18 +219,30 @@ static void render(const char *name)
     CHECK(overlay_busy() == (name != NULL));
     VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     VK(vkBeginCommandBuffer(cb, &begin));
-    VkClearValue bg = {.color.float32 = {.27f, .54f, .69f, 1}};
+    const Uint8 background[] = {69, 138, 176};
+    VkClearValue bg = {.color.float32 = {69 / 255.f, 138 / 255.f, 176 / 255.f, 1}};
     VkRenderPassBeginInfo pass = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-                                  .renderPass = target.pass,
+                                  .renderPass = clear_pass,
                                   .framebuffer = fb,
                                   .renderArea = {{0, 0}, {target.width, target.height}},
                                   .clearValueCount = 1,
                                   .pClearValues = &bg};
-    vkCmdBeginRenderPass(cb, &pass, VK_SUBPASS_CONTENTS_INLINE);
-    overlay_draw(cb, &target);
-    vkCmdEndRenderPass(cb);
     VkBufferImageCopy copy = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                               .imageExtent = {target.width, target.height, 1}};
+    // Render a reference without the final blend, using the very same ImGui frame
+    OverlayTarget reference = target;
+    reference.image = VK_NULL_HANDLE;
+    vkCmdBeginRenderPass(cb, &pass, VK_SUBPASS_CONTENTS_INLINE);
+    overlay_draw(cb, &reference);
+    vkCmdEndRenderPass(cb);
+    vkCmdCopyImageToBuffer(cb, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback, 1, &copy);
+
+    vkCmdBeginRenderPass(cb, &pass, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdEndRenderPass(cb);
+    if (overlay_busy())
+        overlay_draw(cb, &target);
+    unsigned size_bytes = target.width * target.height * 4;
+    copy.bufferOffset = size_bytes;
     vkCmdCopyImageToBuffer(cb, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback, 1, &copy);
     VK(vkEndCommandBuffer(cb));
     VkSubmitInfo submit = {
@@ -222,9 +251,10 @@ static void render(const char *name)
     VK(vkQueueWaitIdle(target.queue));
     void *p;
     VK(vkMapMemory(target.dev, pixels, 0, VK_WHOLE_SIZE, 0, &p));
+    unsigned char *blended = (unsigned char *)p + size_bytes;
     if (output && name && *name) {
-        SDL_Surface *shot = SDL_CreateSurfaceFrom(target.width, target.height,
-                                                  SDL_PIXELFORMAT_RGBA32, p, target.width * 4);
+        SDL_Surface *shot = SDL_CreateSurfaceFrom(
+            target.width, target.height, SDL_PIXELFORMAT_RGBA32, blended, target.width * 4);
         CHECK(shot);
         char path[4096];
         int size = snprintf(path, sizeof path, "%s/%s.png", output, name);
@@ -234,8 +264,13 @@ static void render(const char *name)
     // The clear color contains no bright pixels. Check for the selection or capture prompt
     const unsigned char *rgba = p;
     unsigned bright = 0;
-    for (unsigned i = 0; i < target.width * target.height; ++i)
-        bright += rgba[4 * i] > 210;
+    for (unsigned i = 0; i < size_bytes; i += 4) {
+        bright += rgba[i] > 210;
+        for (unsigned c = 0; c < 3; ++c) {
+            int expected = (rgba[i + c] * 70 + background[c] * 30 + 50) / 100;
+            CHECK(abs(blended[i + c] - expected) <= 2);
+        }
+    }
     if (name)
         CHECK(bright > target.width * target.height / 300);
     else
@@ -272,7 +307,7 @@ static void click_xbox_a(const SettingsPanel *panel, float x, float y)
 // hardware classifier to accept a virtual device as a physical controller
 static void draw_pad(NabbitPadModel model, const char *name)
 {
-    SettingsPanel view = {
+    SettingsPanel panel = {
         .row = ROW_PAD_ACTION,
         .model = model,
         .items =
@@ -305,18 +340,18 @@ static void draw_pad(NabbitPadModel model, const char *name)
                 SDL_GAMEPAD_BUTTON_DPAD_DOWN + 1,
             },
     };
-    strcpy(view.items[ROW_DEVICE].text, model == NABBIT_PAD_XBOX360    ? "Xbox 360 Controller"
-                                        : model == NABBIT_PAD_XBOX_ONE ? "Xbox Wireless Controller"
-                                                                       : "USB Gamepad");
-    nabbit_panel_update(window, &view);
+    strcpy(panel.items[ROW_DEVICE].text, model == NABBIT_PAD_XBOX360    ? "Xbox 360 Controller"
+                                         : model == NABBIT_PAD_XBOX_ONE ? "Xbox Wireless Controller"
+                                                                        : "USB Gamepad");
+    nabbit_panel_update(window, &panel);
     render(name);
     // In the default layout both the physical A button and its side key select game B
     if (target.width == 1280 && model != NABBIT_PAD_GENERIC) {
-        click_xbox_a(&view, 938, 348);
+        click_xbox_a(&panel, 938, 348);
         if (model == NABBIT_PAD_XBOX_ONE)
-            click_xbox_a(&view, 788, 255);
+            click_xbox_a(&panel, 788, 255);
         else
-            click_xbox_a(&view, 812, 268);
+            click_xbox_a(&panel, 812, 268);
     }
 }
 

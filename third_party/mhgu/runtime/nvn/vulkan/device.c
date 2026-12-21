@@ -576,7 +576,7 @@ static bool surface_lost;
 
 // The window's render passes, one per (format, load, final layout), kept for good: the overlay and the present
 // pipeline are remade when the pass they were made for changes, which a destroyed pass's handle, reused, would hide.
-// A screenshot needs a second pass that preserves the game image under the settings
+// The settings pass loads the game image after the scene copy and any screenshot
 static VkRenderPass window_pass(VkFormat fmt, VkAttachmentLoadOp load, VkImageLayout final) {
     typedef struct { VkFormat fmt; VkAttachmentLoadOp load; VkImageLayout final; VkRenderPass rp; } Made;
     static Made made[8];
@@ -916,6 +916,12 @@ static void *shot_thread(void *arg) {
 static void draw_settings(VkCommandBuffer cb) {
     OverlayTarget target = {g_vk.inst, g_vk.phys, g_vk.dev, g_vk.qfam, g_vk.queue, g_vk.pcache, sc_pass,
                             g_vk.sc_extent.width, g_vk.sc_extent.height, FRAMES};
+    if (!g_hdr_out) {
+        target.pass = window_pass(g_vk.sc_format, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        target.image = g_vk.sc_images[cur_frame.image];
+        target.format = g_vk.sc_format;
+        target.framebuffer = sc_fb[cur_frame.image];
+    }
     overlay_draw(cb, &target);
 }
 
@@ -923,7 +929,8 @@ static void draw_settings(VkCommandBuffer cb) {
 static void frame_end(const char *shot_path, bool game_frame) {
     if (!cur_frame.ok) return;
     VkCommandBuffer cb = vk_cmd();
-    if (!cur_frame.direct && !shot_path) draw_settings(cb);
+    bool menu = !cur_frame.direct && overlay_busy();
+    if (menu && g_hdr_out && !shot_path) draw_settings(cb);
     vkCmdEndRenderPass(cb);
     VkSpan shot = {0};
     uint32_t img = cur_frame.image;
@@ -951,33 +958,29 @@ static void frame_end(const char *shot_path, bool game_frame) {
         vkCmdEndRenderPass(cb);
         hdr_send_metadata(false);
     }
-    if (shot_path && !hdr) {  // PRESENT_SRC -> TRANSFER_SRC, copy, back
+    if ((shot_path || menu) && !hdr) {
         uint32_t w = g_vk.sc_extent.width, h = g_vk.sc_extent.height;
-        shot = vk_readback((uint64_t)w * h * 4);
         VkImageMemoryBarrier b = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                                   .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT, .oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                                   .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                                   .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = g_vk.sc_images[img],
                                   .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
-        VkBufferImageCopy rg = {.bufferOffset = shot.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {w, h, 1}};
-        vkCmdCopyImageToBuffer(cb, g_vk.sc_images[img], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shot.buf, 1, &rg);
-        bool menu = overlay_busy();
-        b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        b.dstAccessMask = menu ? VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT : 0;
-        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        b.newLayout = menu ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             menu ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-                             0, 0, NULL, 0, NULL, 1, &b);
+        if (shot_path) {
+            shot = vk_readback((uint64_t)w * h * 4);
+            VkBufferImageCopy rg = {.bufferOffset = shot.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                    .imageExtent = {w, h, 1}};
+            vkCmdCopyImageToBuffer(cb, g_vk.sc_images[img], b.newLayout, shot.buf, 1, &rg);
+        }
         if (menu) {
-            // LOAD is compatible with sc_pass, so reuse both the framebuffer and the ImGui pipeline
-            VkRenderPass pass = window_pass(g_vk.sc_format, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-            VkRenderPassBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = pass,
-                                        .framebuffer = sc_fb[img], .renderArea = {{0, 0}, g_vk.sc_extent}};
-            vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE);
             draw_settings(cb);
-            vkCmdEndRenderPass(cb);
+        } else {
+            b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            b.dstAccessMask = 0;
+            b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                 0, 0, NULL, 0, NULL, 1, &b);
         }
     }
     if (!done_sem[img]) done_sem[img] = binary_semaphore();
