@@ -130,6 +130,52 @@ static int find_pad(SDL_JoystickID id)
     return -1;
 }
 
+NabbitPadModel nabbit_gamepad_identify(SDL_GamepadType type, Uint16 vendor, Uint16 product,
+                                       bool virtual_pad)
+{
+    // SDL also assigns Xbox layouts to third-party and emulated controllers
+    if (virtual_pad || vendor != 0x045e)
+        return NABBIT_PAD_GENERIC;
+    // Microsoft pad IDs from SDL's controller_list.h, excluding adaptive controllers and IR remotes
+    switch (product) {
+    case 0x028e:
+    case 0x028f:
+    case 0x02a1:
+    case 0x0719:
+        if (type == SDL_GAMEPAD_TYPE_XBOX360)
+            return NABBIT_PAD_XBOX360;
+        break;
+    case 0x02d1:
+    case 0x02dd:
+    case 0x02e0:
+    case 0x02e3:
+    case 0x02ea:
+    case 0x02fd:
+    case 0x02ff:
+    case 0x0b00:
+    case 0x0b05:
+    case 0x0b12:
+    case 0x0b13:
+    case 0x0b20:
+    case 0x0b22:
+        if (type == SDL_GAMEPAD_TYPE_XBOXONE)
+            return NABBIT_PAD_XBOX_ONE;
+        break;
+    }
+    return NABBIT_PAD_GENERIC;
+}
+
+NabbitPadModel nabbit_gamepad_model(SDL_JoystickID id)
+{
+    int index = find_pad(id);
+    if (index < 0 || !SDL_GamepadConnected(pads[index].pad))
+        return NABBIT_PAD_NONE;
+    SDL_Gamepad *pad = pads[index].pad;
+    return nabbit_gamepad_identify(SDL_GetRealGamepadType(pad), SDL_GetGamepadVendor(pad),
+                                   SDL_GetGamepadProduct(pad),
+                                   SDL_IsJoystickVirtual(id) || SDL_GetGamepadSteamHandle(pad));
+}
+
 int nabbit_gamepad_binding(SDL_JoystickID id, unsigned action)
 {
     int index = find_pad(id);

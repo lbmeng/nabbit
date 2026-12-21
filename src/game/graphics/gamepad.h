@@ -3,6 +3,16 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 
+typedef enum {
+    NABBIT_PAD_NONE,
+    NABBIT_PAD_GENERIC,
+    NABBIT_PAD_XBOX360,
+    NABBIT_PAD_XBOX_ONE,
+} NabbitPadModel;
+
+NabbitPadModel nabbit_gamepad_identify(SDL_GamepadType type, Uint16 vendor, Uint16 product,
+                                       bool virtual_pad);
+NabbitPadModel nabbit_gamepad_model(SDL_JoystickID id);
 void nabbit_gamepad_init(void);
 void nabbit_gamepad_event(const SDL_Event *event);
 uint64_t nabbit_gamepad_read(bool focused, int32_t sticks[4]);

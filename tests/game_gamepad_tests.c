@@ -112,6 +112,22 @@ static void check_rumble(Rumble *record)
 
 int main(void)
 {
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOX360, 0x045e, 0x028e, false)
+          == NABBIT_PAD_XBOX360);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOXONE, 0x045e, 0x02ea, false)
+          == NABBIT_PAD_XBOX_ONE);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOXONE, 0x045e, 0x0b13, false)
+          == NABBIT_PAD_XBOX_ONE);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOXONE, 0x045e, 0x0b13, true)
+          == NABBIT_PAD_GENERIC);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOXONE, 0xf00d, 0x02ea, false)
+          == NABBIT_PAD_GENERIC);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOX360, 0x045e, 0x0b13, false)
+          == NABBIT_PAD_GENERIC);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_XBOXONE, 0x045e, 0x0b0a, false)
+          == NABBIT_PAD_GENERIC);
+    CHECK(nabbit_gamepad_identify(SDL_GAMEPAD_TYPE_UNKNOWN, 0x045e, 0x028e, false)
+          == NABBIT_PAD_GENERIC);
     nabbit_options_load();
     nabbit_controls_init();
     CHECK(SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"));
@@ -126,6 +142,8 @@ int main(void)
     pump();
     int32_t sticks[4];
     CHECK(read_pad(sticks) == 0);
+    CHECK(nabbit_gamepad_model(0) == NABBIT_PAD_NONE);
+    CHECK(nabbit_gamepad_model(SDL_GetJoystickID(first)) == NABBIT_PAD_GENERIC);
 
     static const struct {
         SDL_GamepadButton button;
@@ -277,7 +295,9 @@ int main(void)
     CHECK(nabbit_gamepad_read_player(1, true, sticks) == 4);
     CHECK(!nabbit_gamepad_assign(SDL_GetJoystickID(second), 4));
     CHECK(!nabbit_gamepad_assign(0, 1));
+    SDL_JoystickID removed = SDL_GetJoystickID(second);
     detach(second);
+    CHECK(nabbit_gamepad_model(removed) == NABBIT_PAD_NONE);
     CHECK(read_pad(sticks) == 0 && !nabbit_gamepad_connected(0));
     CHECK(nabbit_gamepad_read_player(1, true, sticks) == 4);
     CHECK(nabbit_gamepad_device(2) == SDL_GetJoystickID(third));

@@ -136,6 +136,9 @@ int main(void)
     SDL_INIT_INTERFACE(&pad_description);
     pad_description.type = SDL_JOYSTICK_TYPE_GAMEPAD;
     pad_description.name = "Nabbit settings virtual  ·  手柄接收器 ## 01";
+    // A virtual device can advertise even a first-party vendor and product pair
+    pad_description.vendor_id = 0x045e;
+    pad_description.product_id = 0x0b12;
     pad_description.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
     pad_description.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
     SDL_JoystickID pad_id = SDL_AttachVirtualJoystick(&pad_description);
@@ -143,6 +146,7 @@ int main(void)
     SDL_Joystick *joystick = SDL_OpenJoystick(pad_id);
     CHECK(joystick);
     nabbit_gamepad_init();
+    CHECK(nabbit_gamepad_model(pad_id) == NABBIT_PAD_GENERIC);
     window = SDL_CreateWindow("Nabbit settings panel test", 960, 640, SDL_WINDOW_RESIZABLE);
     CHECK(window);
     nabbit_window_controls_init(window, release_input);
