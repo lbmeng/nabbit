@@ -10,6 +10,7 @@ struct ImGuiFrame {
     std::mutex lock;
     std::atomic<bool> visible{false};
     bool pending = false;
+    float left, top, right, bottom, radius;
 };
 
 inline ImGuiFrame frame;

@@ -3,6 +3,7 @@
 #include "backends/imgui_impl_vulkan.h"
 #include "overlay.h"
 
+#include <algorithm>
 #include <cstdio>
 
 using nabbit::frame;
@@ -15,8 +16,8 @@ static void check_result(VkResult result)
         std::fprintf(stderr, "[settings] Vulkan error %d\n", result);
 }
 
-// One reusable copy of the SDR scene, protected by the renderer lock. The
-// swapchain and offscreen tests drain submitted work before changing extent.
+// The renderer lock protects this reusable scene copy. The swapchain and
+// offscreen targets drain submissions before changing extent.
 struct Scene {
     VkDevice device;
     VkImage image;
@@ -24,7 +25,7 @@ struct Scene {
     VkImageView view;
     VkDescriptorSet texture;
     VkFormat format;
-    uint32_t width, height;
+    uint32_t width, height, levels;
 };
 
 static Scene scene{};
@@ -48,13 +49,28 @@ static bool create_scene(const OverlayTarget &t)
     scene.width = t.width;
     scene.height = t.height;
     scene.format = t.format;
+    VkFormatProperties support;
+    vkGetPhysicalDeviceFormatProperties(t.phys, t.format, &support);
+    constexpr VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_BLIT_SRC_BIT
+                                            | VK_FORMAT_FEATURE_BLIT_DST_BIT
+                                            | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if ((support.optimalTilingFeatures & needed) == needed) {
+        // Successive linear reductions average the scene instead of picking a
+        // sparse set of sharp samples. Keep a similar radius at different DPIs.
+        while ((std::min(t.width, t.height) >> scene.levels) >= 64)
+            ++scene.levels;
+    }
     VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     image.imageType = VK_IMAGE_TYPE_2D;
-    image.extent = {t.width, t.height, 1};
-    image.mipLevels = image.arrayLayers = 1;
+    image.extent =
+        scene.levels ? VkExtent3D{t.width / 2, t.height / 2, 1} : VkExtent3D{t.width, t.height, 1};
+    image.mipLevels = std::max(1u, scene.levels);
+    image.arrayLayers = 1;
     image.format = t.format;
     image.samples = VK_SAMPLE_COUNT_1_BIT;
     image.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (scene.levels > 1)
+        image.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if (vkCreateImage(t.dev, &image, nullptr, &scene.image) != VK_SUCCESS)
         return false;
 
@@ -71,6 +87,7 @@ static bool create_scene(const OverlayTarget &t)
         allocation.allocationSize = requirements.size;
         if (vkAllocateMemory(t.dev, &allocation, nullptr, &scene.memory) == VK_SUCCESS)
             break;
+        scene.memory = VK_NULL_HANDLE;
     }
     if (!scene.memory || vkBindImageMemory(t.dev, scene.image, scene.memory, 0) != VK_SUCCESS)
         return false;
@@ -80,7 +97,7 @@ static bool create_scene(const OverlayTarget &t)
     view.image = scene.image;
     view.format = t.format;
     view.components.a = VK_COMPONENT_SWIZZLE_ONE;
-    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, image.mipLevels - 1, 1, 0, 1};
     return vkCreateImageView(t.dev, &view, nullptr, &scene.view) == VK_SUCCESS;
 }
 
@@ -90,29 +107,56 @@ static bool copy_scene(VkCommandBuffer cb, const OverlayTarget &t)
         release_scene();
         if (!create_scene(t)) {
             release_scene();
+            // Avoid retrying an allocation failure on every frame of the same surface
+            scene.width = t.width;
+            scene.height = t.height;
+            scene.format = t.format;
             std::fprintf(stderr,
                          "[settings] Cannot allocate scene copy, drawing opaque controls\n");
-            return false;
         }
     }
+    if (!scene.view)
+        return false;
     VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     b.image = scene.image;
-    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    // Discard the old pixels only after all earlier fragment reads have finished
+    // Previous frames may still be sampling the last level or copying the intermediate levels
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, std::max(1u, scene.levels), 0, 1};
     b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         0, 0, nullptr, 0, nullptr, 1, &b);
-    VkImageCopy copy{};
-    copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    copy.extent = {t.width, t.height, 1};
-    vkCmdCopyImage(cb, t.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scene.image, b.newLayout, 1,
-                   &copy);
-    b.oldLayout = b.newLayout;
-    b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+    b.subresourceRange.levelCount = 1;
+    b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    if (!scene.levels) {
+        VkImageCopy copy{};
+        copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {t.width, t.height, 1};
+        vkCmdCopyImage(cb, t.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scene.image, b.oldLayout,
+                       1, &copy);
+    }
+    for (uint32_t level = 0; level < scene.levels; ++level) {
+        if (level) {
+            b.subresourceRange.baseMipLevel = level - 1;
+            b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &b);
+        }
+        VkImageBlit region{};
+        region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level ? level - 1 : 0, 0, 1};
+        region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
+        int w = t.width >> level, h = t.height >> level;
+        region.srcOffsets[1] = {w, h, 1};
+        region.dstOffsets[1] = {w / 2, h / 2, 1};
+        vkCmdBlitImage(cb, level ? scene.image : t.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                       scene.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
+                       VK_FILTER_LINEAR);
+    }
+    b.subresourceRange.baseMipLevel = std::max(1u, scene.levels) - 1;
+    b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                          0, 0, nullptr, 0, nullptr, 1, &b);
@@ -142,7 +186,7 @@ static void draw_panel(VkCommandBuffer command, const OverlayTarget *target, boo
         init.Queue = target->queue;
         init.PipelineCache = target->cache;
         init.PipelineInfoMain = pipeline;
-        init.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;
+        init.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE + 1;
         // Buffer reuse follows the renderer's submission slots, even on a two-image surface
         init.MinImageCount = 2;
         init.ImageCount = target->frames;
@@ -165,8 +209,11 @@ static void draw_panel(VkCommandBuffer command, const OverlayTarget *target, boo
         ImDrawList mix(ImGui::GetDrawListSharedData());
         mix._ResetForNewFrame();
         mix.PushClipRect({0, 0}, draw->DisplaySize);
-        mix.AddImage((ImTextureID)scene.texture, {0, 0}, draw->DisplaySize, {0, 0}, {1, 1},
-                     scene_tint);
+        const ImVec2 size = draw->DisplaySize;
+        mix.AddImageRounded((ImTextureID)scene.texture, {frame.left, frame.top},
+                            {frame.right, frame.bottom}, {frame.left / size.x, frame.top / size.y},
+                            {frame.right / size.x, frame.bottom / size.y}, scene_tint,
+                            frame.radius);
         mix.PopClipRect();
         ImDrawData composed = *draw;
         composed.AddDrawList(&mix);

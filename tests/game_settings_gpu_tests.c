@@ -266,6 +266,11 @@ static void render(const char *name)
     unsigned bright = 0;
     for (unsigned i = 0; i < size_bytes; i += 4) {
         bright += rgba[i] > 210;
+        unsigned x = i / 4 % target.width, y = i / 4 / target.width;
+        // Sample the panel interior, away from the frame, shadow and rounded corners
+        if (x < target.width / 4 || x > 3 * target.width / 4 || y < target.height / 6
+            || y > 5 * target.height / 6)
+            continue;
         for (unsigned c = 0; c < 3; ++c) {
             int expected = (rgba[i + c] * 70 + background[c] * 30 + 50) / 100;
             CHECK(abs(blended[i + c] - expected) <= 2);

@@ -660,6 +660,11 @@ struct Menu : Canvas {
 
     SettingsCommand paint()
     {
+        frame.left = left;
+        frame.top = top;
+        frame.right = left + width * scale;
+        frame.bottom = top + height * scale;
+        frame.radius = 24 * scale;
         draw->AddRectFilled({0, 0}, ImGui::GetIO().DisplaySize, color(0x072344, 130));
         for (int i = 1; i <= 8; ++i)
             box(-i * 2, 6 - i, width + 4 * i, height + 3 * i, 24 + i * 2, color(0x09071b, 15));
