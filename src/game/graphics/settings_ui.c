@@ -201,6 +201,9 @@ static void refresh(void)
         if (id && id == selected_pad)
             player = i + 1;
     }
+    panel.model = nabbit_gamepad_model(selected_pad);
+    if (panel.model == NABBIT_PAD_XBOX_ONE || panel.model == NABBIT_PAD_XBOX360)
+        nabbit_gamepad_inputs(selected_pad, panel.inputs);
     set_text(ROW_DEVICE, selected_pad ? SDL_GetGamepadNameForID(selected_pad) : "未连接");
     if (player)
         snprintf(panel.items[ROW_PAD_PLAYER].text, sizeof panel.items[ROW_PAD_PLAYER].text,
@@ -208,13 +211,15 @@ static void refresh(void)
     else
         set_text(ROW_PAD_PLAYER, "未分配");
     panel.items[ROW_DEVICE].disabled = panel.items[ROW_PAD_PLAYER].disabled = !selected_pad;
+    panel.items[ROW_PAD_ACTION].disabled = !selected_pad;
     panel.items[ROW_PAD_BIND].disabled = panel.items[ROW_PAD_RESET].disabled = !selected_pad;
     set_text(ROW_KEY_ACTION, actions[key_action]);
     set_text(ROW_KEY_SLOT, key_slot ? "备用" : "主要");
     binding_name(ROW_KEY_BIND, nabbit_controls_binding(key_action, key_slot));
     panel.items[ROW_PAD_ACTION].value = (int)pad_action;
     set_text(ROW_PAD_ACTION, actions[pad_action]);
-    binding_name(ROW_PAD_BIND, nabbit_gamepad_binding(selected_pad, pad_action));
+    panel.items[ROW_PAD_BIND].value = nabbit_gamepad_binding(selected_pad, pad_action);
+    binding_name(ROW_PAD_BIND, panel.items[ROW_PAD_BIND].value);
     set_text(ROW_CHANNELS, panel.items[ROW_CHANNELS].value == 6 ? "5.1" : "立体声");
     char audio[1024];
     nabbit_audio_device_get(audio, sizeof audio);

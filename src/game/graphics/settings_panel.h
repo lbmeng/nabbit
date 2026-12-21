@@ -6,6 +6,8 @@
 extern "C" {
 #endif
 
+#include "gamepad.h"
+
 enum SettingsRow {
     ROW_KEY_PLAYER,
     ROW_DEADZONE,
@@ -53,6 +55,8 @@ typedef struct {
 typedef struct {
     SettingsItem items[ROW_COUNT];
     int row;
+    NabbitPadModel model;
+    int inputs[16];
     enum SettingsCapture capture;
     bool failed, gamepad;
     unsigned min_players, max_players, player_mask;

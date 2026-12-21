@@ -85,6 +85,7 @@ struct Menu : Canvas {
     const SettingsPanel &state;
     SettingsCommand command{};
     const char *device_detail = nullptr;
+    const char *physical_button = nullptr;
     bool compact;
     float width, height, header, footer, nav, body, right, mouse_x;
     int page;
@@ -382,15 +383,23 @@ struct Menu : Canvas {
                 command = {MENU_ACTIVATE, index};
             break;
         }
-        case BINDING:
+        case BINDING: {
+            char label[64];
+            const char *binding = item.text;
+            if (index == ROW_PAD_BIND && physical_button) {
+                std::snprintf(label, sizeof label, "%sXbox %s", item.value == -1 ? "默认  ·  " : "",
+                              physical_button);
+                binding = label;
+            }
             box(controls, mid - 15, right - controls - 15, 30, 9,
                 active ? color(0xfff9cc) : color(0xe7f4ff));
             outline(controls, mid - 15, right - controls - 15, 30, 9,
                     active ? color(0xf4a519) : color(0xa8cdea));
-            text(controls + 9, mid, right - controls - 33, item.text, 17, value, true, .5f);
+            text(controls + 9, mid, right - controls - 33, binding, 17, value, true, .5f);
             if (clicked && enabled)
                 command = {MENU_ACTIVATE, index};
             break;
+        }
         case ACTION:
             text(right - 124, mid, 74, item.text, 16, value, true, 1);
             if (enabled)
@@ -464,13 +473,97 @@ struct Menu : Canvas {
         }
     }
 
+    bool xbox_controller(float top, float space)
+    {
+        const bool legacy = state.model == NABBIT_PAD_XBOX360;
+        const float native_height = legacy ? 410 : 454;
+        const float zoom = (space - 18) / native_height;
+        float center = (body + right) * .5f, left = center - 250 * zoom;
+        float y = top + 3;
+        box(body, y, right - body, space - 13, 15, white);
+        if (!picture(legacy ? Picture::Xbox360 : Picture::XboxOne, left, y, 500 * zoom,
+                     native_height * zoom))
+            return false;
+
+        // Photo coordinates are in the original 500-pixel thumbnails. Shoulder
+        // buttons and triggers sit behind the controller and use the side keys.
+        static const struct {
+            int code;
+            const char *name;
+            int x360, y360, xone, yone;
+        } keys[] = {
+            {100, "LT"},
+            {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER + 1, "LB"},
+            {SDL_GAMEPAD_BUTTON_LEFT_STICK + 1, "LS", 174, 39, 132, 147},
+            {SDL_GAMEPAD_BUTTON_BACK + 1, "View", 251, 79, 198, 135},
+            {SDL_GAMEPAD_BUTTON_DPAD_LEFT + 1, "←", 173, 114, 186, 217},
+            {SDL_GAMEPAD_BUTTON_DPAD_UP + 1, "↑", 195, 104, 201, 191},
+            {SDL_GAMEPAD_BUTTON_DPAD_DOWN + 1, "↓", 187, 140, 215, 231},
+            {SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1, "→", 211, 127, 228, 204},
+            {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER + 1, "RB"},
+            {101, "RT"},
+            {SDL_GAMEPAD_BUTTON_START + 1, "Menu", 333, 102, 256, 117},
+            {SDL_GAMEPAD_BUTTON_RIGHT_STICK + 1, "RS", 305, 138, 316, 153},
+            {SDL_GAMEPAD_BUTTON_WEST + 1, "X", 378, 109, 302, 103},
+            {SDL_GAMEPAD_BUTTON_NORTH + 1, "Y", 424, 92, 314, 68},
+            {SDL_GAMEPAD_BUTTON_SOUTH + 1, "A", 392, 144, 341, 124},
+            {SDL_GAMEPAD_BUTTON_EAST + 1, "B", 441, 129, 353, 90},
+        };
+        int selected = state.items[ROW_PAD_ACTION].value;
+        float step = (space - 28) / 4;
+        float key_width = compact ? 62 : 74;
+        for (int i = 0; i < IM_ARRAYSIZE(keys); ++i) {
+            const auto &key = keys[i];
+            bool active = state.inputs[selected] == key.code;
+            int action = -1;
+            for (int j = 0; j < 16; ++j)
+                if (state.inputs[j] == key.code) {
+                    action = j;
+                    break;
+                }
+            float x = center + (i < 8 ? -1 : 1) * (right - body) * .31f;
+            x += (i % 2 ? 4 : -key_width - 4);
+            float ky = y + 6 + (i / 2 % 4) * step;
+            float px = left + (legacy ? key.x360 : key.xone) * zoom;
+            float py = y + (legacy ? key.y360 : key.yone) * zoom;
+            ImGui::PushID(i);
+            bool clicked = button("physical", x, ky, key_width, step - 4);
+            bool hover = ImGui::IsItemHovered();
+            if (key.xone) {
+                float radius = zoom * 15;
+                clicked |= button("photo", px - radius, py - radius, radius * 2, radius * 2);
+                hover |= ImGui::IsItemHovered();
+            }
+            if (clicked && action >= 0)
+                command = {MENU_PAD_ACTION, ROW_PAD_ACTION, active ? selected : action};
+            bool lit = active || (hover && action >= 0);
+            cap(x, ky, key_width, step - 6, 9, lit ? color(0xfff28d) : white,
+                lit ? gold : color(0xdaeeff), lit ? color(0xe89107) : color(0x8faccc), 2);
+            const char *name = legacy && i == 3 ? "Back" : legacy && i == 10 ? "Start" : key.name;
+            if (active)
+                physical_button = name;
+            text(x, ky + (step - 6) * .5f, key_width, name, 16, action < 0 ? muted : ink, true,
+                 .5f);
+            if (lit && key.xone) {
+                float radius = std::max(6.f, zoom * 22);
+                ring(px, py, radius + 1, ink, 4);
+                ring(px, py, radius, gold, 2.5f);
+            }
+            ImGui::PopID();
+        }
+        return true;
+    }
+
     void content()
     {
         int first = sections[page].first,
             end = page + 1 < section_count ? sections[page + 1].first : ROW_COUNT;
         float start = header + (compact ? 50 : 66);
         float bottom = height - footer - (compact ? 45 : 61);
-        float diagram = first == ROW_PAD_ACTION ? (bottom - start) * .43f : 0;
+        bool xbox = state.model == NABBIT_PAD_XBOX360 || state.model == NABBIT_PAD_XBOX_ONE;
+        float diagram = first == ROW_PAD_ACTION && state.model != NABBIT_PAD_NONE
+                            ? (bottom - start) * (xbox ? .54f : .43f)
+                            : 0;
         float step = std::min(compact ? 58.f : 72.f, (bottom - start - diagram) / (end - first));
         // Skip the area hidden by opaque rows when drawing the paper pattern
         float below = start + diagram + (end - first) * step;
@@ -478,7 +571,8 @@ struct Menu : Canvas {
         dots(nav, below, width - nav, height - footer - below - 4, 22, color(0xdaa93e, 36));
         heading((header + start) * .5f);
         if (diagram) {
-            controller((right + body) / 2, start + diagram * .48f, diagram / 143);
+            if (!xbox || !xbox_controller(start, diagram))
+                controller((right + body) / 2, start + diagram * .48f, diagram / 143);
             start += diagram;
         }
         for (int i = first; i < end; ++i)

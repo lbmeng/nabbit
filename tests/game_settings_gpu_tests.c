@@ -6,6 +6,7 @@
 
 #include "overlay.h"
 #include "graphics/settings_ui.h"
+#include "graphics/settings_panel.h"
 #include "graphics/controls.h"
 #include "language.h"
 #include "language_setting.h"
@@ -196,9 +197,8 @@ static void free_surface(void)
     vkDestroyRenderPass(target.dev, target.pass, NULL);
 }
 
-static void draw(const char *name)
+static void render(const char *name)
 {
-    nabbit_settings_ui_update(true);
     CHECK(overlay_busy() == (name != NULL));
     VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     VK(vkBeginCommandBuffer(cb, &begin));
@@ -222,7 +222,7 @@ static void draw(const char *name)
     VK(vkQueueWaitIdle(target.queue));
     void *p;
     VK(vkMapMemory(target.dev, pixels, 0, VK_WHOLE_SIZE, 0, &p));
-    if (output && name) {
+    if (output && name && *name) {
         SDL_Surface *shot = SDL_CreateSurfaceFrom(target.width, target.height,
                                                   SDL_PIXELFORMAT_RGBA32, p, target.width * 4);
         CHECK(shot);
@@ -241,6 +241,83 @@ static void draw(const char *name)
     else
         CHECK(!bright);
     vkUnmapMemory(target.dev, pixels);
+}
+
+static void draw(const char *name)
+{
+    nabbit_settings_ui_update(true);
+    render(name);
+}
+
+static void click_xbox_a(const SettingsPanel *panel, float x, float y)
+{
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_BUTTON_DOWN};
+    event.button.windowID = SDL_GetWindowID(window);
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.x = x;
+    event.button.y = y;
+    nabbit_panel_event(window, &event);
+    nabbit_panel_update(window, panel);
+    render("");
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    nabbit_panel_event(window, &event);
+    SettingsCommand command = nabbit_panel_update(window, panel);
+    CHECK(command.action == MENU_PAD_ACTION && command.row == ROW_PAD_ACTION && command.value == 1);
+    render("");
+    event.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    nabbit_panel_event(window, &event);
+}
+
+// Supply a view directly so testing the photographs never requires the SDL
+// hardware classifier to accept a virtual device as a physical controller
+static void draw_pad(NabbitPadModel model, const char *name)
+{
+    SettingsPanel view = {
+        .row = ROW_PAD_ACTION,
+        .model = model,
+        .items =
+            {
+                [ROW_PAD_ACTION] = {.label = "游戏按钮",
+                                    .help = "选择要映射的游戏按钮。",
+                                    .kind = CHOICE,
+                                    .text = "A"},
+                [ROW_PAD_BIND] =
+                    {.label = "重新绑定手柄", .kind = BINDING, .value = -1, .text = "默认"},
+                [ROW_PAD_RESET] = {.label = "恢复此手柄默认绑定", .kind = ACTION},
+            },
+        .inputs =
+            {
+                SDL_GAMEPAD_BUTTON_EAST + 1,
+                SDL_GAMEPAD_BUTTON_SOUTH + 1,
+                SDL_GAMEPAD_BUTTON_NORTH + 1,
+                SDL_GAMEPAD_BUTTON_WEST + 1,
+                SDL_GAMEPAD_BUTTON_LEFT_STICK + 1,
+                SDL_GAMEPAD_BUTTON_RIGHT_STICK + 1,
+                SDL_GAMEPAD_BUTTON_LEFT_SHOULDER + 1,
+                SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER + 1,
+                100,
+                101,
+                SDL_GAMEPAD_BUTTON_START + 1,
+                SDL_GAMEPAD_BUTTON_BACK + 1,
+                SDL_GAMEPAD_BUTTON_DPAD_LEFT + 1,
+                SDL_GAMEPAD_BUTTON_DPAD_UP + 1,
+                SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1,
+                SDL_GAMEPAD_BUTTON_DPAD_DOWN + 1,
+            },
+    };
+    strcpy(view.items[ROW_DEVICE].text, model == NABBIT_PAD_XBOX360    ? "Xbox 360 Controller"
+                                        : model == NABBIT_PAD_XBOX_ONE ? "Xbox Wireless Controller"
+                                                                       : "USB Gamepad");
+    nabbit_panel_update(window, &view);
+    render(name);
+    // In the default layout both the physical A button and its side key select game B
+    if (target.width == 1280 && model != NABBIT_PAD_GENERIC) {
+        click_xbox_a(&view, 938, 348);
+        if (model == NABBIT_PAD_XBOX_ONE)
+            click_xbox_a(&view, 788, 255);
+        else
+            click_xbox_a(&view, 812, 268);
+    }
 }
 
 static void key(SDL_Scancode code)
@@ -280,6 +357,9 @@ int main(int argc, char **argv)
     key(SDL_SCANCODE_ESCAPE);
     key(SDL_SCANCODE_TAB);
     draw("pad");
+    draw_pad(NABBIT_PAD_GENERIC, "generic-pad");
+    draw_pad(NABBIT_PAD_XBOX360, "xbox-360");
+    draw_pad(NABBIT_PAD_XBOX_ONE, "xbox-one");
     key(SDL_SCANCODE_TAB);
     draw("sound");
     key(SDL_SCANCODE_TAB);
@@ -291,6 +371,7 @@ int main(int argc, char **argv)
     free_surface();
     create_surface(640, 480);
     draw("language-640");
+    draw_pad(NABBIT_PAD_XBOX_ONE, "xbox-one-640");
     key(SDL_SCANCODE_TAB);
     draw("devices-640");
     free_surface();
