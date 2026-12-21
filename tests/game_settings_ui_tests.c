@@ -135,7 +135,7 @@ int main(void)
     SDL_VirtualJoystickDesc pad_description;
     SDL_INIT_INTERFACE(&pad_description);
     pad_description.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-    pad_description.name = "Nabbit settings virtual";
+    pad_description.name = "Nabbit settings virtual  ·  手柄接收器 ## 01";
     pad_description.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
     pad_description.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
     SDL_JoystickID pad_id = SDL_AttachVirtualJoystick(&pad_description);

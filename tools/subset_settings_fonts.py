@@ -15,6 +15,14 @@ SOURCES = ("graphics/settings_ui.c", "graphics/settings_panel.cpp", "language_se
 
 def characters():
     selected = set(range(0x20, 0x7F)) | set(range(0xA0, 0x100)) | set(range(0x410, 0x450))
+    # Common names reported by the desktop audio and gamepad drivers
+    selected.update(
+        map(
+            ord,
+            "™–—（）扬声器耳机耳麦麦克风音箱内置外接前后面板高清数字模拟输出设备"
+            "显示器通道声卡端口蓝牙有线无线接收器控制器手柄游戏摇杆适配器",
+        )
+    )
     for name in SOURCES:
         selected.update(
             ord(c) for c in (ROOT / "src/game" / name).read_text(encoding="utf-8") if ord(c) > 127
