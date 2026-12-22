@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 from urllib.parse import urlsplit
@@ -60,3 +61,15 @@ def release_profile(source):
 
 def profile_bytes(profile):
     return (json.dumps(profile, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def application_id(profile):
+    owner = profile["repo"].split("/", 1)[0]
+    return f"io.github.{owner}.Nabbit"
+
+
+if __name__ == "__main__":
+    try:
+        print(application_id(release_profile(Path(__file__).resolve().parents[2])))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Cannot determine the Nabbit application ID: {error}")

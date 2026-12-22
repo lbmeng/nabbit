@@ -24,6 +24,10 @@ Install Git, CMake 3.24 or later, Ninja, Python 3.10 or later and a toolchain
 with C++20 support. The Windows graphics subproject requires CMake 3.25 or later.
 The game needs a working display and a Vulkan 1.1 or newer device.
 
+Use a checkout with a GitHub `origin` or set `GITHUB_REPOSITORY` to
+`owner/name` before configuring. CMake reads Git configuration locally.
+Packaged source trees already contain the repository in their profile.
+
 ### Windows
 
 The Windows x64 host archive `llvm-mingw-20261117-ucrt-x86_64.zip` is available

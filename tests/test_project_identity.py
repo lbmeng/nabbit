@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from nabbit_tools.identity import PROFILE, profile_bytes, release_profile
+from nabbit_tools.identity import PROFILE, application_id, profile_bytes, release_profile
 
 
 class ProjectIdentityTests(unittest.TestCase):
@@ -48,12 +48,26 @@ class ProjectIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "GITHUB_REPOSITORY"):
                 release_profile(self.source)
 
+    def test_desktop_identity_follows_the_owner_across_renames(self):
+        for repo, expected in (
+            ("Example/project", "io.github.Example.Nabbit"),
+            ("Example/renamed", "io.github.Example.Nabbit"),
+            ("New-Owner/renamed", "io.github.New-Owner.Nabbit"),
+        ):
+            with self.subTest(repo=repo):
+                os.environ["GITHUB_REPOSITORY"] = repo
+                app_id = application_id(release_profile(self.source))
+                self.assertEqual(app_id, expected)
+
     def test_snapshot_keeps_its_identity_without_git(self):
         os.environ["GITHUB_REPOSITORY"] = "Example/original"
         self.manifest.write_bytes(profile_bytes(release_profile(self.source)))
         os.environ["GITHUB_REPOSITORY"] = "Other/parent"
         with patch("subprocess.run", side_effect=AssertionError("unexpected Git lookup")):
             self.assertEqual(release_profile(self.source)["repo"], "Example/original")
+            self.assertEqual(
+                application_id(release_profile(self.source)), "io.github.Example.Nabbit"
+            )
             del os.environ["GITHUB_REPOSITORY"]
             self.assertEqual(release_profile(self.source)["repo"], "Example/original")
 

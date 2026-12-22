@@ -80,6 +80,7 @@ if(BUILD_TESTING)
 endif()
 
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  include(cmake/ApplicationIdentity.cmake)
   include(cmake/ApplicationIcon.cmake)
   include(cmake/HostFiles.cmake)
   include(cmake/HostSettings.cmake)
