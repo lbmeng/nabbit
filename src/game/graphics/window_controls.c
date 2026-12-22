@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "window_controls.h"
+#include "application_icon.h"
 #include "options.h"
 #include "settings.h"
 #include "settings_ui.h"
@@ -92,6 +93,14 @@ void nabbit_window_controls_init(SDL_Window *window, void (*release_input)(void)
     target = window;
     release_controls = release_input;
     SDL_SetWindowTitle(window, "Nabbit    ·    F10  Settings");
+#ifdef __linux__
+    // Windows SDL already picks up the executable's icon group
+    SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(nabbit_icon_png, nabbit_icon_size), true);
+    if (icon) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_DestroySurface(icon);
+    }
+#endif
     nabbit_settings_ui_init(window);
     restore_geometry();
     pending = nabbit_option_get(NABBIT_FULLSCREEN) != 0;

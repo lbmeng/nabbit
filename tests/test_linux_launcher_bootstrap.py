@@ -8,11 +8,22 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from nabbit_tools.icon import icon_png
+
 
 BINARY = Path(sys.argv.pop(1)).resolve()
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_embedded_icon_works_without_the_package(self):
+        icon = Path(__file__).resolve().parents[1] / "src/common/assets/nabbit.ico"
+        with tempfile.TemporaryDirectory() as temporary:
+            binary = Path(temporary) / "NabbitLauncher"
+            shutil.copy2(BINARY, binary)
+            data = subprocess.check_output([binary, "--print-icon"], cwd=temporary, timeout=5)
+            self.assertEqual(data, icon_png(icon))
+
     def test_relocated_package_uses_private_python_and_tk(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

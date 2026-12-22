@@ -36,7 +36,7 @@ add_custom_target(nabbit-game-resources DEPENDS "${GAME_GENERATED}/romfs.bin")
 include("${CMAKE_SOURCE_DIR}/cmake/GameHost.cmake")
 add_executable(nabbit-game WIN32 ${NABBIT_HOST_SOURCES} ${GAME_SOURCES}
   "${GAME_BACKEND}/runtime/neon.c" "${GAME_BACKEND}/runtime/simd_int.c")
-target_link_libraries(nabbit-game PRIVATE nabbit-host-files)
+target_link_libraries(nabbit-game PRIVATE nabbit-host-files nabbit-icon)
 add_dependencies(nabbit-game nabbit-game-resources nabbit-mii-fallback nabbit-game-languages)
 target_include_directories(nabbit-game PRIVATE src/common src/game "${GAME_BACKEND}/runtime" "${GAME_GENERATED}")
 target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contract=off
@@ -44,7 +44,7 @@ target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contrac
 if(WIN32)
   target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_options(nabbit-game PRIVATE -static "-Wl,--stack,268435456")
-  target_link_libraries(nabbit-game PRIVATE nabbit-icon winpthread)
+  target_link_libraries(nabbit-game PRIVATE winpthread)
 else()
   target_link_libraries(nabbit-game PRIVATE ${NABBIT_THREADS})
 endif()

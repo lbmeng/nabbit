@@ -5,10 +5,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "application_icon.h"
 #include "launcher_locale.h"
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--print-icon")) {
+        if (fwrite(nabbit_icon_png, 1, nabbit_icon_size, stdout) != nabbit_icon_size)
+            return 1;
+        return fflush(stdout) != 0;
+    }
+
     bool chinese = launcher_uses_chinese();
     // Use the installed tree even when invoked through a desktop shortcut
     char executable[PATH_MAX];
