@@ -9,6 +9,7 @@ import time
 import unittest
 from unittest.mock import ANY, Mock, call, patch
 
+from nabbit_tools.preparation import exclusive_lock
 from nabbit_tools.process import Cancelled, CommandFailure, PreparationError, run_command
 from nabbit_tools.process_windows import WindowsJob
 
@@ -163,45 +164,61 @@ class ProcessTests(unittest.TestCase):
                 poll=fail,
             )
 
-    def test_cancel_stops_grandchildren(self):
+    def write_background_child(self):
         child = self.root / "child.py"
         child.write_text(
-            "from pathlib import Path\nimport time\n"
-            "while True:\n    Path('heartbeat').write_text(str(time.monotonic()))\n"
-            "    time.sleep(0.02)\n",
+            "import time\nfrom pathlib import Path\n"
+            "from nabbit_tools.preparation import exclusive_lock\n"
+            "with exclusive_lock(Path('child.lock'), 'busy'):\n"
+            "    Path('ready').touch()\n"
+            "    time.sleep(60)\n",
             encoding="utf-8",
         )
+
+    def assert_child_stopped(self):
+        # The OS releases the lock on exit, even when shutdown is asynchronous
+        self.assertTrue((self.root / "ready").is_file())
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                exclusive_lock(self.root / "child.lock", "background child still running").close()
+                if os.name == "nt":
+                    # The job can release the child's lock before the bootstrap closes its cwd
+                    self.root.rename(self.root.with_name("released"))
+                return
+            except (PreparationError, PermissionError):
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
+
+    def test_cancel_stops_grandchildren(self):
+        self.write_background_child()
         code = (
             "import subprocess, sys, time; "
             "subprocess.Popen([sys.executable, 'child.py']); time.sleep(60)"
         )
         with self.assertRaises(Cancelled):
-            self.run_python(code, cancelled=lambda: (self.root / "heartbeat").exists())
-        heartbeat = (self.root / "heartbeat").read_bytes()
-        time.sleep(0.15)
-        self.assertEqual((self.root / "heartbeat").read_bytes(), heartbeat)
+            self.run_python(code, cancelled=lambda: (self.root / "ready").exists())
+        self.assert_child_stopped()
 
     def test_command_exit_does_not_leave_background_children(self):
-        child = self.root / "child.py"
-        child.write_text(
-            "import time\nfrom pathlib import Path\ntime.sleep(0.7)\nPath('orphan').touch()\n",
-            encoding="utf-8",
+        self.write_background_child()
+        self.run_python(
+            "import subprocess, sys, time\nfrom pathlib import Path\n"
+            "child = subprocess.Popen([sys.executable, 'child.py'])\n"
+            "while child.poll() is None and not Path('ready').exists():\n"
+            "    time.sleep(0.01)\n"
         )
-        self.run_python("import subprocess, sys; subprocess.Popen([sys.executable, 'child.py'])")
-        time.sleep(0.8)
-        self.assertFalse((self.root / "orphan").exists())
+        self.assert_child_stopped()
 
     @unittest.skipUnless(os.name == "nt" or sys.platform == "linux", "Worker lifetime tracking")
     def test_killing_worker_also_stops_its_command(self):
-        command = (
-            "from pathlib import Path; import time; Path('ready').touch(); "
-            "time.sleep(0.8); Path('orphan').touch()"
-        )
+        self.write_background_child()
         worker = (
             "from nabbit_tools.process import run_command; import sys; "
-            "run_command([sys.executable, '-c', sys.argv[1]], cwd='.', output=print)"
+            "run_command([sys.executable, 'child.py'], cwd='.', output=print)"
         )
-        process = subprocess.Popen([sys.executable, "-B", "-c", worker, command], cwd=self.root)
+        process = subprocess.Popen([sys.executable, "-B", "-c", worker], cwd=self.root)
         try:
             deadline = time.monotonic() + 5
             while not (self.root / "ready").exists():
@@ -211,8 +228,7 @@ class ProcessTests(unittest.TestCase):
         finally:
             process.kill()
             process.wait(timeout=5)
-        time.sleep(1)
-        self.assertFalse((self.root / "orphan").exists())
+        self.assert_child_stopped()
 
     def test_output_consumer_failure_stops_command(self):
         def reject(text):
