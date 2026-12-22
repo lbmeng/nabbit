@@ -14,7 +14,8 @@ from tkinter import filedialog, messagebox, ttk
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nabbit_tools import i18n
-from nabbit_tools.bundle import Bundle
+from nabbit_tools.bundle import APP_ICON, Bundle
+from nabbit_tools.icon import icon_png
 from nabbit_tools.i18n import event_label, tr
 from nabbit_tools.launcher import (
     PrepareJob,
@@ -69,6 +70,13 @@ class Launcher:
         root.tk.call("package", "require", "msgcat")
         root.tk.call("::msgcat::mclocale", "zh_cn" if i18n.LANGUAGE == "zh" else "en")
         root.title(tr("title"))
+        icon = bundle.verify_file(APP_ICON)
+        if os.name == "nt":
+            # Create the window class first so Tk assigns both icon sizes
+            root.update_idletasks()
+            root.iconbitmap(default=str(icon))
+        else:
+            root.iconphoto(True, tk.PhotoImage(master=root, data=icon_png(icon)))
         root.minsize(820, 620)
         root.geometry("920x700")
         root.protocol("WM_DELETE_WINDOW", self.close)

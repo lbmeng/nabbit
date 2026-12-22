@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import sys
 from string import Formatter
 import tempfile
@@ -13,9 +14,10 @@ from types import SimpleNamespace
 
 from nabbit_tools.host import GAME
 from nabbit_tools import i18n
-from nabbit_tools.bundle import Bundle, PATHS, PROGRAMS
+from nabbit_tools.bundle import APP_ICON, Bundle, PATHS, PROGRAMS
 from nabbit_tools.bundle_build import package_source, stage_source
 from nabbit_tools.identity import PROFILE, profile_bytes
+from nabbit_tools.icon import icon_png
 from nabbit_tools.launcher import (
     PrepareJob,
     Settings,
@@ -35,7 +37,8 @@ class BundleBuildTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nabbit-stage-") as directory:
             args = SimpleNamespace(output=Path(directory) / "package", allow_dirty=False)
             root = Path(__file__).resolve().parents[1]
-            paths = b"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0docs/launcher.md\0"
+            icon = APP_ICON.removeprefix("source/")
+            paths = f"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0{icon}\0docs/launcher.md\0".encode()
             with patch("nabbit_tools.bundle_build.subprocess.run") as git:
                 git.return_value.stdout = b" M CMakeLists.txt\n"
                 with self.assertRaises(PreparationError):
@@ -50,6 +53,8 @@ class BundleBuildTests(unittest.TestCase):
                 (staged / "source" / PROFILE).read_bytes(),
                 profile_bytes({"repo": "Example/renamed"}),
             )
+            self.assertEqual((staged / APP_ICON).read_bytes(), (root / icon).read_bytes())
+            self.assertEqual(struct.unpack_from(">II", icon_png(staged / APP_ICON), 16), (256, 256))
             self.assertFalse((staged / "source/docs/launcher.md").exists())
 
 
@@ -166,7 +171,9 @@ class LauncherTests(unittest.TestCase):
             for name, value in PATHS.items()
             if name not in {"toolchain", "graphics_sdk", "source_root"}
         }
-        names.update(PROGRAMS, ("runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt"))
+        names.update(
+            PROGRAMS, (APP_ICON, "runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt")
+        )
         if os.name != "nt":
             names.update(
                 (

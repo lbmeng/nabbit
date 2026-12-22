@@ -11,6 +11,7 @@ from .process import PreparationError
 
 
 LAUNCHER = "NabbitLauncher" + EXE_SUFFIX
+APP_ICON = "source/src/common/assets/nabbit.ico"
 PATHS = {
     "python": "runtime/python/python.exe" if WINDOWS else "runtime/python/bin/python3",
     "cmake": "runtime/cmake/bin/cmake" + EXE_SUFFIX,
@@ -79,7 +80,7 @@ class Bundle:
             if key not in {"toolchain", "graphics_sdk", "source_root"}
         }
         required.update(
-            PROGRAMS, ("runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt")
+            PROGRAMS, (APP_ICON, "runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt")
         )
         if not WINDOWS:
             required.update(

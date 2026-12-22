@@ -15,7 +15,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from nabbit_tools import i18n
 from launcher import Launcher
-from nabbit_tools.host import GAME
+from nabbit_tools.bundle import APP_ICON
+from nabbit_tools.host import CONFIG_LIBRARY, GAME
+from nabbit_tools.icon import icon_png
 from nabbit_tools.preparation import atomic_json
 from nabbit_tools.profiles import DEFAULT_PROFILE
 from nabbit_tools.saves import Saves
@@ -41,7 +43,9 @@ class LauncherFixture(unittest.TestCase):
         self.root = tk.Tk()
         self.root.withdraw()
         self.addCleanup(self.destroy_ui)
-        self.app = Launcher(self.root, SimpleNamespace(verify_file=lambda name: LIBRARY))
+        icon = Path(__file__).resolve().parents[1] / Path(APP_ICON).relative_to("source")
+        files = {CONFIG_LIBRARY: LIBRARY, APP_ICON: icon}
+        self.app = Launcher(self.root, SimpleNamespace(verify_file=files.__getitem__))
         self.errors = []
         self.app.error = self.errors.append
         self.app.manage_profiles()
@@ -190,6 +194,14 @@ class ChineseLauncherTests(EnglishLauncherTests):
 
 
 class ProfileUiTests(LauncherFixture):
+    def test_large_icon_has_a_transparent_background(self):
+        data = icon_png(self.app.bundle.verify_file(APP_ICON))
+        image = tk.PhotoImage(master=self.root, data=data)
+        self.assertEqual((image.width(), image.height()), (256, 256))
+        for x, y in ((0, 0), (255, 0), (0, 255), (255, 255)):
+            self.assertTrue(image.transparency_get(x, y))
+        self.assertFalse(image.transparency_get(128, 128))
+
     def test_create_rename_select_and_show_current_profile(self):
         self.dialog.name = lambda initial="": "第二位玩家"
         self.dialog.create()
