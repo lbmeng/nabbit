@@ -1,5 +1,6 @@
 """Check repository selection for release packaging and offline builds."""
 
+from configparser import ConfigParser
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,25 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from nabbit_tools.identity import PROFILE, application_id, profile_bytes, release_profile
+from nabbit_tools.identity import (
+    PROFILE,
+    application_id,
+    desktop_entry,
+    profile_bytes,
+    release_profile,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_desktop_entry(path, app_id):
+    assert path.name == app_id + ".desktop"
+    config = ConfigParser(interpolation=None)
+    config.optionxform = str
+    config.read_string(path.read_text(encoding="utf-8"))
+    entry = config["Desktop Entry"]
+    assert entry["Icon"] == app_id
+    assert entry["StartupWMClass"] == "Nabbit"
 
 
 class ProjectIdentityTests(unittest.TestCase):
@@ -58,6 +77,9 @@ class ProjectIdentityTests(unittest.TestCase):
                 os.environ["GITHUB_REPOSITORY"] = repo
                 app_id = application_id(release_profile(self.source))
                 self.assertEqual(app_id, expected)
+                path = self.source / (app_id + ".desktop")
+                path.write_bytes(desktop_entry(ROOT, app_id))
+                check_desktop_entry(path, expected)
 
     def test_snapshot_keeps_its_identity_without_git(self):
         os.environ["GITHUB_REPOSITORY"] = "Example/original"

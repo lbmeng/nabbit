@@ -14,14 +14,23 @@ def probe(package):
     sys.path.insert(0, str(source / "tools"))
     from nabbit_tools import i18n
     from launcher import Launcher
-    from nabbit_tools.bundle import Bundle
+    from nabbit_tools.bundle import APP_ICON, LAUNCHER, Bundle
     from nabbit_tools.host import EXE_SUFFIX, WINDOWS
+    from nabbit_tools.icon import icon_png
+    from nabbit_tools.identity import application_id, release_profile
     from nabbit_tools.launcher import launcher_lock, user_directory
     from nabbit_tools.process import run_command
     from prepare_game import compiler_options
 
     bundle = Bundle(package)
     bundle.verify()
+    app_id = application_id(release_profile(source))
+    if not WINDOWS:
+        bundle.verify_file(f"source/src/launcher/{app_id}.desktop")
+        icon = subprocess.check_output([package / LAUNCHER, "--print-icon"], timeout=5)
+        assert icon == icon_png(bundle.verify_file(APP_ICON))
+    else:
+        assert icon_png(bundle.verify_file(APP_ICON)) in (package / LAUNCHER).read_bytes()
     paths = bundle.paths
     assert Path(sys.executable) == paths["python"]
     assert not any(

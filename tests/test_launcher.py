@@ -16,7 +16,14 @@ from nabbit_tools.host import GAME
 from nabbit_tools import i18n
 from nabbit_tools.bundle import APP_ICON, Bundle, PATHS, PROGRAMS
 from nabbit_tools.bundle_build import package_source, stage_source
-from nabbit_tools.identity import PROFILE, profile_bytes
+from nabbit_tools.identity import (
+    DESKTOP_TEMPLATE,
+    PROFILE,
+    application_id,
+    profile_bytes,
+    release_profile,
+)
+from test_project_identity import check_desktop_entry
 from nabbit_tools.icon import icon_png
 from nabbit_tools.launcher import (
     PrepareJob,
@@ -38,7 +45,10 @@ class BundleBuildTests(unittest.TestCase):
             args = SimpleNamespace(output=Path(directory) / "package", allow_dirty=False)
             root = Path(__file__).resolve().parents[1]
             icon = APP_ICON.removeprefix("source/")
-            paths = f"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0{icon}\0docs/launcher.md\0".encode()
+            paths = (
+                f"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0{icon}\0docs/launcher.md\0"
+                f"{DESKTOP_TEMPLATE.as_posix()}\0"
+            ).encode()
             with patch("nabbit_tools.bundle_build.subprocess.run") as git:
                 git.return_value.stdout = b" M CMakeLists.txt\n"
                 with self.assertRaises(PreparationError):
@@ -53,6 +63,8 @@ class BundleBuildTests(unittest.TestCase):
                 (staged / "source" / PROFILE).read_bytes(),
                 profile_bytes({"repo": "Example/renamed"}),
             )
+            app_id = application_id(release_profile(staged / "source"))
+            check_desktop_entry(staged / "source/src/launcher" / (app_id + ".desktop"), app_id)
             self.assertEqual((staged / APP_ICON).read_bytes(), (root / icon).read_bytes())
             self.assertEqual(struct.unpack_from(">II", icon_png(staged / APP_ICON), 16), (256, 256))
             self.assertFalse((staged / "source/docs/launcher.md").exists())

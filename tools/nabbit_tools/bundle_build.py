@@ -7,7 +7,14 @@ import subprocess
 import uuid
 
 from .bundle import Bundle, PATHS
-from .identity import PROFILE, profile_bytes, release_profile
+from .identity import (
+    DESKTOP_TEMPLATE,
+    PROFILE,
+    application_id,
+    desktop_entry,
+    profile_bytes,
+    release_profile,
+)
 from .preparation import file_digest
 from .process import PreparationError
 
@@ -53,6 +60,9 @@ def source_entries(source):
     yield Path(PROFILE), profile_bytes(profile)
     for path in source_files(source):
         yield path, None
+        if path == DESKTOP_TEMPLATE:
+            app_id = application_id(profile)
+            yield path.with_name(app_id + ".desktop"), desktop_entry(source, app_id)
 
 
 def version(command):

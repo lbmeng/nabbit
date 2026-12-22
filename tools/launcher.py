@@ -611,7 +611,7 @@ class Launcher:
 def main():
     if os.name == "nt":
         ctypes.windll.user32.SetProcessDPIAware()
-    root = tk.Tk()
+    root = tk.Tk(className="Nabbit")
     root.withdraw()
     try:
         with launcher_lock():

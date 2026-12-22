@@ -69,7 +69,7 @@ sudo apt-get install --no-install-recommends \
   libssl-dev xauth xvfb fonts-dejavu-core \
   libclang-rt-21-dev lld-21 pkg-config libsdl3-dev libshaderc-dev libvulkan-dev \
   libpango1.0-dev libglib2.0-dev libcairo2-dev libharfbuzz-dev \
-  mesa-vulkan-drivers fonts-noto-cjk xdg-utils patchelf
+  mesa-vulkan-drivers fonts-noto-cjk xdg-utils patchelf desktop-file-utils
 
 python3 -m venv .venv
 . .venv/bin/activate

@@ -140,3 +140,28 @@ corresponding component directories under `runtime` and `source`.
 
 Completing graphics preparation does not guarantee that every level of
 Mario or Luigi U is playable.
+
+## Linux application menu (optional)
+
+The launcher and game include window icons. Some Wayland desktops
+look up the icon through the application menu. The desktop ID stays
+the same when the repository is renamed. Builds from another GitHub
+owner have a separate desktop ID. To add Nabbit for the
+current user, run the following commands in the extracted launcher
+directory. The `desktop-file-utils` package provides `desktop-file-install`.
+
+```sh
+case "${XDG_DATA_HOME-}" in
+  /*) data=$XDG_DATA_HOME ;;
+  *)  data="$HOME/.local/share" ;;
+esac
+id=$(./runtime/python/bin/python3 -I -B source/tools/nabbit_tools/identity.py)
+mkdir -p "$data/icons/hicolor/256x256/apps" "$data/applications"
+./NabbitLauncher --print-icon > "$data/icons/hicolor/256x256/apps/$id.png"
+desktop-file-install --dir="$data/applications" \
+  --set-key=Exec --set-value="\"$PWD/NabbitLauncher\"" \
+  "source/src/launcher/$id.desktop"
+```
+
+If you move the launcher or extract a new version, run the commands
+again from the new directory to update the menu entry.

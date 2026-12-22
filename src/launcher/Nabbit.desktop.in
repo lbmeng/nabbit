@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nabbit
+Exec=NabbitLauncher
+Icon=@NABBIT_APP_ID@
+StartupWMClass=Nabbit
+Categories=Game;
+Terminal=false

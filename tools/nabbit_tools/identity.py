@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 
 PROFILE = "repository.json"
+DESKTOP_TEMPLATE = Path("src/launcher/Nabbit.desktop.in")
 
 
 def github_origin(url):
@@ -66,6 +67,11 @@ def profile_bytes(profile):
 def application_id(profile):
     owner = profile["repo"].split("/", 1)[0]
     return f"io.github.{owner}.Nabbit"
+
+
+def desktop_entry(source, app_id):
+    text = (source / DESKTOP_TEMPLATE).read_text(encoding="utf-8")
+    return text.replace("@NABBIT_APP_ID@", app_id).encode("utf-8")
 
 
 if __name__ == "__main__":
