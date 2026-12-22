@@ -7,9 +7,62 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, Mock, call, patch
 
 from nabbit_tools.process import Cancelled, CommandFailure, PreparationError, run_command
+from nabbit_tools.process_windows import WindowsJob
+
+
+class WindowsJobTests(unittest.TestCase):
+    def setUp(self):
+        self.api = Mock()
+        self.api.CreateJobObjectW.return_value = 1
+        with patch("ctypes.WinDLL", return_value=self.api, create=True):
+            self.job = WindowsJob()
+        self.api.OpenProcess.side_effect = lambda access, inherit, pid: pid + 100
+        self.api.WaitForSingleObject.return_value = 0
+
+        def query(job, kind, buffer, size, returned):
+            if kind == 3:  # JobObjectBasicProcessIdList
+                ids = next(self.snapshots)
+                members = buffer._obj
+                members.assigned = len(ids)
+                members.count = min(len(members.ids), len(ids))
+                members.ids[: members.count] = ids[: members.count]
+            return True
+
+        def check_member(handle, job, member):
+            member._obj.value = handle != 102
+            return True
+
+        self.api.QueryInformationJobObject.side_effect = query
+        self.api.IsProcessInJob.side_effect = check_member
+
+    def test_wait_for_every_child_even_after_it_leaves_the_job_list(self):
+        # One PID was reused outside the job and one child started during shutdown
+        self.snapshots = iter([[1, 2], [3], []])
+        self.job.close()
+        self.assertEqual(self.api.TerminateProcess.call_args_list, [call(101, 1), call(103, 1)])
+        self.assertEqual(
+            self.api.WaitForSingleObject.call_args_list, [call(101, ANY), call(103, ANY)]
+        )
+        self.assertCountEqual(
+            self.api.CloseHandle.call_args_list, [call(101), call(102), call(103), call(1)]
+        )
+
+    def test_grow_the_process_list_before_stopping_a_large_job(self):
+        children = list(range(10, 34))
+        self.snapshots = iter([children, children, []])
+        self.job.close()
+        self.assertEqual(self.api.WaitForSingleObject.call_count, len(children))
+
+    def test_timeout_closes_all_process_and_job_handles(self):
+        self.snapshots = iter([[1, 3], []])
+        self.api.WaitForSingleObject.return_value = 258  # WAIT_TIMEOUT
+        with self.assertRaisesRegex(PreparationError, "terminating"):
+            self.job.close()
+        self.job.close()
+        self.assertCountEqual(self.api.CloseHandle.call_args_list, [call(101), call(103), call(1)])
 
 
 class ProcessTests(unittest.TestCase):

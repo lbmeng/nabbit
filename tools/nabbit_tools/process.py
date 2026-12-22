@@ -126,18 +126,20 @@ def run_command(
         if process.returncode:
             raise CommandFailure(process.returncode)
     finally:
-        stop_group()
-        stopping.set()
-        if process is not None:
-            # An attach failure leaves only the gated bootstrap outside the job
-            if process.poll() is None:
-                process.kill()
-            process.wait(timeout=10)
-            if process.stdin and not process.stdin.closed:
-                process.stdin.close()
-            if reader:
-                reader.join(timeout=10)
-            process.stdout.close()
+        try:
+            stop_group()
+        finally:
+            stopping.set()
+            if process is not None:
+                # An attach failure leaves only the gated bootstrap outside the job
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=10)
+                if process.stdin and not process.stdin.closed:
+                    process.stdin.close()
+                if reader:
+                    reader.join(timeout=10)
+                process.stdout.close()
 
 
 def watch_owner():
