@@ -1,6 +1,7 @@
 #include <SDL3/SDL.h>
 #include <stdlib.h>
 
+#include "application_id.h"
 #include "rt.h"
 #include "options.h"
 #include "controls.h"
@@ -65,6 +66,7 @@ void nabbit_ui_init(void)
 {
     nabbit_options_load();
     graphics_options();
+    SDL_SetHint(SDL_HINT_APP_ID, NABBIT_APP_ID);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         FATAL("SDL initialization: %s\n", SDL_GetError());

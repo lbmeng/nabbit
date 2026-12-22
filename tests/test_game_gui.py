@@ -8,14 +8,18 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from nabbit_tools.icon import icon_png
+from nabbit_tools.identity import application_id, release_profile
 
 
 def main():
     executable = Path(sys.argv[1]).resolve()
     with executable.open("rb") as stream:
-        icon = Path(__file__).resolve().parents[1] / "src/common/assets/nabbit.ico"
+        source = Path(__file__).resolve().parents[1]
+        icon = source / "src/common/assets/nabbit.ico"
+        app_id = application_id(release_profile(source))
         with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as binary:
             assert binary.find(icon_png(icon)) >= 0, "missing embedded game icon"
+            assert binary.find(app_id.encode() + b"\0") >= 0, "missing game application ID"
         if os.name != "nt":
             assert stream.read(5) == b"\x7fELF\x02", "expected 64-bit ELF"
         else:
