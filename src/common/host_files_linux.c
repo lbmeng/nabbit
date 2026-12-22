@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "host_error.h"
@@ -67,24 +68,41 @@ bool host_make_dirs(const char *path)
     }
 }
 
-int host_lock_file(const char *path, bool wait)
+static bool lock_exclusive(int fd, bool wait)
 {
-    unsigned retries = wait ? 99 : 0;
-    int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0)
-        return -1;
+    struct timespec deadline;
+    if (wait) {
+        if (clock_gettime(CLOCK_MONOTONIC, &deadline))
+            return false;
+        deadline.tv_sec += 5;
+    }
     while (flock(fd, LOCK_EX | LOCK_NB)) {
         if (errno == EINTR)
             continue;
-        if (errno != EWOULDBLOCK || !retries--) {
-            int error = errno;
-            close(fd);
-            errno = error;
-            return -1;
-        }
+        if (!wait || errno != EWOULDBLOCK)
+            return false;
         usleep(10000);
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now))
+            return false;
+        if (now.tv_sec > deadline.tv_sec
+            || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec)) {
+            errno = EWOULDBLOCK;
+            return false;
+        }
     }
-    return fd;
+    return true;
+}
+
+int host_lock_file(const char *path, bool wait)
+{
+    int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0 || lock_exclusive(fd, wait))
+        return fd;
+    int error = errno;
+    close(fd);
+    errno = error;
+    return -1;
 }
 
 static bool write_all(int fd, const void *data, size_t size)

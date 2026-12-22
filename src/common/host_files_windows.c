@@ -79,8 +79,9 @@ void host_close_file(HANDLE file)
 
 HANDLE host_lock_file(const wchar_t *path, bool wait)
 {
-    HANDLE lock = INVALID_HANDLE_VALUE;
-    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+    HANDLE lock;
+    ULONGLONG start = GetTickCount64();
+    do {
         lock = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, NULL);
         if (lock != INVALID_HANDLE_VALUE || !wait)
@@ -88,7 +89,7 @@ HANDLE host_lock_file(const wchar_t *path, bool wait)
         if (host_error_code() != ERROR_SHARING_VIOLATION)
             return INVALID_HANDLE_VALUE;
         Sleep(10);
-    }
+    } while (GetTickCount64() - start < 5000);
     SetLastError(ERROR_LOCK_VIOLATION);
     return INVALID_HANDLE_VALUE;
 }

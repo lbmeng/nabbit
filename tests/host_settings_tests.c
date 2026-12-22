@@ -7,6 +7,7 @@
 #include "settings.h"
 #ifndef _WIN32
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -69,13 +70,31 @@ int main(int argc, char **argv)
         CHECK(host_error_code() == ERROR_SHARING_VIOLATION
               || host_error_code() == ERROR_ACCESS_DENIED);
         CloseHandle(file);
+
+        wcscpy(wcsrchr(path, L'.'), L".lock");
+        file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+        CHECK(file != INVALID_HANDLE_VALUE);
+        ULONGLONG start = GetTickCount64();
+        CHECK(!nabbit_settings_set(argv[2], argv[3]));
+        CHECK(host_error_code() == ERROR_LOCK_VIOLATION);
+        CHECK(GetTickCount64() - start >= 5000);
+        CloseHandle(file);
+        CHECK(nabbit_settings_set_default(argv[2], argv[3]));
 #else
         char path[4096];
         snprintf(path, sizeof path, "%s/settings.lock", getenv("NABBIT_USER_DIR"));
         int fd = host_lock_file(path, false);
         CHECK(fd >= 0);
+        CHECK(host_lock_file(path, false) < 0 && errno == EWOULDBLOCK);
+        struct timespec start, end;
+        CHECK(!clock_gettime(CLOCK_MONOTONIC, &start));
         CHECK(!nabbit_settings_set(argv[2], argv[3]) && errno == EWOULDBLOCK);
+        CHECK(!clock_gettime(CLOCK_MONOTONIC, &end));
+        CHECK(end.tv_sec - start.tv_sec > 5
+              || (end.tv_sec - start.tv_sec == 5 && end.tv_nsec >= start.tv_nsec));
         close(fd);
+        CHECK(nabbit_settings_set_default(argv[2], argv[3]));
 #endif
     } else if (!strcmp(argv[1], "default")) {
         CHECK(nabbit_settings_set_default(argv[2], argv[3]));
