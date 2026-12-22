@@ -5,6 +5,7 @@ if(WIN32)
   target_link_options(nabbit-config PRIVATE -static)
 
   add_executable(nabbit-launcher WIN32 src/launcher/bootstrap_windows.c)
+  target_link_libraries(nabbit-launcher PRIVATE nabbit-icon)
   target_compile_definitions(nabbit-launcher PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_options(nabbit-launcher PRIVATE -static)
 else()

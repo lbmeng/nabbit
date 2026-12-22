@@ -44,7 +44,7 @@ target_compile_options(nabbit-game PRIVATE -O1 -fno-strict-aliasing -ffp-contrac
 if(WIN32)
   target_compile_definitions(nabbit-game PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_options(nabbit-game PRIVATE -static "-Wl,--stack,268435456")
-  target_link_libraries(nabbit-game PRIVATE winpthread)
+  target_link_libraries(nabbit-game PRIVATE nabbit-icon winpthread)
 else()
   target_link_libraries(nabbit-game PRIVATE ${NABBIT_THREADS})
 endif()

@@ -184,6 +184,8 @@ int main(void)
     HWND hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(window),
                                        SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
     CHECK(hwnd && !GetMenu(hwnd));
+    CHECK(FindResource(NULL, MAKEINTRESOURCE(1), RT_GROUP_ICON));
+    CHECK(GetClassLongPtrW(hwnd, GCLP_HICON));
 #endif
     key(SDL_SCANCODE_F10);
     CHECK(releases && nabbit_settings_ui_active());

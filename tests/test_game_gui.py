@@ -1,9 +1,13 @@
+import mmap
 import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from nabbit_tools.icon import icon_png
 
 
 def main():
@@ -12,6 +16,12 @@ def main():
         if os.name != "nt":
             assert stream.read(5) == b"\x7fELF\x02", "expected 64-bit ELF"
         else:
+            import ctypes
+
+            assert ctypes.windll.shell32.ExtractIconExW(str(executable), -1, None, None, 0) == 1
+            icon = Path(__file__).resolve().parents[1] / "src/common/assets/nabbit.ico"
+            with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as binary:
+                assert binary.find(icon_png(icon)) >= 0, "missing embedded game icon"
             assert stream.read(2) == b"MZ"
             stream.seek(0x3C)
             pe_offset = struct.unpack("<I", stream.read(4))[0]

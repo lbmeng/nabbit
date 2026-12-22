@@ -1,10 +1,14 @@
 """Exercise the native Windows launcher without Tk or a game import."""
 
+import ctypes
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from nabbit_tools.icon import icon_png
 
 
 def check_windows_bootstrap(binary, python_home, home, environment=None):
@@ -14,6 +18,9 @@ def check_windows_bootstrap(binary, python_home, home, environment=None):
     script.parent.mkdir(parents=True)
     launcher = root / "NabbitLauncher.exe"
     shutil.copy2(binary, launcher)
+    assert ctypes.windll.shell32.ExtractIconExW(str(launcher), -1, None, None, 0) == 1
+    icon = Path(__file__).resolve().parents[1] / "src/common/assets/nabbit.ico"
+    assert icon_png(icon) in launcher.read_bytes()
     shutil.copytree(
         python_home,
         root / "runtime/python",
