@@ -12,7 +12,13 @@
 
 namespace launcher {
 
-using Stream = std::unique_ptr<FILE, decltype(&fclose)>;
+struct CloseFile {
+    void operator()(FILE *file) const
+    {
+        fclose(file);
+    }
+};
+using Stream = std::unique_ptr<FILE, CloseFile>;
 
 static Stream open_file(const Path &path, bool create)
 {
@@ -23,7 +29,7 @@ static Stream open_file(const Path &path, bool create)
 #endif
     if (!file)
         io_error(path);
-    return Stream(file, fclose);
+    return Stream(file);
 }
 
 static void flush(Stream &file)
@@ -41,9 +47,31 @@ static void flush(Stream &file)
         fail("not_writable");
 }
 
+void copy_payload(const Path &source, const Path &target, const Json &record)
+{
+    auto input = open_file(source, false);
+    auto output = open_file(target, true);
+    uint64_t left = record.at("size").get<uint64_t>();
+    Digest digest;
+    char block[32768];
+    while (left) {
+        size_t bytes = std::min<uint64_t>(sizeof block, left);
+        if (fread(block, 1, bytes, input.get()) != bytes)
+            io_error(source);
+        digest.update(block, bytes);
+        if (fwrite(block, 1, bytes, output.get()) != bytes)
+            io_error(target);
+        left -= bytes;
+    }
+    if (fgetc(input.get()) != EOF || ferror(input.get())
+        || digest.finish() != record.at("sha256").get<std::string>())
+        fail("save_copy_changed");
+    flush(output);
+}
+
 struct ZipWriter::State {
     Path target, temporary;
-    Stream stream{nullptr, fclose};
+    Stream stream;
     mz_zip_archive zip{};
     ~State()
     {
@@ -83,7 +111,7 @@ void ZipWriter::add_file(const std::string &name, const Path &path, const Json &
     struct Payload {
         Stream stream;
         uint64_t size, offset = 0;
-        Digest digest;
+        Digest digest{};
         bool failed = false;
     } payload{open_file(path, false), record.at("size").get<uint64_t>()};
     auto read = [](void *opaque, mz_uint64 offset, void *buffer, size_t n) -> size_t {
@@ -124,7 +152,7 @@ void ZipWriter::publish()
 }
 
 struct ZipReader::State {
-    Stream stream{nullptr, fclose};
+    Stream stream;
     mz_zip_archive zip{};
     struct Entry {
         unsigned index;

@@ -7,13 +7,13 @@ import stat
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from link_fixtures import linked_entry
-from nabbit_tools import i18n, saves
-from nabbit_tools.profiles import DEFAULT_PROFILE
+import native_storage as saves
+from native_storage import DEFAULT_PROFILE
+from nabbit_tools.preparation import exclusive_lock
 
 
 class SaveTests(unittest.TestCase):
@@ -83,18 +83,14 @@ class SaveTests(unittest.TestCase):
 
     def test_lock_excludes_export_import_and_cleanup(self):
         self.store.export(self.archive)
-        with saves._lock(self.store.root):
+        with exclusive_lock(self.store.root / "lock", "lock busy"):
             for action in (
                 lambda: self.store.export(self.root / "blocked.zip"),
                 lambda: self.store.restore(self.archive),
                 lambda: self.store.prune(),
             ):
-                for lang, message in (("en", "Close the game"), ("zh", "请先关闭使用此档案的游戏")):
-                    with (
-                        patch.object(i18n, "LANGUAGE", lang),
-                        self.assertRaisesRegex(RuntimeError, message),
-                    ):
-                        action()
+                with self.assertRaisesRegex(ValueError, "Close the game|请先关闭使用此档案的游戏"):
+                    action()
         self.assert_original()
 
     def test_checksum_failure_and_atomic_publish_failure_preserve_current(self):
@@ -103,22 +99,18 @@ class SaveTests(unittest.TestCase):
             self.store.restore(self.archive)
         self.assert_original()
         self.store.export(self.archive)
-        move = saves._move
-
-        def fail_pointer(source, destination, replace=False):
-            if destination == self.store.root / "current":
-                raise OSError("injected pointer publication failure")
-            return move(source, destination, replace)
-
-        with patch.object(saves, "_move", fail_pointer), self.assertRaises(OSError):
+        with self.assertRaises(ValueError):
+            self.store.restore(self.archive, interrupt=True)
+        self.assert_original()
+        # A file in place of the backup directory must also block publication
+        moved = self.store.backups.with_name("saved")
+        self.store.backups.rename(moved)
+        self.store.backups.write_bytes(b"unwritable")
+        with self.assertRaises(ValueError):
             self.store.restore(self.archive)
         self.assert_original()
-        with (
-            patch.object(saves.Saves, "_backup", side_effect=OSError("backup disk full")),
-            self.assertRaises(OSError),
-        ):
-            self.store.restore(self.archive)
-        self.assert_original()
+        self.store.backups.unlink()
+        moved.rename(self.store.backups)
         result = self.store.restore(self.archive)
         self.assertEqual(result["generation"], "gen-0000000000000003")
 
@@ -161,16 +153,37 @@ class SaveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.restore(self.archive)
         self.store.export(self.archive)
-        with patch.object(saves, "LIMIT", 10), self.assertRaises(ValueError):
+        oversized = self.manifest()
+        oversized["files"]["one.dat"]["size"] = 512 * 1024 * 1024 + 1
+        self.archive_with(oversized, {"files/one.dat": b"x"})
+        with self.assertRaises(ValueError):
             self.store.restore(self.archive)
-        with patch.object(saves, "ENTRY_LIMIT", 1), self.assertRaises(ValueError):
-            self.store.export(self.root / "limited.zip")
+        self.archive_with(dict(self.manifest(), directories=[str(i) for i in range(4096)]), {})
+        with self.assertRaises(ValueError):
+            self.store.restore(self.archive)
+        self.store.export(self.archive)
         with zipfile.ZipFile(self.archive, "a") as archive:
             with self.assertWarns(UserWarning):
                 archive.writestr("manifest.json", "{}")
         with self.assertRaises(ValueError):
             self.store.restore(self.archive)
         self.assert_original()
+
+    def test_import_legacy_zip_and_export_unicode(self):
+        data = b"previous version"
+        self.archive_with(self.manifest("存档.dat", data), {"files/存档.dat": data})
+        self.store.restore(self.archive)
+        self.store.export(self.archive)
+        with zipfile.ZipFile(self.archive) as archive:
+            self.assertEqual(archive.read("files/存档.dat"), data)
+            self.assertIsNone(archive.testzip())
+        collision = self.manifest("Straße")
+        collision["files"]["STRASSE"] = collision["files"]["Straße"]
+        self.archive_with(
+            collision, {"files/Straße": b"replacement", "files/STRASSE": b"replacement"}
+        )
+        with self.assertRaises(ValueError):
+            self.store.restore(self.archive)
 
     def test_cleanup_retains_current_even_when_older_and_keeps_backups(self):
         backup = self.store.backup()

@@ -4,6 +4,8 @@
 
 namespace launcher {
 
+void copy_payload(const Path &source, const Path &target, const Json &record);
+
 class ZipWriter {
 public:
     explicit ZipWriter(const Path &destination);

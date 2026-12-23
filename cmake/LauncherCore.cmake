@@ -17,7 +17,7 @@ add_library(nabbit-zip STATIC
   third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
   third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c)
 # Upstream generates an empty export annotation for static builds
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/miniz/miniz_export.h" "#pragma once\n#define MINIZ_EXPORT\n")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/miniz/miniz_export.h" CONTENT "#pragma once\n#define MINIZ_EXPORT\n")
 target_include_directories(nabbit-zip SYSTEM PUBLIC third_party/miniz "${CMAKE_CURRENT_BINARY_DIR}/miniz")
 target_compile_definitions(nabbit-zip PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
@@ -26,6 +26,7 @@ add_library(nabbit-launcher-core STATIC
   src/launcher/files.cpp
   src/launcher/messages.cpp
   src/launcher/releases.cpp
+  src/launcher/saves.cpp
   src/launcher/process.cpp
   src/launcher/process_${NABBIT_PLATFORM}.cpp)
 target_include_directories(nabbit-launcher-core PUBLIC src/launcher)
@@ -54,6 +55,11 @@ if(BUILD_TESTING)
     add_test(NAME launcher-${name} COMMAND nabbit-launcher-${name}-tests)
     set_tests_properties(launcher-${name} PROPERTIES TIMEOUT 60)
   endfunction()
+  add_executable(nabbit-storage-driver tests/launcher_storage.cpp)
+  target_link_libraries(nabbit-storage-driver PRIVATE nabbit-launcher-core)
+  if(WIN32)
+    target_link_options(nabbit-storage-driver PRIVATE -static)
+  endif()
   add_executable(nabbit-launcher-fixture tests/launcher_fixture.cpp)
   target_link_libraries(nabbit-launcher-fixture PRIVATE nabbit-launcher-core)
   if(WIN32)
