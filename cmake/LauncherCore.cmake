@@ -1,3 +1,18 @@
+# Runtime builds already supply SDL, including the offline SDK case
+if(NOT NABBIT_SDL)
+  if(WIN32)
+    if(NABBIT_GRAPHICS_SDK)
+      find_package(SDL3 CONFIG REQUIRED PATHS "${NABBIT_GRAPHICS_SDK}/lib/cmake/SDL3" NO_DEFAULT_PATH)
+    else()
+      include(cmake/SDLSource.cmake)
+    endif()
+    set(NABBIT_SDL SDL3::SDL3-static)
+  else()
+    find_package(SDL3 3.4 CONFIG REQUIRED COMPONENTS SDL3-shared)
+    set(NABBIT_SDL SDL3::SDL3-shared)
+  endif()
+endif()
+
 add_library(nabbit-launcher-core STATIC
   src/launcher/files.cpp
   src/launcher/messages.cpp
@@ -6,13 +21,15 @@ add_library(nabbit-launcher-core STATIC
   src/launcher/process_${NABBIT_PLATFORM}.cpp)
 target_include_directories(nabbit-launcher-core PUBLIC src/launcher)
 target_include_directories(nabbit-launcher-core SYSTEM PUBLIC third_party/json/single_include)
-target_link_libraries(nabbit-launcher-core PUBLIC nabbit-profiles)
+target_link_libraries(nabbit-launcher-core PUBLIC nabbit-profiles ${NABBIT_SDL})
+if(TARGET nabbit-graphics-dependencies)
+  add_dependencies(nabbit-launcher-core nabbit-graphics-dependencies)
+endif()
 if(WIN32)
   target_compile_definitions(nabbit-launcher-core PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(nabbit-launcher-core PRIVATE bcrypt shell32 advapi32)
-elseif(NABBIT_GRAPHICS_SDK)
-  target_include_directories(nabbit-launcher-core SYSTEM PRIVATE "${NABBIT_GRAPHICS_SDK}/include")
-  target_link_libraries(nabbit-launcher-core PRIVATE "${NABBIT_GRAPHICS_SDK}/lib/libcrypto.so.3" Threads::Threads)
+elseif(NABBIT_CRYPTO)
+  target_link_libraries(nabbit-launcher-core PRIVATE ${NABBIT_CRYPTO} Threads::Threads)
 else()
   find_package(OpenSSL REQUIRED COMPONENTS Crypto)
   target_link_libraries(nabbit-launcher-core PRIVATE OpenSSL::Crypto Threads::Threads)

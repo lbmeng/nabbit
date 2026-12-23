@@ -30,6 +30,7 @@ else()
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   cmake/GraphicsDependencies.cmake
+  cmake/SDLSource.cmake
   cmake/graphics/CMakeLists.txt)
 set(NABBIT_VULKAN_LOADER "$ENV{WINDIR}/System32/vulkan-1.dll" CACHE FILEPATH "Windows Vulkan loader for native GPU tests")
 if(EXISTS "${NABBIT_VULKAN_LOADER}")

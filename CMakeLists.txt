@@ -84,8 +84,6 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(cmake/ApplicationIcon.cmake)
   include(cmake/HostFiles.cmake)
   include(cmake/HostSettings.cmake)
-  include(cmake/LauncherCore.cmake)
-  include(cmake/Launcher.cmake)
 endif()
 
 if(WIN32)
@@ -135,4 +133,9 @@ if(BUILD_TESTING AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
     endif()
   endif()
   include(cmake/HostRuntimeTests.cmake)
+endif()
+
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  include(cmake/LauncherCore.cmake)
+  include(cmake/Launcher.cmake)
 endif()

@@ -51,9 +51,10 @@ local adaptations.
 
 The Windows graphics build downloads source archives and checks their
 SHA-256 digests. [GraphicsDependencies.cmake](../cmake/GraphicsDependencies.cmake)
-pins SDL3 3.4.18, shaderc v2026.4, glslang 16.6.0, SPIRV-Tools and
+pins shaderc v2026.4, glslang 16.6.0, SPIRV-Tools and
 SPIRV-Headers. Both SPIR-V projects use `vulkan-sdk-1.4.363.0`.
-The [graphics build](../cmake/graphics/CMakeLists.txt) collects the
+[SDLSource.cmake](../cmake/SDLSource.cmake) pins SDL3 3.4.18 and is
+shared with the launcher. The [graphics build](../cmake/graphics/CMakeLists.txt) collects the
 licenses alongside the build outputs.
 
 For Windows, [VulkanHeaders.cmake](../cmake/VulkanHeaders.cmake) can

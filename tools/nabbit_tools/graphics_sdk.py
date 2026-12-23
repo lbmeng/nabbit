@@ -11,7 +11,7 @@ from .process import PreparationError
 HOST = "Windows" if WINDOWS else "Linux"
 ABI = {"Windows": "x86_64-w64-mingw32-ucrt", "Linux": "x86_64-linux-gnu"}
 SOURCE_FILES = {
-    "Windows": ("GraphicsDependencies.cmake", "VulkanHeaders.cmake"),
+    "Windows": ("GraphicsDependencies.cmake", "SDLSource.cmake", "VulkanHeaders.cmake"),
     "Linux": ("LinuxGraphics.cmake", "PortableGraphics.cmake"),
 }
 LINUX_LIBRARIES = (

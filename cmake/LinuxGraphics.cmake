@@ -28,7 +28,7 @@ if(NABBIT_GRAPHICS_SDK)
   return()
 endif()
 
-find_package(SDL3 3.2 CONFIG REQUIRED COMPONENTS SDL3-shared)
+find_package(SDL3 3.4 CONFIG REQUIRED COMPONENTS SDL3-shared)
 find_package(Vulkan REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SHADERC REQUIRED IMPORTED_TARGET shaderc)
