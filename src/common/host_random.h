@@ -10,7 +10,9 @@
 static inline bool host_random_bytes(void *bytes, size_t size)
 {
     return size <= MAXDWORD
-           && BCryptGenRandom(NULL, bytes, (ULONG)size, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+           && BCryptGenRandom(NULL, (unsigned char *)bytes, (ULONG)size,
+                              BCRYPT_USE_SYSTEM_PREFERRED_RNG)
+                  == 0;
 }
 #else
 #include <sys/random.h>

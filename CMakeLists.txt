@@ -84,6 +84,7 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(cmake/ApplicationIcon.cmake)
   include(cmake/HostFiles.cmake)
   include(cmake/HostSettings.cmake)
+  include(cmake/LauncherCore.cmake)
   include(cmake/Launcher.cmake)
 endif()
 
