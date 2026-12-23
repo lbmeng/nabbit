@@ -10,6 +10,22 @@
       "upstream_sha256": "173506a2d6f7fb67990d257fb2507f188690eca39060c39469ae7bef43aae2a3",
       "import_sha256": "173506a2d6f7fb67990d257fb2507f188690eca39060c39469ae7bef43aae2a3"
     },
+    "backends/imgui_impl_sdl3.cpp": {
+      "upstream_sha256": "2f167375b8d77e0d1d08e38089195162b39eef4da86823fdd836204aaee72e6e",
+      "import_sha256": "2f167375b8d77e0d1d08e38089195162b39eef4da86823fdd836204aaee72e6e"
+    },
+    "backends/imgui_impl_sdl3.h": {
+      "upstream_sha256": "fa184f17d59d31e986df2e827ef964d7b3c28bcba7789643a4aaaed344cb868e",
+      "import_sha256": "fa184f17d59d31e986df2e827ef964d7b3c28bcba7789643a4aaaed344cb868e"
+    },
+    "backends/imgui_impl_sdlrenderer3.cpp": {
+      "upstream_sha256": "c535e5464249901beb311d51ee9711a8a7b75a42ef1a797075fceda80b28937b",
+      "import_sha256": "c535e5464249901beb311d51ee9711a8a7b75a42ef1a797075fceda80b28937b"
+    },
+    "backends/imgui_impl_sdlrenderer3.h": {
+      "upstream_sha256": "553cd6cd3efb8b887954e7f2d804a79538651a5332ef68c812effe27c5c577bc",
+      "import_sha256": "553cd6cd3efb8b887954e7f2d804a79538651a5332ef68c812effe27c5c577bc"
+    },
     "backends/imgui_impl_vulkan.cpp": {
       "upstream_sha256": "f3f77c762e998ef21d23d9586377edb3b9b754fe1d43aff38044cf0945928dae",
       "import_sha256": "f3f77c762e998ef21d23d9586377edb3b9b754fe1d43aff38044cf0945928dae"
@@ -57,6 +73,14 @@
     "imstb_truetype.h": {
       "upstream_sha256": "c51a0f7e7ea760f2366bd3752635ec58e21fccfec4a832501639990ba6ce0528",
       "import_sha256": "c51a0f7e7ea760f2366bd3752635ec58e21fccfec4a832501639990ba6ce0528"
+    },
+    "misc/cpp/imgui_stdlib.h": {
+      "upstream_sha256": "7ab7fd2f9fb9d4feae10584a6100642e16464e47f3f3cb223218074de5a24bf6",
+      "import_sha256": "7ab7fd2f9fb9d4feae10584a6100642e16464e47f3f3cb223218074de5a24bf6"
+    },
+    "misc/cpp/imgui_stdlib.cpp": {
+      "upstream_sha256": "f97af53aa2a75e21229df70756ac18837a37dc9ae621a6b0bb53aace18baf035",
+      "import_sha256": "f97af53aa2a75e21229df70756ac18837a37dc9ae621a6b0bb53aace18baf035"
     }
   }
 }
