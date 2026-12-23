@@ -1,0 +1,49 @@
+{
+  "repository": "https://github.com/richgel999/miniz",
+  "tag": "3.1.2",
+  "archive": "https://codeload.github.com/richgel999/miniz/tar.gz/refs/tags/3.1.2",
+  "archive_sha256": "98468f8924934b723276680f85238b6c78bf1f8b49b4459cc9b7214a20e2e9fb",
+  "normalization": "Normalize line endings to LF and strip trailing spaces and tabs",
+  "files": {
+    "LICENSE": {
+      "upstream_sha256": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3",
+      "import_sha256": "6f20fa7672b00e2e975c291df737cf227addf3ad32e36fef3fe0f416e4664d3d"
+    },
+    "miniz.c": {
+      "upstream_sha256": "f23204efee2bfaffb72a974d2e28c64c3c1d9787144b5c5890f129c465e467bd",
+      "import_sha256": "f23204efee2bfaffb72a974d2e28c64c3c1d9787144b5c5890f129c465e467bd"
+    },
+    "miniz.h": {
+      "upstream_sha256": "f0b67217bdd8e45b74eb9b7c2c7ae20ed6760a1d76f3276b93617039ebd082df",
+      "import_sha256": "91f6cd809edfe4c30f585103f7c05c68c5f58822171ef23012316c380fde25ac"
+    },
+    "miniz_common.h": {
+      "upstream_sha256": "f1ba29821c8caef83585b328196aa346c5da7c82890a70a3d10d77c6cec0ed39",
+      "import_sha256": "f1ba29821c8caef83585b328196aa346c5da7c82890a70a3d10d77c6cec0ed39"
+    },
+    "miniz_tdef.c": {
+      "upstream_sha256": "85b93205232d51d092f24041934d951f11f9edc02df1f475e8ceb7b281a1e7f6",
+      "import_sha256": "85b93205232d51d092f24041934d951f11f9edc02df1f475e8ceb7b281a1e7f6"
+    },
+    "miniz_tdef.h": {
+      "upstream_sha256": "d62da02953c3834dfcbde4db026c6d9345013ef9b0e53185131016a3a4e48c33",
+      "import_sha256": "d62da02953c3834dfcbde4db026c6d9345013ef9b0e53185131016a3a4e48c33"
+    },
+    "miniz_tinfl.c": {
+      "upstream_sha256": "2296ebd21ef9af5ebbefd5b454d4bb67d8fb4af2d24945e7fb32114374f75a76",
+      "import_sha256": "2296ebd21ef9af5ebbefd5b454d4bb67d8fb4af2d24945e7fb32114374f75a76"
+    },
+    "miniz_tinfl.h": {
+      "upstream_sha256": "da4850920fdf09f8877d9affabe1ebba1852ce4b1ebbd121f2ba7a7ea8e57e5d",
+      "import_sha256": "da4850920fdf09f8877d9affabe1ebba1852ce4b1ebbd121f2ba7a7ea8e57e5d"
+    },
+    "miniz_zip.c": {
+      "upstream_sha256": "b70e502c425e2a31146178c1466dccaf1874390009950774be2be9bd4ec908a9",
+      "import_sha256": "b70e502c425e2a31146178c1466dccaf1874390009950774be2be9bd4ec908a9"
+    },
+    "miniz_zip.h": {
+      "upstream_sha256": "b062a5def545445c73fd1d664e35a89165dfb0d996ab848f507244e819cfcf04",
+      "import_sha256": "b062a5def545445c73fd1d664e35a89165dfb0d996ab848f507244e819cfcf04"
+    }
+  }
+}
