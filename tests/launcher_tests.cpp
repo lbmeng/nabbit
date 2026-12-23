@@ -1,4 +1,5 @@
 #include "launcher_test.h"
+#include "archive.h"
 
 #include <set>
 
@@ -70,8 +71,44 @@ static void files()
             tr("already_running"));
 }
 
+static void archives()
+{
+    Temporary temp;
+    auto zip = temp.root / path_of("导出 测试.zip");
+    auto file = temp.root / "source";
+    write_atomic(file, std::string(100000, 'a'));
+    auto record = fingerprint(file);
+    {
+        ZipWriter writer(zip);
+        writer.add("manifest.json", "{}");
+        writer.add("files/目录/", "");
+        writer.add("files/empty", "");
+        writer.add_file("files/目录/a", file, record);
+        writer.publish();
+    }
+    auto expected = fingerprint(zip);
+    write_atomic(file, "changed");
+    rejects([&] {
+        ZipWriter writer(zip);
+        writer.add_file("files/目录/a", file, record);
+        writer.publish();
+    });
+    CHECK(fingerprint(zip) == expected);
+    rejects([&] { ZipReader reader(zip, 3); });
+    ZipReader reader(zip, 4);
+    CHECK(reader.count() == 4 && reader.contains("files/目录/"));
+    rejects([&] { reader.read("manifest.json", 1); });
+    CHECK(reader.read("manifest.json", 2) == "{}");
+    rejects([&] { reader.extract("files/目录/a", file, 100000); });
+    reader.extract("files/目录/a", temp.root / "copy", 100000);
+    CHECK(fingerprint(temp.root / "copy") == record);
+    reader.extract("files/empty", temp.root / "empty", 0);
+    CHECK(fs::file_size(temp.root / "empty") == 0);
+}
+
 int main()
 try {
+    archives();
     messages();
     files();
     std::cout << "Native settings, paths, locks and translated progress passed\n";

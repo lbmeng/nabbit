@@ -13,7 +13,16 @@ if(NOT NABBIT_SDL)
   endif()
 endif()
 
+add_library(nabbit-zip STATIC
+  third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
+  third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c)
+# Upstream generates an empty export annotation for static builds
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/miniz/miniz_export.h" "#pragma once\n#define MINIZ_EXPORT\n")
+target_include_directories(nabbit-zip SYSTEM PUBLIC third_party/miniz "${CMAKE_CURRENT_BINARY_DIR}/miniz")
+target_compile_definitions(nabbit-zip PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+
 add_library(nabbit-launcher-core STATIC
+  src/launcher/archive.cpp
   src/launcher/files.cpp
   src/launcher/messages.cpp
   src/launcher/releases.cpp
@@ -21,7 +30,7 @@ add_library(nabbit-launcher-core STATIC
   src/launcher/process_${NABBIT_PLATFORM}.cpp)
 target_include_directories(nabbit-launcher-core PUBLIC src/launcher)
 target_include_directories(nabbit-launcher-core SYSTEM PUBLIC third_party/json/single_include)
-target_link_libraries(nabbit-launcher-core PUBLIC nabbit-profiles ${NABBIT_SDL})
+target_link_libraries(nabbit-launcher-core PUBLIC nabbit-profiles ${NABBIT_SDL} PRIVATE nabbit-zip)
 if(TARGET nabbit-graphics-dependencies)
   add_dependencies(nabbit-launcher-core nabbit-graphics-dependencies)
 endif()
