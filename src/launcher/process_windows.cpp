@@ -238,9 +238,8 @@ bool executable(const Path &path)
     return fs::is_regular_file(path);
 }
 
-void open_directory(const Path &path)
+void open_path(const Path &path)
 {
-    make_dirs(path);
     if (reinterpret_cast<INT_PTR>(
             ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL))
         <= 32)

@@ -49,6 +49,7 @@ void run(const Command &command, std::chrono::seconds timeout, const Output &out
 Path executable_path();
 bool running_in(const Path &directory);
 bool executable(const Path &path);
+void open_path(const Path &path);
 void open_directory(const Path &path);
 std::string platform_version();
 

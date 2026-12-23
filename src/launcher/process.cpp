@@ -4,6 +4,12 @@
 
 namespace launcher {
 
+void open_directory(const Path &path)
+{
+    make_dirs(path);
+    open_path(path);
+}
+
 void run(const Command &command, std::chrono::seconds timeout, const Output &output,
          const Check &check)
 {

@@ -191,9 +191,8 @@ bool executable(const Path &path)
     return fs::is_regular_file(path) && access(path.c_str(), X_OK) == 0;
 }
 
-void open_directory(const Path &path)
+void open_path(const Path &path)
 {
-    make_dirs(path);
     std::string absolute = fs::absolute(path).native();
     char tool[] = "xdg-open";
     char *args[] = {tool, absolute.data(), nullptr};
