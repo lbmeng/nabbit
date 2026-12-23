@@ -5,14 +5,26 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from nabbit_tools.host import GAME
-from nabbit_tools import i18n
-from nabbit_tools.diagnostics import export_diagnostics
+from native_storage import invoke
+from link_fixtures import linked_entry
 from nabbit_tools.preparation import atomic_json
+
+
+def export_diagnostics(path, user, workspace, version="unknown", chinese=False):
+    return Path(
+        invoke(
+            "diagnostic",
+            user,
+            path=str(path),
+            workspace=str(workspace),
+            version=version,
+            chinese=chinese,
+        )
+    )
 
 
 class DiagnosticTests(unittest.TestCase):
@@ -79,8 +91,10 @@ class DiagnosticTests(unittest.TestCase):
 
     def test_archive_readme_uses_the_launcher_language(self):
         for lang, heading in (("en", "Nabbit local diagnostics"), ("zh", "Nabbit 本地诊断包")):
-            with self.subTest(language=lang), patch.object(i18n, "LANGUAGE", lang):
-                export_diagnostics(self.output, self.user, self.workspace, "test")
+            with self.subTest(language=lang):
+                export_diagnostics(
+                    self.output, self.user, self.workspace, "test", chinese=lang == "zh"
+                )
                 with zipfile.ZipFile(self.output) as archive:
                     self.assertEqual(
                         archive.read("README.txt").decode("utf-8").splitlines()[0], heading
@@ -150,27 +164,23 @@ class DiagnosticTests(unittest.TestCase):
             self.assertIn("logs/runtime-0.txt", archive.namelist())
 
     def test_failed_publish_preserves_existing_archive(self):
-        self.output.write_bytes(b"old archive")
-        with patch("nabbit_tools.diagnostics.os.replace", side_effect=OSError("disk failure")):
-            with self.assertRaises(OSError):
-                export_diagnostics(self.output, self.user, self.workspace)
-        self.assertEqual(self.output.read_bytes(), b"old archive")
-        self.assertFalse(list(self.root.glob("nabbit-diagnostics-*.tmp")))
+        # A directory cannot be replaced by the temporary archive
+        self.output.mkdir()
+        existing = self.output / "existing.txt"
+        existing.write_bytes(b"old archive")
+        with self.assertRaises(ValueError):
+            export_diagnostics(self.output, self.user, self.workspace)
+        self.assertEqual(existing.read_bytes(), b"old archive")
+        self.assertFalse(list(self.root.glob("*.tmp")))
 
     def test_reparse_input_is_not_followed_and_output_extension_is_required(self):
-        from nabbit_tools import diagnostics
-
-        original = diagnostics.plain
-
-        def reject(path):
-            if Path(path).name == "nabbit.log":
-                raise ValueError("reparse point")
-            return original(path)
-
-        with patch("nabbit_tools.diagnostics.plain", side_effect=reject):
+        logs = self.user / "logs"
+        outside = self.root / "outside"
+        logs.rename(outside)
+        with linked_entry(logs, outside):
             export_diagnostics(self.output, self.user, self.workspace)
-        with zipfile.ZipFile(self.output) as archive:
-            self.assertNotIn("logs/runtime-0.txt", archive.namelist())
+            with zipfile.ZipFile(self.output) as archive:
+                self.assertNotIn("logs/runtime-0.txt", archive.namelist())
         with self.assertRaises(ValueError):
             export_diagnostics(self.root / "prod.keys", self.user, self.workspace)
 

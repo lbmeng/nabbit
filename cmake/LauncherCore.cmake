@@ -23,6 +23,7 @@ target_compile_definitions(nabbit-zip PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
 add_library(nabbit-launcher-core STATIC
   src/launcher/archive.cpp
+  src/launcher/diagnostics.cpp
   src/launcher/files.cpp
   src/launcher/messages.cpp
   src/launcher/releases.cpp

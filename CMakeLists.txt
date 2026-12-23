@@ -57,7 +57,7 @@ if(BUILD_TESTING)
   add_test(NAME save-management COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_saves.py" "$<TARGET_FILE:nabbit-storage-driver>")
   add_test(NAME release-rollback COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_releases.py")
   set_tests_properties(release-rollback PROPERTIES TIMEOUT 30)
-  add_test(NAME diagnostic-export COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_diagnostics.py")
+  add_test(NAME diagnostic-export COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_diagnostics.py" "$<TARGET_FILE:nabbit-storage-driver>")
   set_tests_properties(diagnostic-export PROPERTIES TIMEOUT 30)
   set_tests_properties(save-management PROPERTIES TIMEOUT 30)
   set_tests_properties(nso-inspection elf32-inspection game-relocations romfs-packing mii-fallback package-reading content-selection nstool-adapter game-import backend-download preparation-process preparation-state game-preparation resource-archives shader-resources shader-catalog graphics-sdk launcher-workflow PROPERTIES TIMEOUT 30

@@ -1,5 +1,6 @@
 // Exercise the native archive code with independently generated Python fixtures
 #include "saves.h"
+#include "diagnostics.h"
 #include <iostream>
 
 using namespace launcher;
@@ -9,6 +10,11 @@ static Json execute(const Json &request)
     auto user = path_of(request.at("user").get<std::string>());
     auto action = request.at("action").get<std::string>();
     auto path = path_of(request.value("path", ""));
+    if (action == "diagnostic") {
+        export_diagnostics(path, user, path_of(request.at("workspace").get<std::string>()),
+                           request.value("version", "unknown"), request.value("chinese", false));
+        return utf8(path);
+    }
     Saves store(user, request.at("profile").get<std::string>());
     if (action == "export")
         return utf8(store.export_to(path));
