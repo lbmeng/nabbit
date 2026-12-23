@@ -28,9 +28,11 @@ using Notify = std::function<void(const Json &)>;
 
 #ifdef _WIN32
 inline constexpr char game_file[] = "nabbit-game.exe";
+inline constexpr char nstool_path[] = "runtime/nstool.exe";
 inline constexpr char decoder_file[] = "nabbit-yaz0.dll";
 #else
 inline constexpr char game_file[] = "nabbit-game";
+inline constexpr char nstool_path[] = "runtime/nstool";
 inline constexpr char decoder_file[] = "nabbit-yaz0.so";
 #endif
 inline constexpr size_t mib = 1024 * 1024;

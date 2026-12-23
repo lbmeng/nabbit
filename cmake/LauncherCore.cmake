@@ -26,6 +26,7 @@ add_library(nabbit-launcher-core STATIC
   src/launcher/diagnostics.cpp
   src/launcher/files.cpp
   src/launcher/messages.cpp
+  src/launcher/preparation.cpp
   src/launcher/releases.cpp
   src/launcher/saves.cpp
   src/launcher/process.cpp
@@ -68,6 +69,8 @@ if(BUILD_TESTING)
   endif()
   launcher_test(release launcher_release_tests)
   add_dependencies(nabbit-launcher-release-tests nabbit-launcher-fixture)
+  launcher_test(preparation launcher_preparation_tests)
+  add_dependencies(nabbit-launcher-preparation-tests nabbit-launcher-fixture)
   launcher_test(core launcher_tests)
   launcher_test(process launcher_process_tests)
 endif()

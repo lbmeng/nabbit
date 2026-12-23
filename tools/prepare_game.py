@@ -10,6 +10,10 @@ import struct
 import sys
 import time
 
+# The native launcher starts the worker with isolated Python imports
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
 from nabbit_tools.host import COMPILERS, DECODER, GAME, WINDOWS
 from nabbit_tools.preparation import Task, file_digest, fingerprint, read_json

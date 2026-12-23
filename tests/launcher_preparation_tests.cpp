@@ -1,0 +1,184 @@
+#include "launcher_release.h"
+#include "preparation.h"
+
+using namespace launcher;
+
+static void protocol()
+{
+    std::vector<Json> seen;
+    Events events([&](auto e) { seen.push_back(e); });
+    std::string id(32, 'f');
+    Json event = {{"protocol", 1}, {"type", "output"}, {"text", "a\n分段"}, {"run_id", id}};
+    for (char ch : event.dump() + "\n")
+        events.append({&ch, 1});
+    CHECK(seen.size() == 1 && seen[0] == event && events.id() == id);
+    rejects([&] { events.finish(); }, tr("unfinished_install"));
+    event["type"] = "task";
+    event["status"] = "complete";
+    events.append(event.dump() + "\r\n");
+    events.finish();
+    event["run_id"] = std::string(32, 'e');
+    rejects([&] { events.append(event.dump() + "\n"); }, tr("changed_task"));
+    for (std::string data :
+         {"broken\n", "{}\n", "{\"protocol\":2,\"type\":\"task\"}\n",
+          "{\"protocol\":1,\"type\":\"task\",\"run_id\":\"\"}\n", "{\"protocol\":1}"}) {
+        Events bad([](auto) {});
+        rejects([&] {
+            bad.append(data);
+            bad.finish();
+        });
+    }
+    rejects([] { Events([](auto) {}).append(std::string(mib + 1, 'a')); }, tr("event_too_large"));
+}
+
+static void inventory()
+{
+    Temporary tmp;
+    auto package = tmp.root / path_of("离线 Nabbit");
+    make_dirs(package);
+    Bundle bundle(package);
+    auto discard = [](auto) {};
+    auto check = [] {};
+    rejects([&] { bundle.verify(discard, check); }, tr("unreadable_manifest"));
+    auto file = package / "bundle.json";
+    auto paths = Bundle::paths();
+    for (auto &[key, path] : paths.items()) {
+        if (key == "toolchain" || key == "source_root" || key == "graphics_sdk")
+            continue;
+        auto dest = package / path_of(path.get<std::string>());
+        make_dirs(dest.parent_path());
+        write_atomic(dest, "test");
+    }
+    for (auto name : {"source/CMakeLists.txt", "source/src/common/assets/nabbit.ico",
+                      "runtime/graphics-sdk/graphics-sdk.json",
+#ifdef _WIN32
+                      "runtime/toolchain/bin/x86_64-w64-mingw32-clang.exe",
+                      "runtime/toolchain/bin/x86_64-w64-mingw32-clang++.exe"
+#else
+                      "runtime/toolchain/sysroot/usr/include/stdlib.h",
+                      "runtime/toolchain/bin/clang", "runtime/toolchain/bin/clang++",
+                      "runtime/toolchain/bin/ld.lld", "runtime/toolchain/bin/ar",
+                      "runtime/toolchain/bin/ranlib"
+#endif
+         }) {
+        auto dest = package / name;
+        make_dirs(dest.parent_path());
+        write_atomic(dest, "test");
+    }
+    Json files;
+    for (auto &entry : fs::recursive_directory_iterator(package)) {
+        if (entry.is_directory())
+            continue;
+#ifndef _WIN32
+        fs::permissions(entry.path(), fs::perms::owner_all);
+#endif
+        files[relative_name(entry.path(), package)] = fingerprint(entry.path());
+    }
+    Json manifest = {{"schema", 1}, {"paths", paths}, {"files", files}, {"version", "test"}};
+    write_json(file, manifest);
+    CHECK(bundle.version() == "test");
+    size_t count = 0;
+    bundle.verify([&](auto e) { count = e.at("completed"); }, check);
+    CHECK(count == files.size());
+    rejects([&] { bundle.verify(discard, [] { throw Cancelled(); }); }, tr("cancelled"));
+    write_atomic(package / "extra", "unexpected");
+    rejects([&] { bundle.verify(discard, check); }, tr("unexpected_files"));
+    fs::remove(package / "extra");
+    manifest["paths"]["worker"] = "../outside";
+    write_json(file, manifest);
+    rejects([&] { bundle.verify(discard, check); }, tr("unsupported_manifest"));
+    manifest["paths"] = paths;
+    write_json(file, manifest);
+#ifndef _WIN32
+    fs::permissions(bundle.component("python"), fs::perms::owner_read);
+    rejects([&] { bundle.verify(discard, check); });
+    fs::permissions(bundle.component("python"), fs::perms::owner_all);
+    fs::create_directory_symlink(tmp.user, package / "link");
+    rejects([&] { bundle.verify(discard, check); }, tr("package_link"));
+    fs::remove(package / "link");
+#endif
+    write_atomic(bundle.component("worker"), "fail");
+    rejects([&] { bundle.verify(discard, check); });
+}
+
+static void preparation()
+{
+    ReleaseFixture f;
+    auto root = f.root / "tools & compiler";
+    make_dirs(root / "source/tools");
+    Bundle bundle(root);
+    Inputs in = Inputs::load(f.user);
+    CHECK(path_of(in.install) == f.user / "installation" && !in.imported);
+    rejects([&] { bundle.request(in); }, tr("select_package"));
+    in.source = utf8(f.root / "test.nsp");
+    in.keys = utf8(f.root / "prod.keys");
+    in.update = utf8(f.root / "update.nsp");
+    CHECK(bundle.request(in)["update"] == in.update);
+    in.imported = true;
+    in.game = utf8(f.root / "imported");
+    CHECK(!bundle.request(in).contains("keys") && !bundle.request(in).contains("nstool"));
+    in.firmware = utf8(f.root / "firmware.zip");
+    CHECK(bundle.request(in)["keys"] == in.keys && !bundle.request(in).contains("update"));
+    CHECK(bundle.request(in)["nstool"] == utf8(bundle.component("nstool")));
+    in.remember();
+    CHECK(Inputs::load(f.user).firmware == in.firmware);
+    in.keys.clear();
+    rejects([&] { bundle.request(in); }, tr("firmware_keys"));
+    std::atomic_bool cancel = false;
+    in.install = utf8(root / "bad");
+    rejects([&] { prepare(bundle, in, [](auto) {}, cancel); }, tr("outside_package"));
+    auto exe = bundle.component("python");
+    make_dirs(exe.parent_path());
+    fs::copy_file(fixture_path(), exe);
+    write_json(f.current, f.publish("native"));
+    Json request = {{"schema", 1}};
+    cancel = true;
+    rejects([&] { run_worker(bundle, f.workspace, request, [](auto) {}, cancel); },
+            tr("cancelled"));
+    cancel = false;
+    auto stale = f.workspace / ("request-" + random_id() + ".json");
+    auto other = f.workspace / ("request-" + random_id() + ".json");
+    auto custom = f.workspace / "request-manual.json";
+    in.firmware.clear();
+    write_json(stale, bundle.request(in));
+    write_json(other, request);
+    write_json(custom, bundle.request(in));
+    for (auto name : {"request.lock", "prepare.lock"}) {
+        Lock active(f.workspace / name, "installation_busy");
+        rejects([&] { run_worker(bundle, f.workspace, request, [](auto) {}, cancel); },
+                tr("installation_busy"));
+        CHECK(fs::exists(stale));
+    }
+    run_worker(
+        bundle, f.workspace, request,
+        [&](const Json &event) {
+            if (event.value("status", "") != "running")
+                return;
+            for (const auto &entry : fs::directory_iterator(f.workspace)) {
+                if (utf8(entry.path().filename()).starts_with("request-"))
+                    CHECK(entry.path() == other || entry.path() == custom);
+            }
+        },
+        cancel);
+    CHECK(!fs::exists(stale) && read_json(other) == request
+          && read_json(custom) == bundle.request(in));
+    fs::remove(other);
+    fs::remove(custom);
+    request["cancel"] = true;
+    rejects([&] { run_worker(bundle, f.workspace, request, [&](auto) { cancel = true; }, cancel); },
+            tr("cancelled"));
+    CHECK(read_json(f.workspace / "cancel.json")["run_id"] == std::string(32, 'a'));
+    for (auto &entry : fs::directory_iterator(f.workspace))
+        CHECK(!utf8(entry.path().filename()).starts_with("request-"));
+}
+
+int main()
+try {
+    protocol();
+    inventory();
+    preparation();
+    std::cout << "Native inputs, package checks, events and worker cancellation passed\n";
+} catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}
