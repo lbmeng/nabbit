@@ -1,0 +1,65 @@
+// An isolated stand-in for a prepared release and the preparation interpreter
+#include "launcher_test.h"
+#include "process.h"
+
+#include <thread>
+#ifdef _WIN32
+#include <shellapi.h>
+#else
+#include <unistd.h>
+#endif
+
+using namespace launcher;
+using namespace std::chrono_literals;
+
+static int graphics(const std::vector<std::string> &args)
+{
+    CHECK(args.size() == 4);
+    CHECK(read_file(path_of(args[2]), 1024) == "catalog");
+    CHECK(user_root().filename().string().starts_with("rollback-"));
+    Json report = {{"schema", 1},
+                   {"programs", 2},
+                   {"ready", 2},
+                   {"failed", 0},
+                   {"unsupported", 0},
+                   {"pipelines_created", 2},
+                   {"elapsed_ms", 1},
+                   {"spirv_cache_hits", 1},
+                   {"spirv_compiled", 1},
+                   {"pipeline_cache_loaded_bytes", 0},
+                   {"vendor_id", 4318},
+                   {"device_id", 7040},
+                   {"driver_version", 5},
+                   {"api_version", 3},
+                   {"renderer", std::string(64, 'a')},
+                   {"pipeline_cache_uuid", std::string(32, 'b')},
+                   {"status", "complete"},
+                   {"cache_saved", !fs::exists("fail-graphics")}};
+    write_json(path_of(args[3]), report);
+    return 0;
+}
+
+int main(int argc, char **argv)
+try {
+    std::vector<std::string> args;
+#ifdef _WIN32
+    auto wide = CommandLineToArgvW(GetCommandLineW(), &argc);
+    CHECK(wide);
+    for (int i = 0; i < argc; i++)
+        args.push_back(utf8(Path(wide[i])));
+    LocalFree(wide);
+#else
+    args.assign(argv, argv + argc);
+    CHECK(getsid(0) == getpid());
+#endif
+    if (args.size() > 1 && args[1] == "--prepare-graphics")
+        return graphics(args);
+    CHECK(args.size() == 1);
+    write_json("started.json", {{"user", utf8(user_root())}, {"exe", utf8(executable_path())}});
+    for (int i = 0; i < 500 && fs::exists("hold"); i++)
+        std::this_thread::sleep_for(10ms);
+    return 23;
+} catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}

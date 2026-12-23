@@ -1,6 +1,7 @@
 add_library(nabbit-launcher-core STATIC
   src/launcher/files.cpp
   src/launcher/messages.cpp
+  src/launcher/releases.cpp
   src/launcher/process.cpp
   src/launcher/process_${NABBIT_PLATFORM}.cpp)
 target_include_directories(nabbit-launcher-core PUBLIC src/launcher)
@@ -27,6 +28,13 @@ if(BUILD_TESTING)
     add_test(NAME launcher-${name} COMMAND nabbit-launcher-${name}-tests)
     set_tests_properties(launcher-${name} PROPERTIES TIMEOUT 60)
   endfunction()
+  add_executable(nabbit-launcher-fixture tests/launcher_fixture.cpp)
+  target_link_libraries(nabbit-launcher-fixture PRIVATE nabbit-launcher-core)
+  if(WIN32)
+    target_link_options(nabbit-launcher-fixture PRIVATE -static)
+  endif()
+  launcher_test(release launcher_release_tests)
+  add_dependencies(nabbit-launcher-release-tests nabbit-launcher-fixture)
   launcher_test(core launcher_tests)
   launcher_test(process launcher_process_tests)
 endif()
