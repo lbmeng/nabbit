@@ -8,17 +8,12 @@ import tempfile
 
 
 def probe(package):
-    import tkinter as tk
-
     source = package / "source"
     sys.path.insert(0, str(source / "tools"))
-    from nabbit_tools import i18n
-    from launcher import Launcher
     from nabbit_tools.bundle import APP_ICON, LAUNCHER, Bundle
     from nabbit_tools.host import EXE_SUFFIX, WINDOWS
     from nabbit_tools.icon import icon_png
     from nabbit_tools.identity import application_id, release_profile
-    from nabbit_tools.launcher import launcher_lock, user_directory
     from nabbit_tools.process import run_command
     from prepare_game import compiler_options
 
@@ -37,26 +32,21 @@ def probe(package):
         Path(name).suffix.lower() in {".keys", ".xci", ".nsp", ".nca", ".bin"}
         for name in bundle.manifest["files"]
     )
-    with launcher_lock():
-        root = tk.Tk()
-        root.withdraw()
-        app = Launcher(root, bundle)
-        root.deiconify()
-        root.update()
-        assert app.play_button["text"] == (
-            "开始游戏" if i18n.system_language() == "zh" else "Start Game"
-        )
-        assert app.language.current() == 0
-        assert app.workspace() == user_directory() / "installation"
-        assert app.progress.winfo_ismapped() and app.detail.winfo_ismapped()
-        app.settings.set("game.language", "zh-Hans")
-        assert app.settings.get("game.language") == "zh-Hans"
-        data = Path(os.environ["LOCALAPPDATA" if WINDOWS else "XDG_DATA_HOME"])
-        assert (data / "Nabbit/settings.ini").is_file()
-        app.close()
+    import importlib.util
+
+    assert importlib.util.find_spec("tkinter") is None
+    assert importlib.util.find_spec("_tkinter") is None
+    assert not any(
+        "tcltk" in Path(name).parts
+        or Path(name).name.lower().startswith(("_tkinter", "tk8", "tcl8", "pythonw.exe"))
+        for name in bundle.manifest["files"]
+    )
 
     build = Path.cwd() / "离线 build"
     targets = [
+        "nabbit-launcher",
+        "nabbit-launcher-fixture",
+        "nabbit-launcher-ui-tests",
         "nabbit-runtime-check",
         "nabbit-game-audio",
         "nabbit-game-graphics",
@@ -86,6 +76,8 @@ def probe(package):
             *options,
         ],
         [paths["cmake"], "--build", build, "--parallel", "4", "--target", *targets],
+        [build / ("NabbitLauncher" + EXE_SUFFIX), "--check-window"],
+        [build / ("nabbit-launcher-ui-tests" + EXE_SUFFIX)],
         [build / ("nabbit-shader-translation-tests" + EXE_SUFFIX)],
         [build / ("nabbit-kernel-tests" + EXE_SUFFIX)],
         [
@@ -107,6 +99,8 @@ def main():
         return
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python tests/test_launcher_bundle.py <package directory>")
+    from test_launcher_bootstrap import check_direct_play
+
     package = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nabbit-offline-") as temporary:
         home = Path(temporary).resolve()
@@ -124,11 +118,7 @@ def main():
                 PATH=os.pathsep.join(map(str, (system / "System32", system))),
             )
             python = package / "runtime/python/python.exe"
-            from test_windows_launcher_bootstrap import check_windows_bootstrap
-
-            check_windows_bootstrap(
-                package / "NabbitLauncher.exe", python.parent, home, environment
-            )
+            launcher = package / "NabbitLauncher.exe"
         else:
             empty = home / "no-tools"
             empty.mkdir()
@@ -141,11 +131,15 @@ def main():
                 LANG="C.UTF-8",
                 PATH=str(empty),
                 SDL_VIDEO_DRIVER="x11",
-                TCL_LIBRARY=str(package / "runtime/tcltk/tcl8.6"),
-                TK_LIBRARY=str(package / "runtime/tcltk/tk8.6"),
             )
+            launcher = package / "NabbitLauncher"
             python = package / "runtime/python/bin/python3"
-        environment.update(PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
+        environment.update(
+            PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", SDL_RENDER_DRIVER="software"
+        )
+        subprocess.run(
+            [launcher, "--verify-package"], cwd=home, env=environment, check=True, timeout=180
+        )
         subprocess.run(
             [
                 python,
@@ -160,6 +154,18 @@ def main():
             env=environment,
             check=True,
         )
+        fixture = home / "离线 build" / ("nabbit-launcher-fixture" + launcher.suffix)
+        interpreter = package / "runtime/python"
+        parked = package / "runtime/python-unavailable"
+        interpreter.rename(parked)
+        try:
+            check_direct_play(launcher, fixture, home, environment)
+        finally:
+            parked.rename(interpreter)
+        subprocess.run(
+            [launcher, "--verify-package"], cwd=home, env=environment, check=True, timeout=180
+        )
+        print("Relocated launcher and direct play passed with Python removed")
 
 
 if __name__ == "__main__":

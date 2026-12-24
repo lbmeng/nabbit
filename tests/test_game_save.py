@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from link_fixtures import linked_entry
-from nabbit_tools import saves
+from nabbit_tools.preparation import exclusive_lock
 
 
 def main():
@@ -36,7 +36,7 @@ def main():
         )
         subprocess.run([executable, directory, "verify"], check=True, timeout=10)
 
-        with saves._lock(current.parent):
+        with exclusive_lock(current.parent / "lock", "save busy"):
             result = subprocess.run(
                 [executable, directory, "verify"], capture_output=True, timeout=10
             )

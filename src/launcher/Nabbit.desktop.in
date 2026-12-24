@@ -3,6 +3,6 @@ Type=Application
 Name=Nabbit
 Exec=NabbitLauncher
 Icon=@NABBIT_APP_ID@
-StartupWMClass=Nabbit
+StartupWMClass=@NABBIT_APP_ID@
 Categories=Game;
 Terminal=false

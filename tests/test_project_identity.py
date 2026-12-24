@@ -27,8 +27,7 @@ def check_desktop_entry(path, app_id):
     config.optionxform = str
     config.read_string(path.read_text(encoding="utf-8"))
     entry = config["Desktop Entry"]
-    assert entry["Icon"] == app_id
-    assert entry["StartupWMClass"] == "Nabbit"
+    assert entry["Icon"] == entry["StartupWMClass"] == app_id
 
 
 class ProjectIdentityTests(unittest.TestCase):

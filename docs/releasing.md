@@ -5,7 +5,7 @@
 Use this format when an offline installation must include the compiler,
 Python, CMake, Ninja, NSTool and a matching graphics SDK up front.
 Keep the entire directory together. It contains the native executable,
-configuration library, Python/Tk interface, tracked build sources and licenses. The builder
+configuration library, tracked build sources and licenses. The builder
 records file sizes and SHA-256 digests for verification. The inventory
 cannot authenticate the publisher.
 
@@ -18,7 +18,7 @@ game resources, generated game builds and player data out of the bundle.
 Build [NSTool](building.md#building-the-import-backend) and export the
 [Windows graphics SDK](building.md#relocatable-graphics-sdk) with the
 same LLVM-MinGW 20261117 UCRT x64 installation used for packaging.
-Use Python 3.14.10 x64 with Tk, CMake 4.5.1 and the Ninja 1.13.2 wheel
+Use Python 3.14.10 x64, CMake 4.5.1 and the Ninja 1.13.2 wheel
 (`1.13.2.git.kitware.jobserver-pipe-1`).
 Use the [runtime build](building.md#runtime-checks) for the launcher and
 configuration library.
@@ -49,6 +49,10 @@ The relocation test builds and runs the native targets with only
 Windows system directories on `PATH` and verifies the package inventory.
 The bundle does not include a Vulkan loader or a GPU driver.
 
+With the interpreter temporarily unavailable, the test opens the window
+and launches a synthetic installation twice to verify that its location
+persists.
+
 The older `tools/build_launcher_bundle.py` entry point invokes the same
 Windows builder with the same arguments.
 
@@ -58,7 +62,7 @@ Install the [Ubuntu prerequisites](building.md#linux). Complete the
 [NSTool build](building.md#building-the-import-backend) and
 [runtime build](building.md#runtime-checks) first. The builder assembles
 the SDK from Ubuntu 26.04 headers and shared libraries. It expects Python
-3.14, Tk 8.6, CMake 4.2, Clang/LLD 21 and GCC 15 development files. Use `--prefix`
+3.14, CMake 4.2, Clang/LLD 21 and GCC 15 development files. Use `--prefix`
 for an additional extracted Ubuntu `/usr` tree.
 
 ```sh
@@ -70,7 +74,10 @@ python3 -B tools/build_linux_bundle.py \
 xvfb-run -a python3 -B tests/test_launcher_bundle.py "$PWD/build/Nabbit"
 ```
 
-The package includes Tk and a private Python interpreter. The test checks the relocated runtime with an empty `PATH`.
+The launcher loads SDL3 and libcrypto from the bundled SDK. The test
+rebuilds the launcher and runtime with an empty `PATH`, temporarily moves
+the interpreter out of reach, checks window startup and direct play, and
+verifies the restored inventory.
 
 The prepared game keeps SDL3 and shaderc in `lib/` beside its executable.
 It uses the desktop Vulkan loader and driver, Pango/Cairo, OpenSSL 3 and

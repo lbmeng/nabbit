@@ -31,6 +31,7 @@ tests the empty BKTR table with no retail inputs.
 | Preparation | Child process cleanup, resumable stages, input inventories, Yaz0, resource archives, shader catalogs, SDK checks and rollback |
 | Graphics | NVN ABI, command storage, texture and sampler lifetime, shader translation, cache identity, storage buffers, presentation, pause and settings rendering |
 | Input and audio | Default controls, virtual pads, independent input tracks, vibration, audio decoding and the Delay effect |
+| Launcher | UI languages, controller actions, process lifetime, configuration exports, diagnostic archives and packaged startup |
 
 ### Continuous integration
 

@@ -5,7 +5,6 @@ from pathlib import Path, PurePosixPath
 import re
 
 from .host import COMPILERS, CONFIG_LIBRARY, EXE_SUFFIX, LINUX_ARCHIVE_TOOLS, LINUX_LINKER, WINDOWS
-from .i18n import tr
 from .preparation import file_digest, read_json
 from .process import PreparationError
 
@@ -19,13 +18,11 @@ PATHS = {
     "nstool": "runtime/nstool" + EXE_SUFFIX,
     "settings": CONFIG_LIBRARY,
     "worker": "source/tools/prepare_game.py",
-    "launcher": "source/tools/launcher.py",
+    "launcher": LAUNCHER,
     "toolchain": "runtime/toolchain",
     "graphics_sdk": "runtime/graphics-sdk",
     "source_root": "source",
 }
-if WINDOWS:
-    PATHS["pythonw"] = "runtime/python/pythonw.exe"
 
 PROGRAMS = {LAUNCHER, *(PATHS[name] for name in ("python", "cmake", "ninja", "nstool"))}
 PROGRAMS.update(PATHS["toolchain"] + "/bin/" + name for name in COMPILERS)
@@ -37,7 +34,7 @@ if not WINDOWS:
 
 def relative_path(root, name):
     if not isinstance(name, str) or not name or len(name) > 4096:
-        raise PreparationError(tr("invalid_package_path"))
+        raise PreparationError("Invalid launcher package path")
     path = PurePosixPath(name)
     if (
         path.is_absolute()
@@ -47,10 +44,10 @@ def relative_path(root, name):
         or ":" in name
         or any(ord(character) < 32 for character in name)
     ):
-        raise PreparationError(tr("package_escape"))
+        raise PreparationError("A launcher file points outside the package")
     result = Path(root) / name
     if result.resolve() != result:
-        raise PreparationError(tr("package_link"))
+        raise PreparationError("Launcher package paths cannot contain links")
     return result
 
 
@@ -60,7 +57,9 @@ class Bundle:
         try:
             self.manifest = read_json(self.root / "bundle.json", 32 * 1024 * 1024)
         except (OSError, PreparationError) as error:
-            raise PreparationError(tr("unreadable_manifest")) from error
+            raise PreparationError(
+                "Cannot read the launcher manifest. Extract the complete package and try again."
+            ) from error
         manifest = self.manifest
         if (
             not isinstance(manifest, dict)
@@ -72,7 +71,7 @@ class Bundle:
             or len(manifest["version"]) > 64
             or manifest.get("paths") != PATHS
         ):
-            raise PreparationError(tr("unsupported_manifest"))
+            raise PreparationError("Unsupported launcher package manifest")
         self.paths = {name: relative_path(self.root, path) for name, path in PATHS.items()}
         required = {
             value
@@ -83,15 +82,9 @@ class Bundle:
             PROGRAMS, (APP_ICON, "runtime/graphics-sdk/graphics-sdk.json", "source/CMakeLists.txt")
         )
         if not WINDOWS:
-            required.update(
-                (
-                    "runtime/tcltk/tcl8.6/init.tcl",
-                    "runtime/tcltk/tk8.6/tk.tcl",
-                    "runtime/toolchain/sysroot/usr/include/stdlib.h",
-                )
-            )
+            required.add("runtime/toolchain/sysroot/usr/include/stdlib.h")
         if not required <= manifest["files"].keys():
-            raise PreparationError(tr("missing_inputs"))
+            raise PreparationError("Launcher package is missing required files")
         for name, expected in manifest["files"].items():
             relative_path(self.root, name)
             if (
@@ -100,7 +93,7 @@ class Bundle:
                 or expected["size"] < 0
                 or not re.fullmatch(r"[0-9a-f]{64}", str(expected.get("sha256", "")))
             ):
-                raise PreparationError(tr("invalid_inventory"))
+                raise PreparationError("Invalid launcher file inventory")
 
     def verify_file(self, name, check=lambda: None):
         expected = self.manifest["files"].get(name)
@@ -111,9 +104,9 @@ class Bundle:
             or path.stat().st_size != expected["size"]
             or file_digest(path, check) != expected["sha256"]
         ):
-            raise PreparationError(tr("damaged_file", name=name))
+            raise PreparationError(f"Launcher file is missing or damaged: {name}")
         if not WINDOWS and name in PROGRAMS and not os.access(path, os.X_OK):
-            raise PreparationError(tr("not_executable", name=name))
+            raise PreparationError(f"Launcher file is not executable: {name}")
         return path
 
     def verify(self, check=lambda: None, progress=lambda completed, total: None):
@@ -122,41 +115,9 @@ class Bundle:
         files = self.manifest["files"]
         actual = {path.relative_to(self.root).as_posix() for path in tree_files(self.root)}
         if actual != set(files) | {"bundle.json"}:
-            raise PreparationError(tr("unexpected_files"))
+            raise PreparationError("Launcher package contains missing or unexpected files")
         for index, name in enumerate(files, 1):
             check()
             self.verify_file(name, check)
             if index % 64 == 0 or index == len(files):
                 progress(index, len(files))
-
-    def request(self, *, game=None, source=None, update=None, keys=None, firmware=None, jobs=8):
-        result = {"schema": 1, "jobs": jobs}
-        result.update(
-            {
-                name: str(self.paths[name])
-                for name in ("cmake", "ninja", "toolchain", "graphics_sdk")
-            }
-        )
-        if game:
-            if source or update or (keys and not firmware):
-                raise PreparationError(tr("imported_options"))
-            result["game"] = str(Path(game).resolve())
-        else:
-            if not source or not keys:
-                raise PreparationError(tr("select_package"))
-            result.update(
-                source=str(Path(source).resolve()),
-                keys=str(Path(keys).resolve()),
-                nstool=str(self.paths["nstool"]),
-            )
-            if update:
-                result["update"] = str(Path(update).resolve())
-        if firmware:
-            if not keys:
-                raise PreparationError(tr("firmware_keys"))
-            result.update(
-                firmware=str(Path(firmware).resolve()),
-                keys=str(Path(keys).resolve()),
-                nstool=str(self.paths["nstool"]),
-            )
-        return result

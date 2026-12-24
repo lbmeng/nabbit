@@ -48,7 +48,33 @@ def build(args):
     sdk_identity = verify_sdk(args.graphics_sdk, source, compiler, target="Windows")
     temporary = stage_source(args, source)
     runtime = temporary / "runtime"
-    copy_tree(args.python_home, runtime / "python")
+    # Only the preparation interpreter needs Python. Exclude development
+    # packages and the optional desktop components of a full installation.
+    shutil.copytree(
+        args.python_home,
+        runtime / "python",
+        ignore=shutil.ignore_patterns(
+            "__pycache__",
+            "*.pyc",
+            "*.pyo",
+            "site-packages",
+            "Scripts",
+            "Tools",
+            "Doc",
+            "test",
+            "tcl",
+            "tcl8*",
+            "tk8*",
+            "_tkinter*",
+            "tkinter",
+            "idlelib",
+            "turtle.py",
+            "turtledemo",
+            "pythonw.exe",
+            "pythonw.pdb",
+            "pythonw_d.exe",
+        ),
+    )
     for name in ("capstone", "lz4", "cryptography", "cffi", "pycparser"):
         for component in (name, f"{name}-{VERSIONS[name]}.dist-info"):
             copy_tree(

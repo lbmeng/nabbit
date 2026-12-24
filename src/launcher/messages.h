@@ -17,6 +17,8 @@ struct Message {
 
 std::span<const Message> catalog();
 bool chinese_locale(std::string_view name);
+// Select once during startup, before launching worker threads
+void set_display_locale(std::string_view name);
 bool use_chinese();
 const char *tr(std::string_view key, bool chinese = use_chinese());
 std::string label(std::string_view kind, std::string_view code);

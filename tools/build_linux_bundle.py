@@ -30,7 +30,7 @@ PACKAGES = {
     "pycparser": "3.12",
     "cryptography": "51.0.1",
 }
-# These are build tools and Tk dependencies. They never go on the game's
+# These are private build tools. They never go on the game's
 # library path, in particular the desktop Vulkan driver chooses its own LLVM.
 PRIVATE_LIBRARIES = {
     "libclang-cpp.so.21.1": "libclang-cpp21",
@@ -42,8 +42,6 @@ PRIVATE_LIBRARIES = {
     "libjsoncpp.so.26": "libjsoncpp26",
     "libuv.so.1": "libuv1t64",
     "librhash.so.1": "librhash1",
-    "libtk8.6.so": "libtk8.6",
-    "libtcl8.6.so": "libtcl8.6",
 }
 NOTICES = {
     "libc6",
@@ -63,7 +61,6 @@ NOTICES = {
     "python3.14-minimal",
     "libpython3.14-stdlib",
     "libpython3.14-minimal",
-    "python3.14-tk",
     *PRIVATE_LIBRARIES.values(),
 }
 
@@ -72,6 +69,8 @@ def installed_files(packages, source, destination):
     """Copy only package-owned files, excluding local modules and site configuration."""
     for name in version(["dpkg-query", "-L", *packages]).splitlines():
         path = Path(name)
+        if path.name == "turtle.py" or "turtledemo" in path.parts:
+            continue
         if path.is_relative_to(source) and path.is_file() and path.resolve().is_relative_to(source):
             copy_file(path, destination / path.relative_to(source))
 
@@ -138,12 +137,6 @@ def install_python(args, runtime):
     installed_files(
         ("libpython3.14-stdlib", "libpython3.14-minimal"), Path("/usr/lib") / PYTHON, standard
     )
-    copy_tree(component(args.prefix, f"lib/{PYTHON}/tkinter"), standard / "tkinter")
-    extension = f"lib/{PYTHON}/lib-dynload/_tkinter.cpython-314-{ARCH}.so"
-    private_program(component(args.prefix, extension), root / extension, runtime)
-    for library in ("tcl8.6", "tk8.6"):
-        copy_tree(component(args.prefix, "share/tcltk/" + library), runtime / "tcltk" / library)
-
     site = root / "lib/python3/dist-packages"
     for name, release in PACKAGES.items():
         for part in (name, f"{name}-{release}.dist-info"):
@@ -153,7 +146,7 @@ def install_python(args, runtime):
     # Check the isolated interpreter, including extension modules, without
     # depending on the builder's Python or shared library search path.
     probe = (
-        "import tkinter, capstone, lz4.block, cryptography, cffi, pycparser;"
+        "import capstone, lz4.block, cryptography, cffi, pycparser;"
         "from cryptography.hazmat.primitives.ciphers import Cipher;"
         "import importlib.metadata as m; print(' '.join(m.version(n) for n in "
         + repr(tuple(PACKAGES))
@@ -192,6 +185,11 @@ def build(args):
         copy_file(Path("/usr/bin/ninja"), temporary / PATHS["ninja"])
         copy_file(args.nstool, temporary / PATHS["nstool"])
         copy_file(args.launcher, temporary / LAUNCHER)
+        # Load SDL and libcrypto from the offline SDK, never the compiler library directory
+        subprocess.run(
+            ["patchelf", "--set-rpath", "$ORIGIN/runtime/graphics-sdk/lib", temporary / LAUNCHER],
+            check=True,
+        )
         copy_file(args.config_library, temporary / PATHS["settings"])
         bin_dir = Path(PATHS["toolchain"]) / "bin"
         compiler = bin_dir / LINUX_COMPILERS[0]

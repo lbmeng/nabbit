@@ -81,7 +81,11 @@ try {
     if (args.size() > 1 && args[1] == "-I")
         return worker(args);
     CHECK(args.size() == 1);
-    write_json("started.json", {{"user", utf8(user_root())}, {"exe", utf8(executable_path())}});
+    Json started = {{"user", utf8(user_root())}, {"exe", utf8(executable_path())}};
+#ifdef _WIN32
+    started["pid"] = GetCurrentProcessId();
+#endif
+    write_json("started.json", started);
     for (int i = 0; i < 500 && fs::exists("hold"); i++)
         std::this_thread::sleep_for(10ms);
     return 23;

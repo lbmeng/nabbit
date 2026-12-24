@@ -1,5 +1,4 @@
 #include "messages.h"
-#include "host_locale.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -20,13 +19,16 @@ bool chinese_locale(std::string_view name)
     return tag == "zh" || tag == "ZH" || tag == "zH" || tag == "Zh";
 }
 
+static bool chinese_ui;
+
+void set_display_locale(std::string_view name)
+{
+    chinese_ui = chinese_locale(name);
+}
+
 bool use_chinese()
 {
-    static const bool chinese = [] {
-        char name[HOST_LOCALE_CAP];
-        return chinese_locale(host_ui_locale(name));
-    }();
-    return chinese;
+    return chinese_ui;
 }
 
 static const Message *lookup(std::string_view key)

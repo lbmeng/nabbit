@@ -23,6 +23,7 @@ installation directly from your checkout.
 Install Git, CMake 3.24 or later, Ninja, Python 3.10 or later and a toolchain
 with C++20 support. The Windows graphics subproject requires CMake 3.25 or later.
 The game needs a working display and a Vulkan 1.1 or newer device.
+The launcher uses SDL3 and can run without Vulkan.
 
 Use a checkout with a GitHub `origin` or set `GITHUB_REPOSITORY` to
 `owner/name` before configuring. CMake reads Git configuration locally.
@@ -65,7 +66,7 @@ Keep this shell open while following the examples.
 sudo apt-get update
 sudo apt-get install --no-install-recommends \
   ca-certificates git build-essential clang-21 libstdc++-15-dev \
-  cmake ninja-build python3-venv llvm-21 python3-tk \
+  cmake ninja-build python3-venv llvm-21 \
   libssl-dev xauth xvfb fonts-dejavu-core \
   libclang-rt-21-dev lld-21 pkg-config libsdl3-dev libshaderc-dev libvulkan-dev \
   libpango1.0-dev libglib2.0-dev libcairo2-dev libharfbuzz-dev \
@@ -81,8 +82,6 @@ export CC=clang-21 CXX=clang++-21
 Use SDL3 3.4 or later and a shaderc package linked with glslang and
 SPIRV-Tools. Native game and runtime builds require 64-bit Clang.
 The basic tool configuration also supports GCC.
-The profile dialog test needs Tk and a display. For a headless build,
-prefix the configure, build and test commands with `xvfb-run -a`.
 
 ## Source style checks
 
@@ -181,7 +180,9 @@ require Python `cryptography` and NSTool. Build the [import backend](#building-t
 above first, or point `NABBIT_NSTOOL_EXECUTABLE` at the
 [official binary](importing.md#upstream-binary-for-integration-tests)
 used by the basic CI jobs. To omit the integration tests, leave out the
-`NABBIT_NSTOOL_EXECUTABLE` argument in a fresh build directory.
+`NABBIT_NSTOOL_EXECUTABLE` argument in a fresh build directory. The basic
+build includes the native launcher but requires no Vulkan driver.
+On headless Linux, use Xvfb for the window tests.
 
 #### Windows
 

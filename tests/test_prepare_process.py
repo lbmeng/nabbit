@@ -109,10 +109,8 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(result.exception.returncode, 7)
         self.assertIn("failure detail", "".join(output))
 
-    @unittest.skipUnless(os.name == "nt", "Windows GUI interpreter")
-    def test_gui_bootstrap_does_not_open_a_console(self):
-        pythonw = Path(sys.executable).with_name("pythonw.exe")
-        self.assertTrue(pythonw.is_file())
+    @unittest.skipUnless(os.name == "nt", "Windows hidden command window")
+    def test_preparation_does_not_open_a_console(self):
         code = (
             "import ctypes; from ctypes import wintypes as w; "
             "k=ctypes.WinDLL('kernel32'); u=ctypes.WinDLL('user32'); "
@@ -121,8 +119,7 @@ class ProcessTests(unittest.TestCase):
         )
         command = [sys.executable, "-c", code]
         output = []
-        with patch("nabbit_tools.process.sys.executable", str(pythonw)):
-            run_command(command, cwd=self.root, output=output.append)
+        run_command(command, cwd=self.root, output=output.append)
         self.assertEqual("".join(output).strip(), "0")
 
     @unittest.skipUnless(sys.platform == "linux", "Linux process sessions")
