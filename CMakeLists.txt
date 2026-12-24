@@ -137,5 +137,6 @@ endif()
 
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(cmake/LauncherCore.cmake)
+  include(cmake/LauncherUI.cmake)
   include(cmake/Launcher.cmake)
 endif()

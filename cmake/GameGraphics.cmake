@@ -6,13 +6,10 @@ else()
   include("${CMAKE_SOURCE_DIR}/cmake/LinuxGraphics.cmake")
 endif()
 
-add_library(nabbit-imgui STATIC
-  third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
-  third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp
-  third_party/imgui/backends/imgui_impl_vulkan.cpp)
-target_include_directories(nabbit-imgui PUBLIC third_party/imgui PRIVATE "${NABBIT_VULKAN_INCLUDE_DIR}")
-target_compile_definitions(nabbit-imgui PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
-  IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS)
+include(cmake/ImGui.cmake)
+add_library(nabbit-imgui STATIC third_party/imgui/backends/imgui_impl_vulkan.cpp)
+target_link_libraries(nabbit-imgui PUBLIC nabbit-imgui-core)
+target_include_directories(nabbit-imgui PRIVATE "${NABBIT_VULKAN_INCLUDE_DIR}")
 
 set(NABBIT_BANNER_PATH "${CMAKE_SOURCE_DIR}/src/game/graphics/assets/game_settings_bg.png")
 file(GLOB NABBIT_SETTINGS_BANNER CONFIGURE_DEPENDS "${NABBIT_BANNER_PATH}")
