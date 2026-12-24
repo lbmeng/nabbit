@@ -48,6 +48,7 @@ def probe(package):
 
     build = Path.cwd() / "离线 build"
     targets = [
+        "nabbit-launcher-preparation-tests",
         "nabbit-launcher",
         "nabbit-launcher-fixture",
         "nabbit-launcher-ui-tests",
@@ -93,6 +94,12 @@ def probe(package):
     ]
     for command in commands:
         run_command(command, cwd=Path.cwd(), output=sys.stdout.write, timeout=600)
+    run_command(
+        [build / ("nabbit-launcher-preparation-tests" + EXE_SUFFIX), "--package"],
+        cwd=package,
+        output=sys.stdout.write,
+        timeout=120,
+    )
     # Running the launcher and tools must not add caches to the package
     bundle.verify()
 

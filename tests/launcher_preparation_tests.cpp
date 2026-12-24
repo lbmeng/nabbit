@@ -172,8 +172,42 @@ static void preparation()
         CHECK(!utf8(entry.path().filename()).starts_with("request-"));
 }
 
-int main()
+static void packaged_worker()
+{
+    Temporary temp;
+    Bundle bundle(fs::current_path());
+    Inputs inputs;
+    inputs.imported = true;
+    auto game = temp.root / path_of("故意不完整的游戏");
+    make_dirs(game);
+    inputs.game = utf8(game);
+    auto workspace = temp.root / path_of("安装 目录");
+    bool started = false, failed = false, error = false;
+    auto notify = [&](const Json &event) {
+        if (event.at("type") == "task") {
+            if (event.at("status") == "running")
+                started = true;
+            if (event.at("status") == "failed")
+                failed = true;
+        }
+        if (event.at("type") == "error" && !event.at("message").get<std::string>().empty())
+            error = true;
+    };
+    std::atomic_bool cancel = false;
+    rejects([&] { run_worker(bundle, workspace, bundle.request(inputs), notify, cancel); });
+    CHECK(started && failed && error);
+    CHECK(read_json(workspace / "prepare.json")["status"] == "failed");
+    CHECK(!fs::exists(workspace / "current-build.json"));
+    std::cout
+        << "Native client received the offline worker's failure without publishing a release\n";
+}
+
+int main(int argc, char **argv)
 try {
+    if (argc == 2 && std::string_view(argv[1]) == "--package") {
+        packaged_worker();
+        return 0;
+    }
     protocol();
     inventory();
     preparation();
