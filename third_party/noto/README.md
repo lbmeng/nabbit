@@ -22,3 +22,8 @@ archive](../imgui/UPSTREAM.json). From the repository root run
 c++ -O2 "$IMGUI_SOURCE/misc/fonts/binary_to_compressed_c.cpp" -o "$WORK/binary_to_compressed_c"
 python3 -B tools/subset_settings_fonts.py /usr/share/fonts/opentype/noto "$WORK/binary_to_compressed_c"
 ```
+
+The launcher uses a separate subset of the same two fonts. Its entries
+come from the message catalog and game language names. Pass
+`--launcher` to the same command to regenerate `launcher_fonts.inl`.
+User-defined paths and names can also use an installed fallback font.
