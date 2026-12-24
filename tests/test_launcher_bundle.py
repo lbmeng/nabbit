@@ -83,6 +83,7 @@ def probe(package):
         [paths["cmake"], "--build", build, "--parallel", "4", "--target", *targets],
         [build / ("NabbitLauncher" + EXE_SUFFIX), "--check-window"],
         [build / ("nabbit-launcher-ui-tests" + EXE_SUFFIX)],
+        [build / ("nabbit-launcher-ui-tests" + EXE_SUFFIX), "zh-Hant"],
         [build / ("nabbit-shader-translation-tests" + EXE_SUFFIX)],
         [build / ("nabbit-kernel-tests" + EXE_SUFFIX)],
         [
