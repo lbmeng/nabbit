@@ -12,6 +12,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from nabbit_tools.host import GAME, WINDOWS
 from nabbit_tools.icon import icon_png
+from nabbit_tools.identity import application_id, release_profile
 from nabbit_tools.preparation import atomic_json, exclusive_lock, read_json
 from prepare_game import PRODUCT_FILES, product_inventory
 
@@ -136,6 +137,11 @@ def main():
         binary = package / launcher.name
         shutil.copy2(launcher, binary)
         env = dict(os.environ, PATH=str(root / "empty"))
+        app_id = application_id(release_profile(Path(__file__).resolve().parents[1]))
+        assert (
+            subprocess.check_output([binary, "--print-app-id"], cwd=root, env=env).strip()
+            == app_id.encode()
+        )
         icon = icon_png(Path(__file__).resolve().parents[1] / "src/common/assets/nabbit.ico")
         if WINDOWS:
             assert ctypes.windll.shell32.ExtractIconExW(str(binary), -1, None, None, 0) == 1

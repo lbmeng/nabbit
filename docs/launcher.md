@@ -155,7 +155,7 @@ case "${XDG_DATA_HOME-}" in
   /*) data=$XDG_DATA_HOME ;;
   *)  data="$HOME/.local/share" ;;
 esac
-id=$(./runtime/python/bin/python3 -I -B source/tools/nabbit_tools/identity.py)
+id=$(./NabbitLauncher --print-app-id)
 mkdir -p "$data/icons/hicolor/256x256/apps" "$data/applications"
 ./NabbitLauncher --print-icon > "$data/icons/hicolor/256x256/apps/$id.png"
 desktop-file-install --dir="$data/applications" \

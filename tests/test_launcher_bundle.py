@@ -20,6 +20,10 @@ def probe(package):
     bundle = Bundle(package)
     bundle.verify()
     app_id = application_id(release_profile(source))
+    assert (
+        subprocess.check_output([package / LAUNCHER, "--print-app-id"], timeout=5).strip()
+        == app_id.encode()
+    )
     if not WINDOWS:
         bundle.verify_file(f"source/src/launcher/{app_id}.desktop")
         icon = subprocess.check_output([package / LAUNCHER, "--print-icon"], timeout=5)

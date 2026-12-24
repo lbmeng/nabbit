@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include "application_id.h"
 #include "host_locale.h"
 
 #include <SDL3/SDL_main.h>
@@ -22,6 +23,8 @@ int main(int argc, char **argv)
         return std::fflush(stdout) != 0;
     }
 #endif
+    if (argc == 2 && std::string_view(argv[1]) == "--print-app-id")
+        return std::puts(NABBIT_APP_ID) < 0;
     char locale[HOST_LOCALE_CAP];
     set_display_locale(host_ui_locale(locale));
     try {
@@ -32,7 +35,8 @@ int main(int argc, char **argv)
             return 0;
         }
         if (argc == 2 && command == "--help") {
-            std::puts("NabbitLauncher [--check-window | --verify-package | --play [installation]]");
+            std::puts("NabbitLauncher [--check-window | --verify-package | --print-app-id]\n"
+                      "               [--play [installation]]");
             return 0;
         }
         auto user = user_root();
