@@ -6,13 +6,10 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from nabbit_tools.launcher import Settings
-from nabbit_tools.profiles import DEFAULT_PROFILE, Profiles
+from native_profiles import DEFAULT_PROFILE, Profiles, Settings
 
 LIBRARY = str(Path(sys.argv.pop(1)).resolve())
 
@@ -25,8 +22,19 @@ class ProfileTests(unittest.TestCase):
         environment = patch.dict(os.environ, NABBIT_USER_DIR=str(self.root))
         environment.start()
         self.addCleanup(environment.stop)
-        self.settings = Settings(SimpleNamespace(verify_file=lambda name: LIBRARY))
+        self.settings = Settings(LIBRARY)
         self.profiles = Profiles(self.settings)
+
+    def test_native_settings_api_preserves_unrelated_keys(self):
+        self.assertEqual(self.settings.get("game.language", "auto"), "auto")
+        self.settings.set("game.language", "zh-Hans")
+        location = str(self.root / "安装 游戏")
+        self.settings.set("launcher.install", location)
+        self.assertEqual(self.settings.get("game.language"), "zh-Hans")
+        self.assertEqual(self.settings.get("launcher.install"), location)
+        with self.assertRaises(OSError):
+            self.settings.set("launcher.install", "invalid\nvalue")
+        self.assertEqual(self.settings.get("launcher.install"), location)
 
     def test_legacy_identity_and_independent_selection(self):
         self.assertEqual(
@@ -42,7 +50,7 @@ class ProfileTests(unittest.TestCase):
         self.profiles.select(DEFAULT_PROFILE)
         self.assertEqual(self.profiles.read()["active"], DEFAULT_PROFILE)
         self.profiles.select(second)
-        reopened = Profiles(Settings(SimpleNamespace(verify_file=lambda name: LIBRARY))).read()
+        reopened = Profiles(Settings(LIBRARY)).read()
         self.assertEqual(reopened["profiles"][1], {"id": second, "name": "家人 🎮"})
         self.assertEqual(reopened["active"], second)
         self.assertEqual(self.settings.get("game.language"), "zh-Hans")
