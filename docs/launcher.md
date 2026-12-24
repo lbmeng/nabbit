@@ -1,8 +1,9 @@
 # Nabbit Launcher
 
 Extract the entire launcher package. You do not need to install Python,
-a compiler, CMake, or Nintendo firmware separately. Your GPU and driver must
-support Vulkan 1.1 or later.
+a compiler, CMake, or Nintendo firmware separately. The launcher uses SDL3
+and Dear ImGui and can fall back to software rendering. Preparation and
+gameplay require a GPU and driver that support Vulkan 1.1 or later.
 
 The launcher checks the system language each time it starts. All
 Chinese locales, including Traditional Chinese, use Simplified Chinese.
@@ -17,10 +18,11 @@ Changing it leaves the launcher language unchanged.
 - The **Linux x86-64** package targets Ubuntu 26.04 Desktop. On a file
   system that allows execution, run `tar -xzf Nabbit-linux-x86_64.tar.gz`
   to preserve executable permissions. Open the `Nabbit-linux-x86_64`
-  directory and run `./NabbitLauncher`. The launcher uses X11 or XWayland.
-  The game supports X11 and native Wayland. If you see boxes in place of
-  text, install Chinese fonts such as `fonts-noto-cjk`. Opening directories
-  from the launcher requires `xdg-open`.
+  directory and run `./NabbitLauncher`. Both programs support X11 and
+  native Wayland. The launcher embeds the fonts for its own labels.
+  Install `fonts-noto-cjk` if file paths or profile names show missing
+  characters. Opening directories requires `xdg-open`. A desktop file
+  picker may use an XDG portal. If it is unavailable, enter a full path.
 
 **Existing installation**
 
@@ -30,6 +32,23 @@ recognizes it, choose **Start Game**. You can leave the game package
 and key fields empty. The launcher remembers the installation directory
 after a successful launch. The original import directory supplies the
 input files for preparing a new version.
+
+To play directly from the launcher directory, run the command for your
+platform. In PowerShell, pipe the output to `Out-Host` to wait for the
+launcher.
+
+```powershell
+.\NabbitLauncher.exe --play "E:/Nabbit/installation" | Out-Host
+```
+
+```sh
+./NabbitLauncher --play "/home/player/Games/Nabbit"
+```
+
+Omit the path to use the remembered installation. The launcher verifies the release
+before starting it. Opening the window, launching an installed game,
+managing saves, exporting diagnostics and rolling back all run natively.
+Keep the whole package for preparing or updating the game.
 
 **First-time setup**
 
@@ -42,13 +61,17 @@ input files for preparing a new version.
    16 GiB of free space for an imported game or 24 GiB if you start
    from a package. Nabbit keeps intermediate files so you can resume
    after a failure.
-3. Choose **Prepare / Retry**. The launcher imports the game, compiles
+3. Choose **Prepare / Retry**. The bundled Python worker imports the game, compiles
    it, and prepares graphics resources for your GPU. The first run can
    take several minutes, depending on your CPU, storage, and GPU.
 4. When preparation finishes, choose **Start Game**. On later launches,
    you can start the installed version directly. Use **Prepare / Retry**
    again if you change the game, update, or driver, or if preparation
    fails.
+
+The **Activity** panel shows progress and recent tool output. Use
+**Copy log** to copy the visible history, **Setup Logs** to open the
+current log or log directory, and **Game Logs** to open the game log folder.
 
 You can cancel preparation or close the launcher and wait for the task
 to stop. On the next attempt, Nabbit verifies and reuses completed work.

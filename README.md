@@ -31,8 +31,8 @@ resources. Runtime tests can render the settings without a game import.
 
 Extract the entire launcher package. Run `.\NabbitLauncher.exe` on Windows
 or `./NabbitLauncher` on Linux. The Linux package targets Ubuntu 26.04
-Desktop x86-64 with Vulkan 1.1 or newer. The launcher uses X11 or XWayland
-and the game supports X11 and native Wayland. The launcher uses Simplified
+Desktop x86-64. The launcher and game support X11 and native Wayland.
+The game requires Vulkan 1.1 or newer. The launcher uses Simplified
 Chinese for Chinese system languages and English for all other languages.
 The **Game language** setting only affects the game.
 
@@ -40,8 +40,10 @@ Select your own game and keys, choose **Prepare / Retry**, then choose
 **Start Game** to play.
 For an existing installation, select or paste its directory under
 **Installation Directory**, then choose **Start Game**. The launcher
-remembers the directory
-after it starts the game.
+remembers the directory after it starts the game. The shared C++ launcher
+uses SDL3 and Dear ImGui. Starting an installed game, managing saves and
+rolling back a release work without Python. Preparation uses the bundled
+interpreter and build tools.
 See the [launcher guide](docs/launcher.md) for installation and updates.
 
 Game text follows the system language. On either desktop, use
@@ -119,9 +121,12 @@ Thanks to the contributors to these projects.
   and SDL gamepad input and rumble,
   under the MIT license. Pinned sources live in `third_party/mhgu/`.
   Runtime adaptations live there and in `src/game/`.
-- [Dear ImGui](https://github.com/ocornut/imgui) supplies the settings UI
-  and Vulkan renderer under the MIT license. The embedded [Noto Sans CJK
+- [Dear ImGui](https://github.com/ocornut/imgui) supplies the launcher and settings
+  UI with SDL3 and Vulkan backends under the MIT license. The embedded [Noto Sans CJK
   subsets](third_party/noto/README.md) use the SIL Open Font License 1.1.
+- [JSON for Modern C++](https://github.com/nlohmann/json) and
+  [miniz](https://github.com/richgel999/miniz) handle launcher metadata
+  and ZIP archives. The source tree contains their MIT licenses.
 - The public-domain [Xbox controller photographs](third_party/controllers/NOTICE.txt)
   by Evan-Amos illustrate the corresponding hardware families.
 - [Ryujinx](third_party/ryujinx/README.md) is the source of the
@@ -142,6 +147,6 @@ Thanks to the contributors to these projects.
   windowing, audio and graphics dependencies. Each retains its license.
   The [build files](cmake/) pin versions and archive digests.
 
-The MHGURecomp, libpietendo and Dear ImGui source directories contain
+The MHGURecomp, libpietendo, Dear ImGui, JSON and miniz directories contain
 `UPSTREAM.json` files recording revisions, archive and file hashes, and any
 source normalization. Subsequent adaptations have separate commits.

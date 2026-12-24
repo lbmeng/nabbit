@@ -43,8 +43,8 @@ requires Git to find tracked C and Python files before running the
 formatters.
 
 [GitHub Actions](../.github/workflows/build.yml) runs two jobs per platform.
-The Debug jobs cover formats and imports with the official NSTool,
-host services, the native launcher entry point and the Tk profile dialog.
+The Debug jobs test formats and imports with the official NSTool, host
+services, the native launcher and the ImGui profile dialog.
 The launcher tests check Windows display language selection, Linux locale
 precedence, English fallback and matching message placeholders. They also
 exercise progress updates and small windows in both English and Simplified
@@ -157,9 +157,14 @@ python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
 
 ## Launcher packages
 
+`launcher-bootstrap` checks window startup and direct play without
+Python. The package tests exercise the finished downloads separately.
+
 Both Release jobs move the launcher to a path containing spaces and
 Chinese characters. The packaged tools then rebuild and run native
-tests without a game import or development tools on PATH.
+tests without a game import or development tools on PATH. The test
+moves the Python runtime away for the window and direct launch checks.
+It restores the runtime and validates all packaged files again.
 
 ## Game build checks
 

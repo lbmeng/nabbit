@@ -74,11 +74,14 @@ The [source notes](../third_party/ryujinx/README.md) identify the upstream
 revision and the files used. The game ships the
 [MIT license](../third_party/ryujinx/LICENSE.txt) as `licenses/Ryujinx.txt`.
 
-## Settings panel
+## Launcher and settings panel
 
 The runtime builds the [Dear ImGui 1.92.8](https://github.com/ocornut/imgui/tree/8936b58fe26e8c3da834b8f60b06511d537b4c63)
 core and Vulkan backend from [local sources](../third_party/imgui/UPSTREAM.json).
-Nabbit handles SDL input and builds the panel on the window thread.
+The native launcher also uses the vendored SDL3 backends. Its source
+tree includes [JSON for Modern C++](../third_party/json/UPSTREAM.json)
+and [miniz](../third_party/miniz/UPSTREAM.json) with their MIT licenses.
+Nabbit handles game input and builds the settings panel on the window thread.
 The renderer consumes its draw lists on the existing Vulkan queue.
 The embedded [Noto Sans CJK SC subsets](../third_party/noto/README.md)
 cover the fixed labels on both desktops. The game ships the licenses in
