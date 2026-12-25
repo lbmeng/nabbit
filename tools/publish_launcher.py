@@ -56,9 +56,14 @@ def releases():
         page += 1
 
 
-def check_tag(identity):
+def check_tag(identity, *, allow_missing=False):
     tag = identity["release"]
-    obj = api("GET", f"git/ref/tags/{tag}")["object"]
+    refs = api("GET", f"git/matching-refs/tags/{tag}")
+    obj = next((r["object"] for r in refs if r["ref"] == f"refs/tags/{tag}"), None)
+    if obj is None:
+        if allow_missing:
+            return
+        raise PreparationError(f"Missing release tag {tag}")
     while obj["type"] == "tag":
         obj = api("GET", "git/tags/" + obj["sha"])["object"]
     if obj["type"] != "commit" or obj["sha"] != identity["revision"]:
@@ -108,10 +113,11 @@ def verify_assets(release, expected):
 
 def publish(directory, identity):
     tag, revision = identity["release"], identity["revision"]
+    nightly = identity["channel"] == "nightly"
     comparison = api("GET", f"compare/{revision}...main?per_page=1")
     if comparison["status"] not in ("identical", "ahead"):
         raise PreparationError("Only commits on main can be released")
-    check_tag(identity)
+    check_tag(identity, allow_missing=nightly)
     expected = prepare_assets(directory, identity)
     marker = f"<!-- nabbit-launcher:{revision} -->"
     release = next((r for r in releases() if r["tag_name"] == tag), None)
@@ -119,10 +125,11 @@ def publish(directory, identity):
         if (
             release["author"]["login"] != "github-actions[bot]"
             or marker not in (release["body"] or "")
-            or release["prerelease"]
+            or release["prerelease"] != nightly
         ):
             raise PreparationError(f"Refusing to replace an unrelated release for {tag}")
         if not release["draft"]:
+            check_tag(identity)
             verify_assets(release, expected)
             return release
     else:
@@ -140,35 +147,52 @@ def publish(directory, identity):
                 "name": f"Nabbit {tag}",
                 "body": notes,
                 "draft": True,
-                "prerelease": False,
-                "generate_release_notes": True,
+                "prerelease": nightly,
+                "generate_release_notes": not nightly,
             },
         )
 
     # A failed upload can leave an incomplete asset in our draft
     endpoint = f"releases/{release['id']}"
-    if not release["draft"] or any(a["name"] not in expected for a in release["assets"]):
+    if (
+        not release["draft"]
+        or any(a["name"] not in expected for a in release["assets"])
+        or (nightly and release["target_commitish"] != revision)
+    ):
         raise PreparationError(f"Unexpected release state for {tag}")
     for asset in release["assets"]:
         api("DELETE", f"releases/assets/{asset['id']}")
     for name in expected:
         api("POST", f"{endpoint}/assets?name={name}", directory / name)
     draft = api("GET", endpoint)
+    if (
+        not draft["draft"]
+        or draft["tag_name"] != tag
+        or draft["prerelease"] != nightly
+        or (nightly and draft["target_commitish"] != revision)
+    ):
+        raise PreparationError(f"Draft changed during upload for {tag}")
     verify_assets(draft, expected)
-    check_tag(identity)
-    result = api("PATCH", endpoint, {"draft": False, "make_latest": "true"})
-    if result["draft"] or result["tag_name"] != tag or result["prerelease"]:
+    check_tag(identity, allow_missing=nightly)
+    result = api("PATCH", endpoint, {"draft": False, "make_latest": "false" if nightly else "true"})
+    if result["draft"] or result["tag_name"] != tag or result["prerelease"] != nightly:
         raise PreparationError(f"Failed to publish {tag}")
+    check_tag(identity)
     verify_assets(result, expected)
     return result
 
 
 def release_identity():
     ref = os.environ["GITHUB_REF"]
-    tag = ref.removeprefix("refs/tags/")
-    if os.environ["GITHUB_EVENT_NAME"] != "push" or tag == ref or not STABLE_TAG.fullmatch(tag):
-        raise PreparationError("Expected a stable tag push")
-    identity = bundle_identity(Path(__file__).resolve().parents[1], tag)
+    if os.environ["GITHUB_EVENT_NAME"] != "push":
+        raise PreparationError("Only push events can publish")
+    if ref == "refs/heads/main":
+        label = "nightly"
+    elif ref.startswith("refs/tags/") and STABLE_TAG.fullmatch(ref.removeprefix("refs/tags/")):
+        label = ref.removeprefix("refs/tags/")
+    else:
+        raise PreparationError("Expected main or a stable tag")
+    identity = bundle_identity(Path(__file__).resolve().parents[1], label)
     if identity["revision"] != os.environ["GITHUB_SHA"]:
         raise PreparationError("Checkout does not match the triggering commit")
     return identity

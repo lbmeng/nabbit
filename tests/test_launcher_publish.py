@@ -18,6 +18,7 @@ import publish_launcher as publisher
 
 REVISION = "0123456789abcdef" * 2 + "01234567"
 STABLE = dict(channel="stable", release="v1.2.3", revision=REVISION, version=REVISION[:12])
+NIGHTLY = dict(STABLE, channel="nightly", release="nightly-20240101-0123456789ab")
 
 
 class PublicationTests(unittest.TestCase):
@@ -55,8 +56,9 @@ class PublicationTests(unittest.TestCase):
             self.writes.append((method, path))
         if path == f"compare/{REVISION}...main?per_page=1":
             return {"status": self.status}
-        if path == "git/ref/tags/v1.2.3":
-            return {"object": self.tag}
+        if path.startswith("git/matching-refs/tags/"):
+            name = path.removeprefix("git/matching-refs/")
+            return [{"ref": f"refs/{name}", "object": self.tag}] if self.tag else []
         if path == "git/tags/annotated":
             return {"object": {"type": "commit", "sha": REVISION}}
         if path.startswith("releases?"):
@@ -98,6 +100,8 @@ class PublicationTests(unittest.TestCase):
                 )
                 self.assertFalse(body["draft"])
                 record.update(body)
+                if self.tag is None and record["prerelease"]:
+                    self.tag = {"type": "commit", "sha": record["target_commitish"]}
             return record
         self.fail((method, path))
 
@@ -127,6 +131,9 @@ class PublicationTests(unittest.TestCase):
         self.status = "identical"
         self.tag["sha"] = "f" * 40
         with self.assertRaisesRegex(PreparationError, "tested commit"):
+            publisher.publish(self.root, STABLE)
+        self.tag = None
+        with self.assertRaisesRegex(PreparationError, "Missing release tag"):
             publisher.publish(self.root, STABLE)
         self.assertFalse(self.writes)
 
@@ -170,20 +177,42 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(self.writes)
 
     @patch("nabbit_tools.bundle_build.version", return_value=REVISION + " 1704067200")
-    def test_only_stable_tag_pushes_are_allowed(self, unused):
+    def test_only_stable_tag_and_main_pushes_are_allowed(self, unused):
         with patch.dict(
             os.environ, GITHUB_EVENT_NAME="push", GITHUB_REF="refs/tags/v1.2.3", GITHUB_SHA=REVISION
         ):
             self.assertEqual(publisher.release_identity(), STABLE)
+            with patch.dict(os.environ, GITHUB_REF="refs/heads/main"):
+                self.assertEqual(publisher.release_identity(), NIGHTLY)
             for overrides in (
                 {"GITHUB_EVENT_NAME": "pull_request"},
                 {"GITHUB_EVENT_NAME": "workflow_dispatch"},
+                {"GITHUB_REF": "refs/tags/" + NIGHTLY["release"]},
                 {"GITHUB_REF": "refs/heads/feature"},
                 {"GITHUB_REF": "refs/tags/v1.0.0-rc1"},
                 {"GITHUB_SHA": "a" * 40},
             ):
                 with patch.dict(os.environ, overrides), self.assertRaises(PreparationError):
                     publisher.release_identity()
+
+    def test_main_can_advance_during_a_nightly_build(self):
+        self.packages(NIGHTLY)
+        self.tag = None
+        result = publisher.publish(self.root, NIGHTLY)
+        self.assertTrue(result["prerelease"])
+        self.assertEqual(result["make_latest"], "false")
+        self.assertEqual(result["tag_name"], NIGHTLY["release"])
+        self.assertEqual(self.tag["sha"], REVISION)
+        self.writes.clear()
+        publisher.publish(self.root, NIGHTLY)
+        self.assertFalse(self.writes)
+
+    def test_existing_nightly_tag_must_point_at_this_build(self):
+        self.packages(NIGHTLY)
+        self.tag["sha"] = "a" * 40
+        with self.assertRaisesRegex(PreparationError, "tested commit"):
+            publisher.publish(self.root, NIGHTLY)
+        self.assertFalse(self.writes)
 
 
 if __name__ == "__main__":
