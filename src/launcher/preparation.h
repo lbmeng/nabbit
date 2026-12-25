@@ -36,6 +36,7 @@ public:
         return directory;
     }
     std::string version() const;
+    std::string release_tag() const;
     void verify(const Notify &notify, const Check &check) const;
     Json request(const Inputs &inputs) const;
 

@@ -92,6 +92,19 @@ std::string Bundle::version() const
     }
 }
 
+std::string Bundle::release_tag() const
+{
+    try {
+        auto tag = manifest(directory).value("release", std::string{});
+        if (tag.size() <= 64
+            && tag.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") == std::string::npos)
+            return tag;
+    } catch (const std::exception &) {
+        // A standalone launcher can still open an existing installation
+    }
+    return {};
+}
+
 void Bundle::verify(const Notify &notify, const Check &check) const
 {
     check();

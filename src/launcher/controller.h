@@ -44,6 +44,10 @@ public:
     void use_profile();
     void set_language(size_t index);
     void open_log();
+    std::string release_tag() const
+    {
+        return bundle.release_tag();
+    }
     Saves saves() const;
     bool busy() const
     {

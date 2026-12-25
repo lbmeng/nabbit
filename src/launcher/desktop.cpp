@@ -80,7 +80,10 @@ Desktop::Desktop(Controller &model) : app(model)
         SDL_GetDisplayUsableBounds(display, &bounds);
         int width = std::min(int(1040 * dpi), std::max(640, bounds.w - 56));
         int height = std::min(int(744 * dpi), std::max(480, bounds.h - 72));
-        handle = SDL_CreateWindow(tr("title"), width, height,
+        std::string title = tr("title");
+        if (auto tag = app.release_tag(); !tag.empty())
+            title += " - " + tag;
+        handle = SDL_CreateWindow(title.c_str(), width, height,
                                   SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE
                                       | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         require(handle != nullptr);

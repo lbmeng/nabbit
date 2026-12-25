@@ -77,6 +77,15 @@ static void inventory()
     Json manifest = {{"schema", 1}, {"paths", paths}, {"files", files}, {"version", "test"}};
     write_json(file, manifest);
     CHECK(bundle.version() == "test");
+    CHECK(bundle.release_tag().empty());
+    manifest["release"] = "v1.0.2";
+    write_json(file, manifest);
+    CHECK(bundle.release_tag() == "v1.0.2" && bundle.version() == "test");
+    manifest["release"] = "invalid\ntag";
+    write_json(file, manifest);
+    CHECK(bundle.release_tag().empty());
+    manifest.erase("release");
+    write_json(file, manifest);
     size_t count = 0;
     bundle.verify([&](auto e) { count = e.at("completed"); }, check);
     CHECK(count == files.size());

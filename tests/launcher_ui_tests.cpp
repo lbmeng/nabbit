@@ -46,6 +46,13 @@ try {
     set_display_locale(chinese ? "zh-Hant" : "en-US");
     ReleaseFixture f;
     Controller app(f.root);
+    CHECK(app.release_tag().empty());
+    std::string tag = chinese ? "nightly-20260101-abcdef012345" : "v1.2.3";
+    write_json(f.root / "bundle.json", {{"schema", 1},
+                                        {"version", "abcdef012345"},
+                                        {"release", tag},
+                                        {"paths", Bundle::paths()},
+                                        {"files", {{"test", Json::object()}}}});
     Desktop desktop(app);
     const char *id = SDL_GetHint(SDL_HINT_APP_ID);
     CHECK(id && std::string_view(id) == NABBIT_APP_ID);
@@ -54,8 +61,8 @@ try {
                                                  SDL_PROP_APP_METADATA_IDENTIFIER_STRING, ""))
           == NABBIT_APP_ID);
     ImGui::GetIO().ConfigInputTrickleEventQueue = false;
-    CHECK(std::string(SDL_GetWindowTitle(desktop.window()))
-          == (chinese ? "Nabbit 启动器" : "Nabbit Launcher"));
+    std::string title = chinese ? "Nabbit 启动器" : "Nabbit Launcher";
+    CHECK(std::string(SDL_GetWindowTitle(desktop.window())) == title + " - " + tag);
     CHECK(std::string(tr("play")) == (chinese ? "开始游戏" : "Start Game"));
     CHECK(std::string(tr("profiles_title")) == (chinese ? "档案与存档" : "Profiles and Saves"));
     CHECK(label("stage", "check-toolchain")
@@ -109,8 +116,7 @@ try {
     CHECK(app.can_play());
     app.set_language(chinese ? 3 : 2);
     CHECK(setting("game.language") == (chinese ? "en-US" : "zh-Hant"));
-    CHECK(std::string(SDL_GetWindowTitle(desktop.window()))
-          == (chinese ? "Nabbit 启动器" : "Nabbit Launcher"));
+    CHECK(std::string(SDL_GetWindowTitle(desktop.window())) == title + " - " + tag);
     desktop.view().accept(Pick::install, utf8(f.root));
     CHECK(!app.can_play());
     click(desktop, l.width - l.margin - 95, 45);
