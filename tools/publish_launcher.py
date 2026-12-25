@@ -6,6 +6,7 @@ from http.client import HTTPSConnection, HTTPException
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import zipfile
@@ -14,6 +15,9 @@ from archive_launcher import LINUX_ARCHIVE, LINUX_ROOT, WINDOWS_ARCHIVE, WINDOWS
 from nabbit_tools.bundle_build import STABLE_TAG, bundle_identity
 from nabbit_tools.preparation import file_digest
 from nabbit_tools.process import PreparationError
+
+
+NIGHTLIES_TO_KEEP = 10
 
 
 def api(method, path, body=None):
@@ -56,18 +60,66 @@ def releases():
         page += 1
 
 
-def check_tag(identity, *, allow_missing=False):
-    tag = identity["release"]
+def tag_commit(tag):
     refs = api("GET", f"git/matching-refs/tags/{tag}")
     obj = next((r["object"] for r in refs if r["ref"] == f"refs/tags/{tag}"), None)
     if obj is None:
+        return None
+    while obj["type"] == "tag":
+        obj = api("GET", "git/tags/" + obj["sha"])["object"]
+    return obj["sha"] if obj["type"] == "commit" else ""
+
+
+def check_tag(identity, *, allow_missing=False):
+    tag = identity["release"]
+    commit = tag_commit(tag)
+    if commit is None:
         if allow_missing:
             return
         raise PreparationError(f"Missing release tag {tag}")
-    while obj["type"] == "tag":
-        obj = api("GET", "git/tags/" + obj["sha"])["object"]
-    if obj["type"] != "commit" or obj["sha"] != identity["revision"]:
+    if commit != identity["revision"]:
         raise PreparationError(f"Tag {tag} does not point to the tested commit")
+
+
+def marker(revision):
+    return f"<!-- nabbit-launcher:{revision} -->"
+
+
+def managed_nightly(release):
+    revision = release["target_commitish"]
+    return (
+        release["prerelease"]
+        and not release["draft"]
+        and release["published_at"]
+        and (release["author"] or {}).get("login") == "github-actions[bot]"
+        and re.fullmatch("[0-9a-f]{40}", revision or "")
+        and re.fullmatch(r"nightly-[0-9]{8}-" + revision[:12], release["tag_name"])
+        and marker(revision) in (release["body"] or "")
+    )
+
+
+def prune_nightlies(current):
+    # Finish pagination before deleting anything, even on a retry
+    published = {r["id"]: r for r in releases() if managed_nightly(r)}
+    if not managed_nightly(current):
+        raise PreparationError("Cannot identify the published nightly")
+    published[current["id"]] = current
+    ordered = sorted(published.values(), key=lambda r: (r["published_at"], r["id"]), reverse=True)
+    for old in ordered[NIGHTLIES_TO_KEEP:]:
+        tag = old["tag_name"]
+        endpoint = f"releases/{old['id']}"
+        live = api("GET", endpoint)
+        if (
+            not managed_nightly(live)
+            or live["tag_name"] != tag
+            or live["target_commitish"] != old["target_commitish"]
+            or tag_commit(tag) != old["target_commitish"]
+        ):
+            print(f"Leaving changed release or tag {tag} untouched")
+            continue
+        api("DELETE", endpoint)
+        api("DELETE", f"git/refs/tags/{tag}")
+        print(f"Removed {tag}")
 
 
 def check_manifest(stream, identity, launcher):
@@ -119,12 +171,11 @@ def publish(directory, identity):
         raise PreparationError("Only commits on main can be released")
     check_tag(identity, allow_missing=nightly)
     expected = prepare_assets(directory, identity)
-    marker = f"<!-- nabbit-launcher:{revision} -->"
     release = next((r for r in releases() if r["tag_name"] == tag), None)
     if release:
         if (
             release["author"]["login"] != "github-actions[bot]"
-            or marker not in (release["body"] or "")
+            or marker(revision) not in (release["body"] or "")
             or release["prerelease"] != nightly
         ):
             raise PreparationError(f"Refusing to replace an unrelated release for {tag}")
@@ -136,7 +187,7 @@ def publish(directory, identity):
         notes = (
             "Download the Windows x64 ZIP or Linux x86-64 tarball and extract the entire directory. "
             "Verify the download against `SHA256SUMS`. No game files or keys are included.\n\n"
-            f"Built from {revision}.\n\n{marker}"
+            f"Built from {revision}.\n\n{marker(revision)}"
         )
         release = api(
             "POST",
@@ -205,6 +256,8 @@ def main():
     try:
         result = publish(args.directory, release_identity())
         print(f"Published {result['html_url']}")
+        if result["prerelease"]:
+            prune_nightlies(result)
     except (
         OSError,
         HTTPException,

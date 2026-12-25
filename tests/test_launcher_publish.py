@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+from urllib.parse import parse_qs, urlsplit
 
 from archive_launcher import LINUX_ARCHIVE, LINUX_ROOT, WINDOWS_ARCHIVE, WINDOWS_ROOT
 from nabbit_tools.process import PreparationError
@@ -19,6 +20,87 @@ import publish_launcher as publisher
 REVISION = "0123456789abcdef" * 2 + "01234567"
 STABLE = dict(channel="stable", release="v1.2.3", revision=REVISION, version=REVISION[:12])
 NIGHTLY = dict(STABLE, channel="nightly", release="nightly-20240101-0123456789ab")
+
+
+class RetentionTests(unittest.TestCase):
+    @staticmethod
+    def nightly(index):
+        revision = f"{index:012x}" + "a" * 28
+        return dict(
+            id=index,
+            draft=False,
+            prerelease=True,
+            author={"login": "github-actions[bot]"},
+            tag_name=f"nightly-20240101-{revision[:12]}",
+            target_commitish=revision,
+            published_at=f"2024-01-01T00:00:{index:02}Z",
+            body=publisher.marker(revision),
+        )
+
+    def setUp(self):
+        self.entries = [self.nightly(i) for i in range(1, 14)]
+        self.deleted = []
+        self.pages = []
+        self.moved = set()
+        self.promoted = set()
+        mock = patch.object(publisher, "api", side_effect=self.api)
+        self.addCleanup(mock.stop)
+        mock.start()
+
+    def api(self, method, path):
+        if method == "DELETE":
+            self.deleted.append(path)
+        elif path.startswith("releases?"):
+            page = int(parse_qs(urlsplit(path).query)["page"][0])
+            self.pages.append(page)
+            return self.entries[100 * (page - 1) : 100 * page]
+        elif path.startswith("releases/"):
+            release = next(r for r in self.entries if r["id"] == int(path.split("/")[-1]))
+            return dict(release, prerelease=release["id"] not in self.promoted)
+        elif path.startswith("git/matching-refs/tags/"):
+            tag = path.split("/")[-1]
+            sha = next(r["target_commitish"] for r in self.entries if r["tag_name"] == tag)
+            target = {"type": "commit", "sha": "moved" if tag in self.moved else sha}
+            return [{"ref": "refs/tags/" + tag, "object": target}]
+        else:
+            self.fail((method, path))
+
+    def test_keep_ten_by_publication_time_across_pages(self):
+        latest = self.entries.pop()
+        stable = dict(self.nightly(0), tag_name="v1.0.0", prerelease=False)
+        self.entries = [stable] * 100 + list(reversed(self.entries))
+        publisher.prune_nightlies(latest)
+        self.assertEqual(self.pages, [1, 2])
+        self.assertEqual(
+            self.deleted,
+            [
+                path
+                for i in (3, 2, 1)
+                for path in (f"releases/{i}", "git/refs/tags/" + self.nightly(i)["tag_name"])
+            ],
+        )
+
+    def test_exclude_stable_drafts_manual_prereleases_and_other_tags(self):
+        self.entries = self.entries[:10]
+        current = self.entries[-1]
+        for change in (
+            dict(prerelease=False),
+            dict(draft=True),
+            dict(author={"login": "user"}),
+            dict(tag_name="preview"),
+            dict(body="manual"),
+            dict(target_commitish="b" * 40),
+        ):
+            self.entries.append(dict(self.nightly(0), **change))
+        publisher.prune_nightlies(current)
+        self.assertFalse(self.deleted)
+
+    def test_never_remove_a_retargeted_tag_or_promoted_release(self):
+        self.entries = self.entries[:12]
+        self.moved.add(self.entries[0]["tag_name"])
+        self.promoted.add(self.entries[1]["id"])
+        publisher.prune_nightlies(self.entries[-1])
+        self.assertFalse(self.deleted)
 
 
 class PublicationTests(unittest.TestCase):
