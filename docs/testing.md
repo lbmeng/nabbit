@@ -160,11 +160,17 @@ python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
 `launcher-bootstrap` checks window startup and direct play without
 Python. The package tests exercise the finished downloads separately.
 
-Both Release jobs move the launcher to a path containing spaces and
-Chinese characters. The packaged tools then rebuild and run native
-tests without a game import or development tools on PATH. The test
-moves the Python runtime away for the window and direct launch checks.
+Both Release jobs archive the launcher and extract the actual downloads
+to paths containing spaces and Chinese characters. The packaged tools
+then rebuild and run native tests without a game import or development
+tools on PATH. The test moves the Python runtime away for the window
+and direct launch checks.
 It restores the runtime and validates all packaged files again.
+
+The [publishing job](releasing.md) waits for all four checks. On both
+platforms `launcher-publication` simulates GitHub responses to test tag
+validation, conflicting builds, failed uploads, retry behavior and
+nightly retention. It needs no network access or release credentials.
 
 ## Game build checks
 

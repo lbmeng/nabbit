@@ -1,4 +1,59 @@
-# Packaging Nabbit Launcher
+# Publishing Nabbit Launcher
+
+A GitHub release contains `Nabbit-windows-x86_64.zip`, `Nabbit-linux-x86_64.tar.gz` and
+`SHA256SUMS`. Each archive has one top-level directory with the native
+launcher, offline tools, source, notices and user guides. The Linux
+package targets Ubuntu 26.04 Desktop x86-64. See the
+[download instructions](launcher.md#downloads) to verify either package.
+
+## Stable
+
+Choose a tested commit on `main` that includes the publishing workflow.
+Create an annotated tag of the form `vMAJOR.MINOR.PATCH`. Use decimal
+components without leading zeros. For example, after reviewing the
+current remote tip and choosing an unused version, run the following.
+
+```sh
+git fetch origin main
+git log -1 origin/main
+git tag -a v0.1.0 origin/main -m "Nabbit v0.1.0"
+git push origin refs/tags/v0.1.0
+```
+
+Pushing the new tag runs all four checks again. The publisher resolves
+the tag to a commit, checks that it belongs to `main` and verifies it
+again before publishing. GitHub generates the release notes and marks
+the stable release as **Latest**. Use a new version for corrections.
+Moving an existing tag does not trigger publication.
+
+After the first stable release, open **Releases → Latest** on GitHub.
+From a checkout, the GitHub CLI can download both launcher archives
+and their checksums into a new directory. For a private repository,
+sign in with an account that has access.
+
+```sh
+gh release download --dir build/latest --pattern 'Nabbit-windows-x86_64.zip' \
+  --pattern 'Nabbit-linux-x86_64.tar.gz' --pattern SHA256SUMS
+```
+
+## Nightly
+
+Every push to `main`, including a merged pull request, builds the tip
+of that push. A push with several commits produces one nightly after
+all checks pass. Pull requests, other branches and manual workflow
+runs only run checks.
+
+A tag such as `nightly-20260101-0123456789ab` uses the UTC commit date
+and the first 12 hexadecimal digits of the tested commit. This keeps
+the name consistent across hosts and retries. Each nightly is a
+prerelease and leaves the latest stable release unchanged.
+
+After publishing a nightly, the workflow retains the ten most recently
+published nightlies. It deletes older workflow-owned releases and
+their matching tags. It skips drafts, stable versions, unrelated
+prereleases and tags that have moved. Allow the repository token to
+create and delete nightly tags. Immutable releases or tag rules that
+forbid deletion can prevent automatic cleanup.
 
 ## Offline directory bundles
 
@@ -90,3 +145,29 @@ The prepared game keeps SDL3 and shaderc in `lib/` beside its executable.
 It uses the desktop Vulkan loader and driver, Pango/Cairo, OpenSSL 3 and
 system runtime libraries. The compiler sysroot is private to the build.
 Earlier glibc releases and other distributions have not been validated.
+
+## Verification and recovery
+
+The [workflow](../.github/workflows/build.yml) packages each platform
+in its runtime job and runs the offline checks on an extracted copy.
+Only release builds transfer the two tested archives to the publishing
+job. The temporary Actions artifacts expire after one day.
+
+`bundle.json` keeps the short commit in `version` and the full commit in
+`revision`. Published packages also include `channel` (`stable` or
+`nightly`) and `release` (the tag). For a local packaging check, pass
+`--release nightly` or `--release v0.1.0` to the platform bundle builder
+in a clean checkout. This only labels the package. Development builds
+using `--allow-dirty` cannot carry a release label.
+
+Only the publishing job requests `contents: write`. It checks both
+manifests against the triggering commit, computes the two SHA-256
+digests and uploads all three assets to a draft. It compares the
+uploaded names, sizes and digests with the local files before making
+the release visible.
+
+If an upload fails, rerun failed jobs while the artifacts are available.
+After they expire, rerun all jobs for the same push. The publisher can
+repair its own draft for that commit. It refuses to overwrite published
+downloads or unrelated drafts. If cleanup alone fails, the new release
+is already visible. Check the tag rules before retrying the job.

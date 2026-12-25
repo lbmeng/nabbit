@@ -17,6 +17,7 @@ installation directly from your checkout.
 | `build/game` | Static game executable and generated images |
 | `build/asan` | Standalone AddressSanitizer probe |
 | `build/launcher` | Launcher executable before packaging |
+| `build/dist` | Packaged downloads |
 
 ## Prerequisites
 

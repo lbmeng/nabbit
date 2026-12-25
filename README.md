@@ -14,8 +14,8 @@ resources. Runtime tests can render the settings without a game import.
 > The `docs/` links below are relative to a full checkout. The `repo`
 > field in the packaged `repository.json` identifies
 > the GitHub repository for this build.
-> For the matching release, check out the commit identified by the first
-> 12 characters of `version` in `bundle.json`.
+> For the matching source, check out `revision` from `bundle.json`. Older
+> bundles identify the commit by the first 12 characters of `version`.
 
 | Component | Current scope |
 | --- | --- |
@@ -28,6 +28,12 @@ resources. Runtime tests can render the settings without a game import.
 | CTest | ROM-free instruction, format, kernel, input, save, and graphics-adapter tests |
 
 ## Playing
+
+Open **Releases** on this project's GitHub page and choose a build.
+Stable versions carry a `v` tag. Nightly prereleases follow successful
+updates to `main`. Download `Nabbit-windows-x86_64.zip` or
+`Nabbit-linux-x86_64.tar.gz` and [check the SHA-256 digest](docs/launcher.md#downloads).
+The automatic source archives lack the launcher and its build tools.
 
 Extract the entire launcher package. Run `.\NabbitLauncher.exe` on Windows
 or `./NabbitLauncher` on Linux. The Linux package targets Ubuntu 26.04
@@ -98,9 +104,9 @@ programs before copying existing data or point `NABBIT_USER_DIR` at it.
 
 ## Development
 
+- [Publishing stable and nightly launcher builds](docs/releasing.md)
 - [Windows and Linux builds and cross-compilation](docs/building.md)
 - [Preparing, updating, and rolling back a local build](docs/preparing.md)
-- [Packaging the offline launcher](docs/releasing.md)
 - [Local game preparation and recovery](docs/preparing.md)
 - [Static recompilation and runtime architecture](docs/recompiler.md)
 - [Optional firmware resources and the built-in fallback](docs/firmware.md)

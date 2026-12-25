@@ -5,6 +5,32 @@ a compiler, CMake, or Nintendo firmware separately. The launcher uses SDL3
 and Dear ImGui and can fall back to software rendering. Preparation and
 gameplay require a GPU and driver that support Vulkan 1.1 or later.
 
+## Downloads
+
+Open **Releases** on the project's GitHub page and choose a stable
+version or a nightly prerelease. Download `SHA256SUMS`
+and the archive for your platform from the same release. The window
+title shows the release tag. The full source commit is in `bundle.json`.
+
+On Windows, compare the PowerShell hash with the ZIP entry in `SHA256SUMS`.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Nabbit-windows-x86_64.zip
+```
+
+On Linux, run the following command from the download directory.
+
+```sh
+grep '  Nabbit-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum -c -
+```
+
+If verification fails, discard the download. Extract each new version
+into a fresh directory and select your existing installation. Keep
+`SHA256SUMS` outside the extracted directory so the file inventory stays
+intact. Updating the launcher leaves installed games and saves in place.
+
+## Starting the launcher
+
 The launcher checks the system language each time it starts. All
 Chinese locales, including Traditional Chinese, use Simplified Chinese.
 Other locales and unknown settings use English. Windows uses the first
