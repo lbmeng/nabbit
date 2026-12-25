@@ -204,8 +204,9 @@ jobs:
       - name: Relocate and exercise the packaged launcher and compiler
         run: |
           $package = "$env:RUNNER_TEMP/离线 Nabbit"
-          Move-Item -LiteralPath build/Nabbit -Destination $package
-          python -B tests/test_launcher_bundle.py $package
+          python -B tools/archive_launcher.py build/Nabbit build/dist --extract-to $package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tests/test_launcher_bundle.py "$package/Nabbit-windows-x86_64"
       - name: Retain failed test diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -279,8 +280,9 @@ jobs:
             --nstool build/nstool/nstool --nstool-sources build/nstool/_deps \
             --launcher build/linux/NabbitLauncher --config-library build/linux/nabbit-config.so \
             --output build/Nabbit
-          mv build/Nabbit "$RUNNER_TEMP/离线 Nabbit"
-          xvfb-run -a python3 -B tests/test_launcher_bundle.py "$RUNNER_TEMP/离线 Nabbit"
+          package="$RUNNER_TEMP/离线 Nabbit"
+          .venv/bin/python -B tools/archive_launcher.py build/Nabbit build/dist --extract-to "$package"
+          xvfb-run -a python3 -B tests/test_launcher_bundle.py "$package/Nabbit-linux-x86_64"
       - name: Retain failed test diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
