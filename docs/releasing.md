@@ -41,8 +41,10 @@ python -B tools/build_windows_bundle.py `
   --launcher build/runtime/NabbitLauncher.exe `
   --config-library build/runtime/nabbit-config.dll --output build/Nabbit
 if ($LASTEXITCODE) { throw "Cannot build the directory bundle" }
-Move-Item -LiteralPath build/Nabbit -Destination "build/offline check"
-python -B tests/test_launcher_bundle.py "$PWD/build/offline check"
+python -B tools/archive_launcher.py build/Nabbit build/dist `
+  --extract-to "build/offline check"
+if ($LASTEXITCODE) { throw "Cannot archive the directory bundle" }
+python -B tests/test_launcher_bundle.py "$PWD/build/offline check/Nabbit-windows-x86_64"
 ```
 
 The relocation test builds and runs the native targets with only
@@ -71,8 +73,13 @@ python3 -B tools/build_linux_bundle.py \
   --nstool build/nstool/nstool --nstool-sources build/nstool/_deps \
   --launcher build/runtime/NabbitLauncher --config-library build/runtime/nabbit-config.so \
   --output build/Nabbit
-xvfb-run -a python3 -B tests/test_launcher_bundle.py "$PWD/build/Nabbit"
+python3 -B tools/archive_launcher.py build/Nabbit build/dist \
+  --extract-to "build/offline check"
+xvfb-run -a python3 -B tests/test_launcher_bundle.py \
+  "$PWD/build/offline check/Nabbit-linux-x86_64"
 ```
+
+The archive is `build/dist/Nabbit-linux-x86_64.tar.gz`.
 
 The launcher loads SDL3 and libcrypto from the bundled SDK. The test
 rebuilds the launcher and runtime with an empty `PATH`, temporarily moves

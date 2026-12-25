@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from archive_launcher import archive_launcher
 from nabbit_tools.bundle import APP_ICON, Bundle, PATHS, PROGRAMS
 from nabbit_tools.bundle_build import bundle_identity, package_source, stage_source
 from nabbit_tools.identity import (
@@ -143,6 +144,26 @@ class LauncherTests(unittest.TestCase):
         (self.package / "bundle.json").write_text("invalid")
         with self.assertRaises(PreparationError):
             Bundle(self.package)
+
+    def test_download_contains_one_complete_relocatable_package(self):
+        output = self.root / "dist"
+        path = archive_launcher(self.package, output)
+        name = "Nabbit-windows-x86_64" if os.name == "nt" else "Nabbit-linux-x86_64"
+        self.assertEqual(path.name, name + (".zip" if os.name == "nt" else ".tar.gz"))
+        extracted = self.root / "离线 Nabbit"
+        shutil.unpack_archive(path, extracted)
+        self.assertEqual(list(extracted.iterdir()), [extracted / name])
+        bundle = Bundle(extracted / name)
+        self.assertEqual(bundle.manifest, self.manifest)
+        bundle.verify()
+
+    def test_archive_rejects_extra_files_and_in_place_output(self):
+        with self.assertRaisesRegex(PreparationError, "outside"):
+            archive_launcher(self.package, self.package / "dist")
+        (self.package / "prod.keys").write_bytes(b"synthetic")
+        with self.assertRaisesRegex(PreparationError, "unexpected"):
+            archive_launcher(self.package, self.root / "dist")
+        self.assertFalse((self.root / "dist").exists())
 
     def test_package_relocation_and_unexpected_inputs(self):
         destination = self.root / "搬移 空格"
