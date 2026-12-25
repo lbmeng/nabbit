@@ -1,0 +1,190 @@
+"""Exercise the launcher publishing protocol without a token or network access."""
+
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from archive_launcher import LINUX_ARCHIVE, LINUX_ROOT, WINDOWS_ARCHIVE, WINDOWS_ROOT
+from nabbit_tools.process import PreparationError
+import publish_launcher as publisher
+
+
+REVISION = "0123456789abcdef" * 2 + "01234567"
+STABLE = dict(channel="stable", release="v1.2.3", revision=REVISION, version=REVISION[:12])
+
+
+class PublicationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.packages(STABLE)
+        self.tag = {"type": "commit", "sha": REVISION}
+        self.status = "ahead"
+        self.existing = []
+        self.upload_error = None
+        self.tamper = False
+        self.writes = []
+        mock = patch.object(publisher, "api", side_effect=self.api)
+        self.addCleanup(mock.stop)
+        mock.start()
+
+    def packages(self, identity, linux=None):
+        def manifest(data, executable):
+            return json.dumps(dict(data, schema=1, paths={"launcher": executable})).encode()
+
+        with zipfile.ZipFile(self.root / WINDOWS_ARCHIVE, "w") as archive:
+            archive.writestr(
+                f"{WINDOWS_ROOT}/bundle.json", manifest(identity, "NabbitLauncher.exe")
+            )
+        with tarfile.open(self.root / LINUX_ARCHIVE, "w:gz") as archive:
+            data = manifest(linux or identity, "NabbitLauncher")
+            entry = tarfile.TarInfo(f"{LINUX_ROOT}/bundle.json")
+            entry.size = len(data)
+            archive.addfile(entry, io.BytesIO(data))
+
+    def api(self, method, path, body=None):
+        if method != "GET":
+            self.writes.append((method, path))
+        if path == f"compare/{REVISION}...main?per_page=1":
+            return {"status": self.status}
+        if path == "git/ref/tags/v1.2.3":
+            return {"object": self.tag}
+        if path == "git/tags/annotated":
+            return {"object": {"type": "commit", "sha": REVISION}}
+        if path.startswith("releases?"):
+            return self.existing.copy()
+        if path == "releases" and method == "POST":
+            self.assertTrue(body["draft"])
+            self.existing.append(
+                dict(body, id=42, assets=[], author={"login": "github-actions[bot]"})
+            )
+            return self.existing[-1]
+        if path.startswith("releases/42/assets?name="):
+            self.assertTrue(self.existing[-1]["draft"])
+            self.assertEqual(path.split("=")[1], body.name)
+            if self.upload_error == body.name:
+                raise OSError("upload failed")
+            digest = hashlib.sha256(body.read_bytes()).hexdigest()
+            assets = self.existing[-1]["assets"]
+            assets.append(
+                dict(
+                    id=len(assets),
+                    name=body.name,
+                    state="uploaded",
+                    size=body.stat().st_size,
+                    digest="sha256:" + ("bad" if self.tamper else digest),
+                )
+            )
+            return assets[-1]
+        if path.startswith("releases/assets/") and method == "DELETE":
+            self.assertTrue(self.existing[-1]["draft"])
+            assets = self.existing[-1]["assets"]
+            assets.remove(next(a for a in assets if a["id"] == int(path.split("/")[-1])))
+            return None
+        if path == "releases/42":
+            record = self.existing[-1]
+            if method == "PATCH":
+                self.assertEqual(
+                    {a["name"] for a in record["assets"]},
+                    {WINDOWS_ARCHIVE, LINUX_ARCHIVE, "SHA256SUMS"},
+                )
+                self.assertFalse(body["draft"])
+                record.update(body)
+            return record
+        self.fail((method, path))
+
+    def test_stable_uses_an_existing_annotated_tag_and_verifies_both_downloads(self):
+        self.tag = {"type": "tag", "sha": "annotated"}
+        result = publisher.publish(self.root, STABLE)
+        self.assertEqual(result["make_latest"], "true")
+        self.assertTrue(result["generate_release_notes"])
+        self.assertFalse(result["prerelease"])
+        self.assertEqual(result["target_commitish"], REVISION)
+        sums = (self.root / "SHA256SUMS").read_text().splitlines()
+        self.assertEqual(
+            sums,
+            [
+                f"{hashlib.sha256((self.root / n).read_bytes()).hexdigest()}  {n}"
+                for n in (WINDOWS_ARCHIVE, LINUX_ARCHIVE)
+            ],
+        )
+        self.writes.clear()
+        publisher.publish(self.root, STABLE)
+        self.assertFalse(self.writes)
+
+    def test_wrong_tag_or_unmerged_commit_is_rejected(self):
+        self.status = "diverged"
+        with self.assertRaisesRegex(PreparationError, "main"):
+            publisher.publish(self.root, STABLE)
+        self.status = "identical"
+        self.tag["sha"] = "f" * 40
+        with self.assertRaisesRegex(PreparationError, "tested commit"):
+            publisher.publish(self.root, STABLE)
+        self.assertFalse(self.writes)
+
+    def test_missing_or_mixed_builds_cannot_create_a_draft(self):
+        (self.root / WINDOWS_ARCHIVE).unlink()
+        with self.assertRaises(FileNotFoundError):
+            publisher.publish(self.root, STABLE)
+        for change in (
+            {"revision": "f" * 40},
+            {"channel": "nightly"},
+            {"release": "v1.2.4"},
+            {"version": STABLE["version"] + "-development"},
+        ):
+            self.packages(STABLE, dict(STABLE, **change))
+            with self.assertRaisesRegex(PreparationError, "metadata"):
+                publisher.publish(self.root, STABLE)
+        self.assertFalse(self.writes)
+
+    def test_retry_repairs_an_interrupted_draft(self):
+        self.upload_error = LINUX_ARCHIVE
+        with self.assertRaises(OSError):
+            publisher.publish(self.root, STABLE)
+        self.assertTrue(self.existing[0]["draft"])
+        self.assertEqual(len(self.existing[0]["assets"]), 1)
+        self.upload_error = None
+        self.assertFalse(publisher.publish(self.root, STABLE)["draft"])
+        self.assertEqual(len(self.existing), 1)
+
+    def test_wrong_remote_digest_never_publishes(self):
+        self.tamper = True
+        with self.assertRaisesRegex(PreparationError, "assets"):
+            publisher.publish(self.root, STABLE)
+        self.assertTrue(self.existing[0]["draft"])
+
+    def test_conflicting_release_is_untouched(self):
+        self.existing.append(
+            dict(tag_name="v1.2.3", author={"login": "maintainer"}, draft=True, body="")
+        )
+        with self.assertRaisesRegex(PreparationError, "unrelated"):
+            publisher.publish(self.root, STABLE)
+        self.assertFalse(self.writes)
+
+    @patch("nabbit_tools.bundle_build.version", return_value=REVISION + " 1704067200")
+    def test_only_stable_tag_pushes_are_allowed(self, unused):
+        with patch.dict(
+            os.environ, GITHUB_EVENT_NAME="push", GITHUB_REF="refs/tags/v1.2.3", GITHUB_SHA=REVISION
+        ):
+            self.assertEqual(publisher.release_identity(), STABLE)
+            for overrides in (
+                {"GITHUB_EVENT_NAME": "pull_request"},
+                {"GITHUB_EVENT_NAME": "workflow_dispatch"},
+                {"GITHUB_REF": "refs/heads/feature"},
+                {"GITHUB_REF": "refs/tags/v1.0.0-rc1"},
+                {"GITHUB_SHA": "a" * 40},
+            ):
+                with patch.dict(os.environ, overrides), self.assertRaises(PreparationError):
+                    publisher.release_identity()
+
+
+if __name__ == "__main__":
+    unittest.main()
