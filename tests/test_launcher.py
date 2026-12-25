@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from nabbit_tools.bundle import APP_ICON, Bundle, PATHS, PROGRAMS
-from nabbit_tools.bundle_build import package_source, stage_source
+from nabbit_tools.bundle_build import bundle_identity, package_source, stage_source
 from nabbit_tools.identity import (
     DESKTOP_TEMPLATE,
     PROFILE,
@@ -48,6 +48,38 @@ class StartupMarkerTests(unittest.TestCase):
 
 
 class BundleBuildTests(unittest.TestCase):
+    @patch(
+        "nabbit_tools.bundle_build.version",
+        return_value="abcdef0123456789" * 2 + "12345678 1704067200",
+    )
+    def test_release_identity_uses_commit_date_and_keeps_the_short_version(self, git):
+        revision = git.return_value.split()[0]
+        expected = {"version": revision[:12], "revision": revision}
+        self.assertEqual(bundle_identity(".", None), expected)
+        self.assertEqual(
+            bundle_identity(".", "nightly"),
+            dict(expected, channel="nightly", release="nightly-20240101-abcdef012345"),
+        )
+        self.assertEqual(
+            bundle_identity(".", "v0.10.2"), dict(expected, channel="stable", release="v0.10.2")
+        )
+        self.assertEqual(bundle_identity(".", "", True)["version"], "abcdef012345-development")
+        for tag in ("v1.0.0", "nightly"):
+            with self.assertRaises(PreparationError):
+                bundle_identity(".", tag, True)
+        for tag in (
+            "main",
+            "1.0.0",
+            "v01.0.0",
+            "v1.00.1",
+            "v1.0",
+            "v1.2.3-rc1",
+            "v1.0.0\n",
+            "v1.0." + "9" * 60,
+        ):
+            with self.subTest(tag=tag), self.assertRaises(PreparationError):
+                bundle_identity(".", tag)
+
     @patch.dict(os.environ, GITHUB_REPOSITORY="Example/renamed")
     def test_staging_uses_the_project_root_and_tracked_sources(self):
         with tempfile.TemporaryDirectory(prefix="nabbit-stage-") as directory:

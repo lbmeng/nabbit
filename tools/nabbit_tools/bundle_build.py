@@ -1,7 +1,9 @@
 """Stage the source tree and verify relocatable launcher packages."""
 
+from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import uuid
@@ -21,6 +23,8 @@ from .process import PreparationError
 
 NSTOOL_REVISION = "e89ea84bd70c11b67ebec9153fb4a446f18a9d3d"
 SOURCE_DIRS = {"src", "cmake", "tools", "third_party", "tests"}
+COMPONENT = r"(?:0|[1-9][0-9]*)"
+STABLE_TAG = re.compile(rf"v{COMPONENT}\.{COMPONENT}\.{COMPONENT}")
 
 
 def copy_tree(source, destination):
@@ -78,6 +82,27 @@ def version(command):
     return result.stdout.strip()
 
 
+def bundle_identity(source, release, dirty=False):
+    """Use the commit time so both hosts and retries name the same nightly."""
+    revision, timestamp = version(
+        ["git", "-C", source, "show", "-s", "--format=%H %ct", "HEAD"]
+    ).split()
+    short = revision[:12]
+    identity = {"revision": revision, "version": short + ("-development" if dirty else "")}
+    if not release:
+        return identity
+    if dirty:
+        raise PreparationError("A release cannot use --allow-dirty")
+    if release == "nightly":
+        date = datetime.fromtimestamp(int(timestamp), timezone.utc)
+        identity.update(channel="nightly", release=f"nightly-{date:%Y%m%d}-{short}")
+    elif len(release) <= 64 and STABLE_TAG.fullmatch(release):
+        identity.update(channel="stable", release=release)
+    else:
+        raise PreparationError("Expected nightly or a vMAJOR.MINOR.PATCH release tag")
+    return identity
+
+
 def package_source(args):
     source = Path(__file__).resolve().parents[2]
     if args.output.exists():
@@ -128,10 +153,9 @@ def finish_bundle(args, source, temporary, versions, sdk_identity):
                 "size": path.stat().st_size,
                 "sha256": file_digest(path),
             }
-    revision = version(["git", "-C", source, "rev-parse", "HEAD"])
     manifest = {
         "schema": 1,
-        "version": revision[:12] + ("-development" if args.allow_dirty else ""),
+        **bundle_identity(source, args.release, args.allow_dirty),
         "paths": PATHS,
         "tools": versions,
         "graphics_sdk": sdk_identity,

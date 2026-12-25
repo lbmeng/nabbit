@@ -233,6 +233,9 @@ def main():
         action="store_true",
         help="create a development package from uncommitted inputs",
     )
+    parser.add_argument(
+        "--release", help="label a clean bundle with nightly or a vMAJOR.MINOR.PATCH tag"
+    )
     args = parser.parse_args()
     try:
         build(args)
