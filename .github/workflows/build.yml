@@ -70,7 +70,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git build-essential clang-21 libstdc++-15-dev \
-            cmake ninja-build python3-venv libssl-dev libsdl3-dev xauth xvfb fonts-dejavu-core
+            cmake ninja-build python3-venv libssl-dev libcurl4-openssl-dev libsdl3-dev xauth xvfb fonts-dejavu-core
       - uses: actions/checkout@v4
       - name: Check source formatting and lint
         shell: bash
@@ -261,7 +261,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates git build-essential clang-21 libclang-rt-21-dev lld-21 llvm-21 libstdc++-15-dev \
             cmake ninja-build pkg-config patchelf python3-venv \
-            libssl-dev libsdl3-dev libshaderc-dev libvulkan-dev libpango1.0-dev \
+            libssl-dev libcurl4-openssl-dev libsdl3-dev libshaderc-dev libvulkan-dev libpango1.0-dev \
             libglib2.0-dev libcairo2-dev libharfbuzz-dev mesa-vulkan-drivers \
             xauth xvfb fonts-dejavu-core fonts-noto-cjk
       - uses: actions/checkout@v4
