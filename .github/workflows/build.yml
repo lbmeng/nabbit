@@ -126,11 +126,11 @@ jobs:
           overwrite: true
 
   windows-runtime:
-    name: Windows runtime and offline launcher
+    name: Windows runtime and single-file launcher
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 75
     outputs:
-      archive: ${{ steps.archive.outputs.artifact-id }}
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -197,33 +197,25 @@ jobs:
         run: cmake --build build/windows --parallel 4
       - name: Run ROM-free tests with Lavapipe
         run: ./.github/vulkan/test.ps1
-      - name: Export the graphics SDK and package the offline launcher
+      - name: Package the single-file Windows launcher
         run: |
-          $packages = "$env:GITHUB_WORKSPACE/.venv/Lib/site-packages"
-          python -B tools/export_graphics_sdk.py --dependencies build/windows/graphics-deps `
-            --vulkan-headers build/vulkan/_deps/nabbit_vulkan_headers-src/include `
-            --cmake "$packages/cmake/data/bin/cmake.exe" --output build/sdk `
-            --compiler "$env:LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang.exe"
+          & "$env:LLVM_MINGW_ROOT/bin/llvm-strip.exe" --strip-unneeded -o build/launcher.exe build/windows/NabbitLauncher.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B tools/build_windows_bundle.py --python-home "$env:pythonLocation" `
-            --python-packages $packages --cmake-root "$packages/cmake/data" `
-            --ninja .venv/Scripts/ninja.exe --ninja-license "$packages/ninja-1.13.2.dist-info/licenses/LICENSE_Apache_20" `
-            --toolchain "$env:LLVM_MINGW_ROOT" --nstool build/nstool/nstool.exe --nstool-sources build/nstool/_deps `
-            --graphics-sdk build/sdk --launcher build/windows/NabbitLauncher.exe `
-            --config-library build/windows/nabbit-config.dll --output build/Nabbit --release="$env:NABBIT_RELEASE"
-      - name: Relocate and exercise the packaged launcher and compiler
-        run: |
-          $package = "$env:RUNNER_TEMP/离线 Nabbit"
-          python -B tools/archive_launcher.py build/Nabbit build/dist --extract-to $package
+          python -B tests/check_launcher_imports.py "$env:LLVM_MINGW_ROOT/bin/llvm-readobj.exe" build/launcher.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B tests/test_launcher_bundle.py "$package/Nabbit-windows-x86_64"
+          python -B tools/build_single_launcher.py --launcher build/launcher.exe `
+            --sdl-source build/windows/graphics-deps/_deps/nabbit_sdl-src --toolchain "$env:LLVM_MINGW_ROOT" `
+            --nstool build/nstool/nstool.exe --nstool-sources build/nstool/_deps `
+            --output build/dist --release="$env:NABBIT_RELEASE"
+      - name: Exercise Windows cold setup and offline reuse
+        run: python -B tests/test_single_launcher.py build/dist/NabbitLauncher-windows-x86_64.exe
       - name: Stage the tested Windows download
         if: env.NABBIT_RELEASE != ''
-        id: archive
+        id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher-windows
-          path: build/dist/Nabbit-windows-x86_64.zip
+          path: build/dist/NabbitLauncher-windows-x86_64.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -242,12 +234,12 @@ jobs:
           overwrite: true
 
   linux-runtime:
-    name: Linux runtime and offline launcher
+    name: Linux runtime and single-file launcher
     runs-on: ubuntu-24.04
     container: ubuntu:26.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     outputs:
-      archive: ${{ steps.archive.outputs.artifact-id }}
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     env:
       CC: clang-21
       CXX: clang++-21
@@ -261,7 +253,8 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates git build-essential clang-21 libclang-rt-21-dev lld-21 llvm-21 libstdc++-15-dev \
             cmake ninja-build pkg-config patchelf python3-venv \
-            libssl-dev libcurl4-openssl-dev libsdl3-dev libshaderc-dev libvulkan-dev libpango1.0-dev \
+            libssl-dev libcurl4-openssl-dev libjitterentropy3-dev libzstd-dev zlib1g-dev \
+            libsdl3-dev libshaderc-dev libvulkan-dev libpango1.0-dev \
             libglib2.0-dev libcairo2-dev libharfbuzz-dev mesa-vulkan-drivers \
             xauth xvfb fonts-dejavu-core fonts-noto-cjk
       - uses: actions/checkout@v4
@@ -293,26 +286,30 @@ jobs:
         run: |
           xvfb-run -a ctest --test-dir build/linux --no-tests=error --output-on-failure --parallel 4 --output-junit Testing/Temporary/results.xml
           python3 -B tests/check_probes.py build/linux/Testing/Temporary/results.xml game-linux-memory game-shader-gpu game-settings-gpu
-      - name: Relocate and exercise the packaged launcher and compiler
+      - name: Build and package the single-file Linux launcher
         run: |
-          # actions/checkout sets safe.directory only in its temporary HOME
+          cmake -S . -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DNABBIT_STANDALONE_LAUNCHER=ON
+          cmake --build build/launcher --target nabbit-launcher --parallel 4
+          strip --strip-unneeded -o build/launcher.bin build/launcher/NabbitLauncher
+          readelf -d build/launcher.bin > build/launcher.dynamic
+          if grep -E 'NEEDED.*(libSDL3|libcrypto)' build/launcher.dynamic; then exit 1; fi
+          # The container checkout is owned by the host runner
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
           GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
-          .venv/bin/python -B tools/build_linux_bundle.py \
-            --python-packages .venv/lib/python3.14/site-packages \
+          .venv/bin/python -B tools/build_single_launcher.py --launcher build/launcher.bin \
+            --sdl-source build/launcher/_deps/nabbit_sdl-src \
             --nstool build/nstool/nstool --nstool-sources build/nstool/_deps \
-            --launcher build/linux/NabbitLauncher --config-library build/linux/nabbit-config.so \
-            --output build/Nabbit --release="$NABBIT_RELEASE"
-          package="$RUNNER_TEMP/离线 Nabbit"
-          .venv/bin/python -B tools/archive_launcher.py build/Nabbit build/dist --extract-to "$package"
-          xvfb-run -a python3 -B tests/test_launcher_bundle.py "$package/Nabbit-linux-x86_64"
+            --output build/dist --release="$NABBIT_RELEASE"
+      - name: Exercise Linux cold setup and offline reuse
+        run: xvfb-run -a python3 -B tests/test_single_launcher.py build/dist/NabbitLauncher-linux-x86_64
       - name: Stage the tested Linux download
         if: env.NABBIT_RELEASE != ''
-        id: archive
+        id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher-linux
-          path: build/dist/Nabbit-linux-x86_64.tar.gz
+          path: build/dist/NabbitLauncher-linux-x86_64
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -347,10 +344,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Collect both archives from this run
+      - name: Collect both launchers from this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.windows-runtime.outputs.archive }},${{ needs.linux-runtime.outputs.archive }}
+          artifact-ids: ${{ needs.windows-runtime.outputs.artifact }},${{ needs.linux-runtime.outputs.artifact }}
           merge-multiple: true
           path: build/dist
       - name: Verify and publish both downloads

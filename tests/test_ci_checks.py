@@ -4,6 +4,7 @@ import unittest
 from xml.etree import ElementTree
 
 from check_probes import PROBES, verify
+from check_launcher_imports import verify_imports
 
 
 class ProbeTests(unittest.TestCase):
@@ -55,6 +56,25 @@ class ProbeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, name):
                 verify(self.report, PROBES)
             case.remove(node)
+
+
+class LauncherImportTests(unittest.TestCase):
+    def test_system_dlls_and_api_sets(self):
+        report = "Import {\n  Name: KERNEL32.dll\n}\nImport {\n  Name: api-ms-win-crt-time-l1-1-0.dll\n}\n"
+        self.assertEqual(verify_imports(report), ["api-ms-win-crt-time-l1-1-0.dll", "kernel32.dll"])
+        for dll in (
+            "libc++.dll",
+            "SDL3.dll",
+            "libcrypto-3-x64.dll",
+            "libunwind.dll",
+            "extra runtime.dll",
+        ):
+            with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "Unexpected"):
+                verify_imports(report + f"Import {{\n  Name: {dll}\n}}\n")
+
+    def test_empty_report_is_not_a_static_executable(self):
+        with self.assertRaisesRegex(ValueError, "No PE imports"):
+            verify_imports("File: launcher.exe\nFormat: COFF-x86-64\n")
 
 
 if __name__ == "__main__":

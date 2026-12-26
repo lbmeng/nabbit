@@ -5,14 +5,13 @@ import io
 import json
 import os
 from pathlib import Path
-import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
 from urllib.parse import parse_qs, urlsplit
 
-from archive_launcher import LINUX_ARCHIVE, LINUX_ROOT, WINDOWS_ARCHIVE, WINDOWS_ROOT
+from build_single_launcher import NAMES, pack
 from nabbit_tools.process import PreparationError
 import publish_launcher as publisher
 
@@ -120,18 +119,36 @@ class PublicationTests(unittest.TestCase):
         mock.start()
 
     def packages(self, identity, linux=None):
-        def manifest(data, executable):
-            return json.dumps(dict(data, schema=1, paths={"launcher": executable})).encode()
-
-        with zipfile.ZipFile(self.root / WINDOWS_ARCHIVE, "w") as archive:
-            archive.writestr(
-                f"{WINDOWS_ROOT}/bundle.json", manifest(identity, "NabbitLauncher.exe")
+        for platform, name in NAMES.items():
+            windows = platform == "windows"
+            payload = io.BytesIO()
+            files = {}
+            with zipfile.ZipFile(payload, "w") as archive:
+                for path in (
+                    "source/CMakeLists.txt",
+                    "source/tools/prepare_game.py",
+                    "source/tools/setup_launcher.py",
+                    "source/tools/launcher_dependencies.json",
+                    "THIRD-PARTY.txt",
+                    "runtime/nstool.exe" if windows else "runtime/nstool",
+                ):
+                    archive.writestr(path, b"sample")
+                    files[path] = {"size": 6, "sha256": hashlib.sha256(b"sample").hexdigest()}
+                metadata = identity if windows else (linux or identity)
+                manifest = dict(
+                    metadata, schema=2, platform=platform, files=files, downloads={"tool": {}}
+                )
+                archive.writestr("bundle.json", json.dumps(manifest))
+            (self.root / name).write_bytes(
+                pack(b"MZ" if windows else b"\x7fELF", payload.getvalue())
             )
-        with tarfile.open(self.root / LINUX_ARCHIVE, "w:gz") as archive:
-            data = manifest(linux or identity, "NabbitLauncher")
-            entry = tarfile.TarInfo(f"{LINUX_ROOT}/bundle.json")
-            entry.size = len(data)
-            archive.addfile(entry, io.BytesIO(data))
+
+    def test_corrupt_launcher_cannot_create_a_draft(self):
+        launcher = self.root / NAMES["linux"]
+        launcher.write_bytes(launcher.read_bytes()[:-1])
+        with self.assertRaisesRegex(PreparationError, "digest"):
+            publisher.publish(self.root, STABLE)
+        self.assertFalse(self.writes)
 
     def api(self, method, path, body=None):
         if method != "GET":
@@ -178,7 +195,7 @@ class PublicationTests(unittest.TestCase):
             if method == "PATCH":
                 self.assertEqual(
                     {a["name"] for a in record["assets"]},
-                    {WINDOWS_ARCHIVE, LINUX_ARCHIVE, "SHA256SUMS"},
+                    {NAMES["windows"], NAMES["linux"], "SHA256SUMS"},
                 )
                 self.assertFalse(body["draft"])
                 record.update(body)
@@ -199,7 +216,7 @@ class PublicationTests(unittest.TestCase):
             sums,
             [
                 f"{hashlib.sha256((self.root / n).read_bytes()).hexdigest()}  {n}"
-                for n in (WINDOWS_ARCHIVE, LINUX_ARCHIVE)
+                for n in (NAMES["windows"], NAMES["linux"])
             ],
         )
         self.writes.clear()
@@ -220,7 +237,7 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(self.writes)
 
     def test_missing_or_mixed_builds_cannot_create_a_draft(self):
-        (self.root / WINDOWS_ARCHIVE).unlink()
+        (self.root / NAMES["windows"]).unlink()
         with self.assertRaises(FileNotFoundError):
             publisher.publish(self.root, STABLE)
         for change in (
@@ -235,7 +252,7 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(self.writes)
 
     def test_retry_repairs_an_interrupted_draft(self):
-        self.upload_error = LINUX_ARCHIVE
+        self.upload_error = NAMES["linux"]
         with self.assertRaises(OSError):
             publisher.publish(self.root, STABLE)
         self.assertTrue(self.existing[0]["draft"])

@@ -8,10 +8,9 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tarfile
 import zipfile
 
-from archive_launcher import LINUX_ARCHIVE, LINUX_ROOT, WINDOWS_ARCHIVE, WINDOWS_ROOT
+from build_single_launcher import NAMES, inspect_launcher
 from nabbit_tools.bundle_build import STABLE_TAG, bundle_identity
 from nabbit_tools.preparation import file_digest
 from nabbit_tools.process import PreparationError
@@ -122,28 +121,15 @@ def prune_nightlies(current):
         print(f"Removed {tag}")
 
 
-def check_manifest(stream, identity, launcher):
-    manifest = json.loads(stream.read(32 * 1024 * 1024 + 1))
-    if (
-        manifest.get("schema") != 1
-        or manifest.get("paths", {}).get("launcher") != launcher
-        or any(manifest.get(key) != value for key, value in identity.items())
-    ):
-        raise PreparationError(f"Wrong platform or release metadata for {launcher}")
-
-
 def prepare_assets(directory, identity):
-    """Read only the two manifests in the privileged job. Never run downloaded code."""
-    windows, linux = directory / WINDOWS_ARCHIVE, directory / LINUX_ARCHIVE
-    with zipfile.ZipFile(windows) as archive, archive.open(f"{WINDOWS_ROOT}/bundle.json") as stream:
-        check_manifest(stream, identity, "NabbitLauncher.exe")
-    with tarfile.open(linux, "r|gz") as archive:
-        first = archive.next()
-        if not first or not first.isfile() or first.name != f"{LINUX_ROOT}/bundle.json":
-            raise PreparationError("Missing Linux launcher manifest")
-        with archive.extractfile(first) as stream:
-            check_manifest(stream, identity, "NabbitLauncher")
-    hashes = {path.name: file_digest(path) for path in (windows, linux)}
+    """Validate both payloads without executing code in the privileged job."""
+    hashes = {}
+    for platform, name in NAMES.items():
+        launcher = directory / name
+        manifest = inspect_launcher(launcher, platform)
+        if any(manifest.get(key) != value for key, value in identity.items()):
+            raise PreparationError(f"Wrong release metadata for {name}")
+        hashes[name] = file_digest(launcher)
     sums = directory / "SHA256SUMS"
     sums.write_bytes("".join(f"{sha}  {name}\n" for name, sha in hashes.items()).encode("ascii"))
     hashes[sums.name] = file_digest(sums)
@@ -185,8 +171,9 @@ def publish(directory, identity):
             return release
     else:
         notes = (
-            "Download the Windows x64 ZIP or Linux x86-64 tarball and extract the entire directory. "
-            "Verify the download against `SHA256SUMS`. No game files or keys are included.\n\n"
+            "Download the launcher for Windows x64 or Ubuntu 26.04 Desktop x86-64. "
+            "Verify the download against `SHA256SUMS`. On Linux run `chmod +x NabbitLauncher-linux-x86_64`. "
+            "First preparation downloads build tools from upstream. No game files or keys are included.\n\n"
             f"Built from {revision}.\n\n{marker(revision)}"
         )
         release = api(
@@ -263,7 +250,6 @@ def main():
         HTTPException,
         KeyError,
         ValueError,
-        tarfile.TarError,
         zipfile.BadZipFile,
         subprocess.CalledProcessError,
         PreparationError,
