@@ -37,6 +37,7 @@ add_library(nabbit-launcher-core STATIC
   src/launcher/controller.cpp
   src/launcher/files.cpp
   src/launcher/messages.cpp
+  src/launcher/payload.cpp
   src/launcher/preparation.cpp
   src/launcher/releases.cpp
   src/launcher/saves.cpp

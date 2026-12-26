@@ -29,7 +29,7 @@ inline constexpr Language languages[] = {
 
 class Controller {
 public:
-    explicit Controller(const Path &root);
+    explicit Controller(const Path &root, std::shared_ptr<Payload> payload = {});
     ~Controller();
     void tick();
     void cancel();
@@ -47,6 +47,10 @@ public:
     std::string release_tag() const
     {
         return bundle.release_tag();
+    }
+    std::shared_ptr<Payload> payload() const
+    {
+        return bundle.payload();
     }
     Saves saves() const;
     bool busy() const

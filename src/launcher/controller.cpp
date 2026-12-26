@@ -25,8 +25,8 @@ static const char *operation(Work action)
     return tr("save_action");
 }
 
-Controller::Controller(const Path &root)
-    : user(user_root()), inputs(Inputs::load(user)), bundle(root)
+Controller::Controller(const Path &root, std::shared_ptr<Payload> payload)
+    : user(user_root()), inputs(Inputs::load(user)), bundle(root, std::move(payload))
 {
     auto code = setting("game.language", "auto");
     for (size_t i = 0; i < std::size(languages); ++i)

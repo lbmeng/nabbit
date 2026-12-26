@@ -1,6 +1,6 @@
 #pragma once
 
-#include "files.h"
+#include "payload.h"
 
 #include <atomic>
 
@@ -28,7 +28,11 @@ public:
                                                          "ranlib"};
 #endif
 
-    explicit Bundle(const Path &root);
+    explicit Bundle(const Path &root, std::shared_ptr<Payload> embedded = {});
+    std::shared_ptr<Payload> payload() const
+    {
+        return embedded;
+    }
     static Json paths();
     Path component(const std::string &name) const;
     const Path &root() const
@@ -42,6 +46,7 @@ public:
 
 private:
     Path directory;
+    std::shared_ptr<Payload> embedded;
 };
 
 class Events {

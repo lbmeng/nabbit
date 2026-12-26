@@ -28,15 +28,28 @@ int main(int argc, char **argv)
     char locale[HOST_LOCALE_CAP];
     set_display_locale(host_ui_locale(locale));
     try {
-        auto root = executable_path().parent_path();
+        auto program = executable_path();
+        auto root = program.parent_path();
         auto command = argc > 1 ? std::string_view(argv[1]) : std::string_view{};
+        auto payload = Payload::open(program);
+        if (argc == 2 && (command == "--licenses" || command == "--version")) {
+            if (!payload)
+                fail("unreadable_manifest");
+            Json info;
+            for (auto key : {"platform", "revision", "version", "release", "channel"})
+                if (payload->manifest().contains(key))
+                    info[key] = payload->manifest().at(key);
+            auto text = command == "--licenses" ? payload->licenses() : info.dump() + "\n";
+            return std::fwrite(text.data(), 1, text.size(), stdout) == text.size() ? 0 : 1;
+        }
         if (argc == 2 && command == "--verify-package") {
-            Bundle(root).verify([](auto &) {}, [] {});
+            Bundle(root, payload).verify([](auto &) {}, [] {});
             return 0;
         }
         if (argc == 2 && command == "--help") {
-            std::puts("NabbitLauncher [--check-window | --verify-package | --print-app-id]\n"
-                      "               [--play [installation]]");
+            std::puts(
+                "NabbitLauncher [--check-window | --verify-package | --version | --licenses | --print-app-id]\n"
+                "               [--play [installation]]");
             return 0;
         }
         auto user = user_root();
@@ -51,7 +64,7 @@ int main(int argc, char **argv)
         bool probe = argc == 2 && command == "--check-window";
         if (argc != 1 && !probe)
             return 2;
-        Controller app(root);
+        Controller app(root, payload);
         Desktop desktop(app);
         do {
             desktop.poll(0);

@@ -33,7 +33,8 @@ void Inputs::remember() const
     check_host(nabbit_settings_set_many(entries, std::size(entries)));
 }
 
-Bundle::Bundle(const Path &root) : directory(fs::canonical(root))
+Bundle::Bundle(const Path &root, std::shared_ptr<Payload> payload)
+    : directory(fs::canonical(root)), embedded(std::move(payload))
 {
 }
 
@@ -85,6 +86,8 @@ static Json manifest(const Path &root)
 
 std::string Bundle::version() const
 {
+    if (embedded)
+        return embedded->manifest().at("version").get<std::string>();
     try {
         return manifest(directory)["version"].get<std::string>();
     } catch (const std::exception &) {
@@ -94,6 +97,8 @@ std::string Bundle::version() const
 
 std::string Bundle::release_tag() const
 {
+    if (embedded)
+        return embedded->manifest().value("release", "");
     try {
         auto tag = manifest(directory).value("release", std::string{});
         if (tag.size() <= 64
@@ -107,6 +112,8 @@ std::string Bundle::release_tag() const
 
 void Bundle::verify(const Notify &notify, const Check &check) const
 {
+    if (embedded)
+        return embedded->verify(check);
     check();
     auto data = manifest(directory);
     const auto &files = data["files"];

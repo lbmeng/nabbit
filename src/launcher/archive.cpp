@@ -173,6 +173,21 @@ ZipReader::ZipReader(const Path &source, size_t max_entries) : state(std::make_u
     if (!mz_zip_reader_init_cfile(&zip, state->stream.get(), 0,
                                   MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY))
         fail("archive_format");
+    index(max_entries);
+}
+
+ZipReader::ZipReader(std::span<const char> bytes, size_t max_entries)
+    : state(std::make_unique<State>())
+{
+    if (!mz_zip_reader_init_mem(&state->zip, bytes.data(), bytes.size(),
+                                MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY))
+        fail("archive_format");
+    index(max_entries);
+}
+
+void ZipReader::index(size_t max_entries)
+{
+    auto &zip = state->zip;
     if (zip.m_total_files > max_entries)
         fail("archive_entries");
     for (unsigned i = 0; i < zip.m_total_files; i++) {
@@ -200,6 +215,14 @@ size_t ZipReader::count() const
 bool ZipReader::contains(const std::string &name) const
 {
     return state->entries.contains(name);
+}
+
+std::vector<std::pair<std::string, uint64_t>> ZipReader::entries() const
+{
+    std::vector<std::pair<std::string, uint64_t>> result;
+    for (const auto &[name, entry] : state->entries)
+        result.emplace_back(name, entry.size);
+    return result;
 }
 
 std::string ZipReader::read(const std::string &name, size_t limit)
