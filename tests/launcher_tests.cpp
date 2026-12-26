@@ -35,10 +35,13 @@ static void messages()
     CHECK(format("next_profile", {{"name", "玩家 {name}"}}).find("玩家 {name}")
           != std::string::npos);
     CHECK(number(12345678) == "12,345,678");
-    for (auto code :
-         {"check-package", "import", "configure", "compile", "collect-shaders", "prepare-graphics",
-          "publish", "check-game", "check-build", "check-source", "discover-shaders",
-          "check-toolchain", "verify-source", "rollback-graphics", "import-system", "check-system"})
+    for (auto code : {"check-cache",      "download-tools", "install-tools",
+                      "build-sdk",        "check-package",  "import",
+                      "configure",        "compile",        "collect-shaders",
+                      "prepare-graphics", "publish",        "check-game",
+                      "check-build",      "check-source",   "discover-shaders",
+                      "check-toolchain",  "verify-source",  "rollback-graphics",
+                      "import-system",    "check-system"})
         CHECK(label("stage", code) != code);
     for (auto status : {"running", "complete", "reused", "failed", "cancelled"})
         CHECK(label("status", status) != status);

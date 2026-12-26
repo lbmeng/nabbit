@@ -1,5 +1,6 @@
 #include "desktop.h"
 #include "application_id.h"
+#include "cache.h"
 #include "host_locale.h"
 
 #include <SDL3/SDL_main.h>
@@ -46,10 +47,42 @@ int main(int argc, char **argv)
             Bundle(root, payload).verify([](auto &) {}, [] {});
             return 0;
         }
+        if (argc == 2 && command == "--cache-dir") {
+            std::puts(utf8(cache_path()).c_str());
+            return 0;
+        }
+        if ((argc == 2
+             && (command == "--prepare-cache" || command == "--verify-cache"
+                 || command == "--clear-cache"))
+            || (argc == 3 && command == "--import-cache")) {
+            if (!payload)
+                fail("unreadable_manifest");
+            Cache cache;
+            if (command == "--clear-cache") {
+                cache.clear();
+                return 0;
+            }
+            auto report = [](const Json &event) {
+                auto line = event.dump(-1, ' ', false, Json::error_handler_t::replace);
+                std::puts(line.c_str());
+                std::fflush(stdout);
+            };
+            Path offline;
+            if (command == "--import-cache")
+                offline = fs::canonical(path_of(argv[2]));
+            auto ready =
+                cache.resolve(*payload, report, [] {}, offline, command == "--verify-cache");
+            report({{"type", "cache"},
+                    {"source", utf8(ready.component("source_root"))},
+                    {"runtime", utf8(ready.component("ninja").parent_path())},
+                    {"nstool", utf8(ready.component("nstool"))}});
+            return 0;
+        }
         if (argc == 2 && command == "--help") {
             std::puts(
                 "NabbitLauncher [--check-window | --verify-package | --version | --licenses | --print-app-id]\n"
-                "               [--play [installation]]");
+                "               [--play [installation]]\n"
+                "               [--cache-dir | --prepare-cache | --verify-cache | --clear-cache | --import-cache DIR]");
             return 0;
         }
         auto user = user_root();

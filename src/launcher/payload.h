@@ -12,6 +12,10 @@ public:
     {
         return metadata;
     }
+    const std::string &id() const
+    {
+        return identifier;
+    }
     std::string licenses() const;
     void verify(const Check &check = {}) const;
     void extract(const Path &root, const Check &check) const;
@@ -19,6 +23,7 @@ public:
 private:
     Payload() = default;
     std::string image;
+    std::string identifier;
     std::unique_ptr<ZipReader> archive;
     Json metadata;
 

@@ -32,6 +32,7 @@ std::shared_ptr<Payload> Payload::open(const Path &program)
     std::memcpy(&length, bytes.data() + body.size() + 64, sizeof length);
     if (!length || length >= body.size() || digest_of(body) != bytes.substr(body.size(), 64))
         fail("unsupported_manifest");
+    result->identifier = bytes.substr(body.size(), 64);
     result->archive =
         std::make_unique<ZipReader>(std::span(body.data() + body.size() - length, length), 10000);
     auto &doc = result->metadata;
@@ -51,6 +52,8 @@ std::shared_ptr<Payload> Payload::open(const Path &program)
           "source/tools/launcher_dependencies.json", "THIRD-PARTY.txt"})
         if (!doc["files"].contains(path))
             fail("missing_inputs");
+    if (!doc["files"].contains(nstool_path))
+        fail("missing_inputs");
     if (doc.contains("legacy_runtimes")) {
         const auto &keys = doc.at("legacy_runtimes");
         if (!keys.is_array())

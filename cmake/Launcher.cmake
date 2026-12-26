@@ -13,6 +13,9 @@ else()
 endif()
 
 if(BUILD_TESTING)
+  add_test(NAME launcher-cache-upgrade COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_launcher_cache_upgrade.py" "$<TARGET_FILE:nabbit-launcher>")
+  set_tests_properties(launcher-cache-upgrade PROPERTIES TIMEOUT 120)
   add_test(NAME launcher-bootstrap COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/test_launcher_bootstrap.py" "$<TARGET_FILE:nabbit-launcher>"
     "$<TARGET_FILE:nabbit-launcher-fixture>")

@@ -190,6 +190,23 @@ corresponding component directories under `runtime` and `source`.
 Completing graphics preparation does not guarantee that every level of
 Mario or Luigi U is playable.
 
+## Single-file launcher cache
+
+Use `--cache-dir` to print the tool cache path without creating it.
+
+| Platform | Default tool cache |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Nabbit\Cache\launcher-v1` |
+| Linux | `$XDG_CACHE_HOME/Nabbit/launcher-v1` or `$HOME/.cache/Nabbit/launcher-v1` if `XDG_CACHE_HOME` is empty or relative |
+
+Windows stores the default cache under the same `Nabbit` folder as player
+data. On a case-insensitive volume an existing folder may still appear
+as `nabbit` in Explorer. Both spellings reach the same files. Linux uses
+separate data and cache locations, each with a `Nabbit` directory.
+
+Set `NABBIT_CACHE_DIR` to override the base directory. The launcher
+adds `launcher-v1` to that path.
+
 ## Linux application menu (optional)
 
 The launcher and game include window icons. Some Wayland desktops

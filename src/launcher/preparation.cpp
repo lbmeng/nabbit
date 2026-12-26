@@ -1,4 +1,5 @@
 #include "preparation.h"
+#include "cache.h"
 #include "releases.h"
 
 #include <chrono>
@@ -33,8 +34,8 @@ void Inputs::remember() const
     check_host(nabbit_settings_set_many(entries, std::size(entries)));
 }
 
-Bundle::Bundle(const Path &root, std::shared_ptr<Payload> payload)
-    : directory(fs::canonical(root)), embedded(std::move(payload))
+Bundle::Bundle(const Path &root, std::shared_ptr<Payload> payload, Path runtime)
+    : directory(fs::canonical(root)), tools(std::move(runtime)), embedded(std::move(payload))
 {
 }
 
@@ -64,7 +65,10 @@ Json Bundle::paths()
 
 Path Bundle::component(const std::string &name) const
 {
-    return directory / path_of(paths().at(name).get<std::string>());
+    auto relative = path_of(paths().at(name).get<std::string>());
+    if (!tools.empty() && name != "nstool" && *relative.begin() == "runtime")
+        return tools / relative;
+    return directory / relative;
 }
 
 static Json manifest(const Path &root)
@@ -336,10 +340,11 @@ void prepare(const Bundle &bundle, const Inputs &inputs, const Notify &notify,
              const std::atomic_bool &cancel)
 {
     auto workspace = installation(inputs.install);
-    if (within(workspace, bundle.root()))
+    auto embedded = bundle.payload();
+    if (embedded ? within(workspace, cache_path()) : within(workspace, bundle.root()))
         fail("outside_package");
     auto request = bundle.request(inputs);
-    if (!executable(bundle.component("python")))
+    if (!embedded && !executable(bundle.component("python")))
         fail("no_python");
     auto check = [&] {
         if (cancel)
@@ -352,15 +357,29 @@ void prepare(const Bundle &bundle, const Inputs &inputs, const Notify &notify,
         existing = existing.parent_path();
     auto free = fs::space(existing).available;
     const unsigned required = inputs.imported ? 16 : 24;
-    if (free < required * uint64_t(1024 * mib)) {
+    const auto minimum = required * uint64_t(1024 * mib);
+    if (free < minimum && embedded && fs::exists(cache_path())) {
+        // A stopped SDK build can leave too little space for the next attempt
+        Cache cache;
+        cache.clean_staging(check);
+        free = fs::space(existing).available;
+    }
+    if (free < minimum) {
         char size[48];
         std::snprintf(size, sizeof size, "%.1f", free / double(1024 * mib));
         throw std::runtime_error(
             format("space_required", {{"required", std::to_string(required)}, {"free", size}}));
     }
     check();
-    inputs.remember();
-    run_worker(bundle, workspace, request, notify, cancel);
+    if (embedded) {
+        Cache cache;
+        auto prepared = cache.resolve(*embedded, notify, check);
+        inputs.remember();
+        run_worker(prepared, workspace, prepared.request(inputs), notify, cancel);
+    } else {
+        inputs.remember();
+        run_worker(bundle, workspace, request, notify, cancel);
+    }
 }
 
 } // namespace launcher

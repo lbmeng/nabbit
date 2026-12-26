@@ -34,6 +34,7 @@ target_compile_definitions(nabbit-zip PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
 add_library(nabbit-launcher-core STATIC
   src/launcher/archive.cpp
+  src/launcher/cache.cpp
   src/launcher/diagnostics.cpp
   src/launcher/controller.cpp
   src/launcher/download.cpp
@@ -93,5 +94,6 @@ if(BUILD_TESTING)
   add_dependencies(nabbit-launcher-controller-tests nabbit-launcher-fixture)
   launcher_test(core launcher_tests)
   launcher_test(download launcher_download_tests)
+  launcher_test(cache launcher_cache_tests)
   launcher_test(process launcher_process_tests)
 endif()

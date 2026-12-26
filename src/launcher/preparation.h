@@ -28,7 +28,7 @@ public:
                                                          "ranlib"};
 #endif
 
-    explicit Bundle(const Path &root, std::shared_ptr<Payload> embedded = {});
+    explicit Bundle(const Path &root, std::shared_ptr<Payload> embedded = {}, Path tools = {});
     std::shared_ptr<Payload> payload() const
     {
         return embedded;
@@ -46,6 +46,7 @@ public:
 
 private:
     Path directory;
+    Path tools;
     std::shared_ptr<Payload> embedded;
 };
 
