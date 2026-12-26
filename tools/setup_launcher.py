@@ -12,7 +12,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from nabbit_tools.host import COMPILERS, EXE_SUFFIX, WINDOWS
+from nabbit_tools.host import COMPILERS, EXE_SUFFIX, WINDOWS, compiler_options
 from nabbit_tools.preparation import file_digest
 from nabbit_tools.process import PreparationError
 
@@ -127,8 +127,6 @@ def configure(source, build, runtime, options):
     cmake = runtime / "cmake/bin" / ("cmake" + EXE_SUFFIX)
     ninja = runtime / ("ninja" + EXE_SUFFIX)
     python = runtime / "python" / ("python.exe" if WINDOWS else "bin/python3")
-    from prepare_game import compiler_options
-
     toolchain = runtime / "toolchain"
     flags = compiler_options(SOURCE, toolchain)
     subprocess.run(

@@ -21,9 +21,43 @@ from setup_launcher import (
     unpack_source,
     unpack_zip,
 )
+from build_single_launcher import runtime_files, runtime_key
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "tools/launcher_dependencies.json").read_text(encoding="utf-8"))
+
+
+class PayloadTests(unittest.TestCase):
+    def test_cache_tracks_only_the_target_installer(self):
+        for platform in ("windows", "linux"):
+            paths = runtime_files(platform)
+            self.assertIn("tools/setup_launcher.py", paths)
+            self.assertIn(
+                "tools/export_graphics_sdk.py"
+                if platform == "windows"
+                else "tools/nabbit_tools/cache_linux.py",
+                paths,
+            )
+            inventory = {
+                "source/" + name: {"sha256": hashlib.sha256((ROOT / name).read_bytes()).hexdigest()}
+                for name in paths
+            }
+            key = runtime_key(platform, inventory, LOCK[platform])
+            for name in (
+                "cmake/Launcher.cmake",
+                "cmake/LauncherCore.cmake",
+                "tools/publish_launcher.py",
+                "tools/prepare_game.py",
+                "tools/nabbit_tools/bundle_build.py",
+            ):
+                inventory["source/" + name] = {"sha256": "f" * 64}
+            self.assertEqual(key, runtime_key(platform, inventory, LOCK[platform]))
+            pins = {**LOCK[platform], "wheel-cmake": {"sha256": "0" * 64}}
+            self.assertNotEqual(key, runtime_key(platform, inventory, pins))
+            for name in paths:
+                with self.subTest(platform=platform, name=name):
+                    changed = {**inventory, "source/" + name: {"sha256": "0" * 64}}
+                    self.assertNotEqual(key, runtime_key(platform, changed, LOCK[platform]))
 
 
 class InstallTests(unittest.TestCase):

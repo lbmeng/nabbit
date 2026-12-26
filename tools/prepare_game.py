@@ -15,7 +15,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
-from nabbit_tools.host import COMPILERS, DECODER, GAME, WINDOWS
+from nabbit_tools.host import COMPILERS, DECODER, GAME, WINDOWS, compiler_options
 from nabbit_tools.preparation import Task, file_digest, fingerprint, read_json
 from nabbit_tools.process import Cancelled, PreparationError
 from nabbit_tools.graphics_preparation import prepare_graphics
@@ -48,28 +48,6 @@ PRODUCT_FILES = (
     "generated/mii_fallback.bin",
     "MHGURecomp-LICENSE.txt",
 )
-
-
-def compiler_options(source, root):
-    if WINDOWS:
-        return [
-            "-DCMAKE_EXE_LINKER_FLAGS=-static",
-            f"-DCMAKE_TOOLCHAIN_FILE={source / 'cmake/toolchains/llvm-mingw.cmake'}",
-            f"-DLLVM_MINGW_ROOT={root}",
-        ]
-    arguments = [
-        f"-DCMAKE_C_COMPILER={root / 'bin' / COMPILERS[0]}",
-        f"-DCMAKE_CXX_COMPILER={root / 'bin' / COMPILERS[1]}",
-    ]
-    if (root / "sysroot").is_dir():
-        arguments += [
-            f"-DCMAKE_SYSROOT={root / 'sysroot'}",
-            f"-DCMAKE_AR={root / 'bin/ar'}",
-            f"-DCMAKE_RANLIB={root / 'bin/ranlib'}",
-            "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld",
-            "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld",
-        ]
-    return arguments
 
 
 def request_paths(request):

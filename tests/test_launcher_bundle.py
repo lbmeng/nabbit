@@ -31,11 +31,10 @@ def probe(package):
     source = package / "source"
     sys.path.insert(0, str(source / "tools"))
     from nabbit_tools.bundle import APP_ICON, LAUNCHER, Bundle
-    from nabbit_tools.host import EXE_SUFFIX, WINDOWS
+    from nabbit_tools.host import EXE_SUFFIX, WINDOWS, compiler_options
     from nabbit_tools.icon import icon_png
     from nabbit_tools.identity import application_id, release_profile
     from nabbit_tools.process import run_command
-    from prepare_game import compiler_options
 
     bundle = Bundle(package)
     bundle.verify()
