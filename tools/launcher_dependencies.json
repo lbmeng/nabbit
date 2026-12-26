@@ -1,0 +1,316 @@
+{
+  "linux": {
+    "clang-21": {
+      "sha256": "792701d9c82e5f237879cc0bda552d8a127ea24b0c7d520e815aff14bd314b03",
+      "size": 127928,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/l/llvm-toolchain-21/clang-21_21.1.8-6ubuntu1_amd64.deb"
+    },
+    "gcc-15-base": {
+      "sha256": "5a302d705d562fb7e150415b00651c00fed58b633faadff0b332eac1b73fadb3",
+      "size": 39040,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-15/gcc-15-base_15.2.0-16ubuntu1_amd64.deb"
+    },
+    "gcc-16-base": {
+      "sha256": "8a023eac6371ce5e088911eeccf40b185c99b769bb9c44c498d877781cda716d",
+      "size": 38432,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16/gcc-16-base_16-20260322-1ubuntu1.1_amd64.deb"
+    },
+    "libc6": {
+      "sha256": "7da449937f888e93ff88cdd94a0025b6093a635fe0ff3627a16cf76c1e907754",
+      "size": 2105392,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2.9_amd64.deb"
+    },
+    "libc6-dev": {
+      "sha256": "369a136f17d4a6962249a46f6088ef0d9efa9b7f5af495e613aa412d70378aac",
+      "size": 2295040,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6-dev_2.43-2ubuntu2.9_amd64.deb"
+    },
+    "libcairo2": {
+      "sha256": "525ab7b5ad6529ea35aa09308ddd1fd2325c85ad70e7483ba66b526d8ee9f7a7",
+      "size": 578678,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cairo/libcairo2_1.18.4-3_amd64.deb"
+    },
+    "libcairo2-dev": {
+      "sha256": "6640ca09cf01f893c02b525044843423ff91a3f43fd7f835ad930f73990108a8",
+      "size": 41140,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cairo/libcairo2-dev_1.18.4-3_amd64.deb"
+    },
+    "libclang-common-21-dev": {
+      "sha256": "c7188f593d77017a4ebb6fea76bb4b5180a3e5a1e7b9f0e3dbd5f5abf7e7183e",
+      "size": 769884,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/l/llvm-toolchain-21/libclang-common-21-dev_21.1.8-6ubuntu1_amd64.deb"
+    },
+    "libclang-cpp21": {
+      "sha256": "53687c45a0a4d9eac7dc1f70b2c098a9b4994f2c12d66518b26fc7f7a09bba49",
+      "size": 13724698,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-21/libclang-cpp21_21.1.8-6ubuntu1_amd64.deb"
+    },
+    "libcurl4-gnutls-dev": {
+      "sha256": "839e1adfc80b51c22a3ea80715286d8a9d0f4fc8539f993f6be113ceb0411d64",
+      "size": 538424,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/curl/libcurl4-gnutls-dev_8.18.0-1ubuntu2.9_amd64.deb"
+    },
+    "libedit2": {
+      "sha256": "22338fcbcaae99f67ca7b2e20d1730bc29d3c02bcd2414e457f99be96442ee29",
+      "size": 96920,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libe/libedit/libedit2_3.1-20251016-1_amd64.deb"
+    },
+    "libgcc-15-dev": {
+      "sha256": "32fa5bde1891f46fd4f422e466c863fb78e834b634e1aa08211c8eea68870af5",
+      "size": 2866236,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-15/libgcc-15-dev_15.2.0-16ubuntu1_amd64.deb"
+    },
+    "libgcc-s1": {
+      "sha256": "834fc1d3daaf53ed5dda13a9ac16695f48cc54797557dbb86db90db64e4f7c5e",
+      "size": 80306,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16/libgcc-s1_16-20260322-1ubuntu1.1_amd64.deb"
+    },
+    "libgio-2.0-dev": {
+      "sha256": "61064485b5aca20235061ba40ad96479b157d01dd665eae5ada1d6ea633082b5",
+      "size": 1825882,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glib2.0/libgio-2.0-dev_2.88.0-1ubuntu0.1_amd64.deb"
+    },
+    "libglib2.0-0t64": {
+      "sha256": "7868fd4b24fd4b6e644a63685b6d0c282c6b636deac842d1455d71ff5c9ecd07",
+      "size": 1597886,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glib2.0/libglib2.0-0t64_2.88.0-1ubuntu0.1_amd64.deb"
+    },
+    "libglib2.0-dev": {
+      "sha256": "6238834dab8cccc5f7bfc4b7f534a44b54e50b1edd96ef28a30529d9f8689c35",
+      "size": 18834,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glib2.0/libglib2.0-dev_2.88.0-1ubuntu0.1_amd64.deb"
+    },
+    "libharfbuzz-dev": {
+      "sha256": "7c4eda2df18225fd80a8c72a9cda809cdbd16b1f799bd7751c76f30b4fc0c72a",
+      "size": 147418,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/h/harfbuzz/libharfbuzz-dev_12.3.2-2_amd64.deb"
+    },
+    "libharfbuzz0b": {
+      "sha256": "ec93ea39ddeb5a98179b60eab4af234b6c676f1958106645d1f4b19280d4cd09",
+      "size": 519090,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/h/harfbuzz/libharfbuzz0b_12.3.2-2_amd64.deb"
+    },
+    "libllvm21": {
+      "sha256": "9e758998dcb4aa27abbe64f2dee7bc490d9eb0721afa334a82a2b1bf6c7648f9",
+      "size": 30710558,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-21/libllvm21_21.1.8-6ubuntu1_amd64.deb"
+    },
+    "libpango-1.0-0": {
+      "sha256": "aaca1e97c2c6c1149bb3f4ce8f85175a58fbc5ec1d7e01afeec3eedc15c3a3b2",
+      "size": 235270,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/pango1.0/libpango-1.0-0_1.57.0-1ubuntu0.1_amd64.deb"
+    },
+    "libpango1.0-dev": {
+      "sha256": "6fa3eef4102ebfda85bc8e7e4129b555da991f4a29fee220330415dd4ee759ed",
+      "size": 148858,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/pango1.0/libpango1.0-dev_1.57.0-1ubuntu0.1_amd64.deb"
+    },
+    "libpangocairo-1.0-0": {
+      "sha256": "048b2422f81638d0d617a9bf0d6a21fd297374015f703460f128161e1e861851",
+      "size": 29030,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/pango1.0/libpangocairo-1.0-0_1.57.0-1ubuntu0.1_amd64.deb"
+    },
+    "libpython3.14-minimal": {
+      "sha256": "fac6f0728cf9490a7a698e6b343e4140283e92355b060193c04f5770a666df8a",
+      "size": 916446,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/libpython3.14-minimal_3.14.4-1ubuntu0.2_amd64.deb"
+    },
+    "libpython3.14-stdlib": {
+      "sha256": "3c267ef0f902f763c3615cbf28dd6fe91d2e4f603075d7f03db99f8d4eb66f46",
+      "size": 2415042,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/libpython3.14-stdlib_3.14.4-1ubuntu0.2_amd64.deb"
+    },
+    "libsdl3-0": {
+      "sha256": "9cffe342d34a7787e25ddb28d6244158a4b44f977a2ab29bc6f4526a29e11825",
+      "size": 1148332,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/libs/libsdl3/libsdl3-0_3.4.2+ds-1ubuntu1_amd64.deb"
+    },
+    "libsdl3-dev": {
+      "sha256": "95dc447d52875b4b9c8cc97f48b91e237306f33966619d77879543febca1a0be",
+      "size": 1797720,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/libs/libsdl3/libsdl3-dev_3.4.2+ds-1ubuntu1_amd64.deb"
+    },
+    "libshaderc-dev": {
+      "sha256": "46dddc96ee17d5e4288bc5d831fe15e0613d6145317896f21342773bbe07a6f8",
+      "size": 69508,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/s/shaderc/libshaderc-dev_2026.1-1_amd64.deb"
+    },
+    "libshaderc1": {
+      "sha256": "125a36c5bbaefc2eb636ad7a3608460d5ea8a9182aad9ae368f9121b0d4b8f38",
+      "size": 2717894,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/s/shaderc/libshaderc1_2026.1-1_amd64.deb"
+    },
+    "libssl-dev": {
+      "sha256": "36ad6773e4c7bd038a7dcc45d1f23934ae1d0b3e3adb8d591c7d41a89fc22c5d",
+      "size": 2937982,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl-dev_3.5.5-1ubuntu3.8_amd64.deb"
+    },
+    "libssl3t64": {
+      "sha256": "db84746b7efdaf19e9466578366e27c7510ba38cebaa44221fe3d270bbe6d67e",
+      "size": 2367892,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl3t64_3.5.5-1ubuntu3.8_amd64.deb"
+    },
+    "libstdc++-15-dev": {
+      "sha256": "9a400597b1db45cf51238c9eb556e211ec092d363cfb7ebebac627750ba56433",
+      "size": 2920128,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-15/libstdc++-15-dev_15.2.0-16ubuntu1_amd64.deb"
+    },
+    "libstdc++6": {
+      "sha256": "c5ec55659cb6ec16583cc929ec4fe4b2ef179708788120d98f0991745382a0a1",
+      "size": 842572,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16/libstdc++6_16-20260322-1ubuntu1.1_amd64.deb"
+    },
+    "libvulkan-dev": {
+      "sha256": "41d22a62e3cd03f59b54e159cd15091cf8a7535d91332b8815e114102d2db988",
+      "size": 1709730,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/v/vulkan-loader/libvulkan-dev_1.4.341.0-1_amd64.deb"
+    },
+    "libvulkan1": {
+      "sha256": "b4aca7a519d6318347f15a0e485c636603005e2553dae1a986272ac8c96176b0",
+      "size": 157194,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/v/vulkan-loader/libvulkan1_1.4.341.0-1_amd64.deb"
+    },
+    "libxml2-16": {
+      "sha256": "e82ce35fd61483c1febf83232e76e54a296a6a78391983a24a904ff640b75c09",
+      "size": 606694,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2-16_2.15.2+dfsg-0.1ubuntu0.3_amd64.deb"
+    },
+    "linux-libc-dev": {
+      "sha256": "5faba1c2c01d397b6cd1bf274827f2061bf8e2053c77f0c7858c5f9b331a4141",
+      "size": 1860636,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/linux/linux-libc-dev_7.0.0-56.56_amd64.deb"
+    },
+    "lld-21": {
+      "sha256": "eb4f4208329364938c91d958fcdc3226db032c88ae3529adce13c4f3983c0603",
+      "size": 1518618,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/l/llvm-toolchain-21/lld-21_21.1.8-6ubuntu1_amd64.deb"
+    },
+    "llvm-21": {
+      "sha256": "9227b4149f0f553a58befd85bc905f1c91719dbae1c1971fade102f53692a40b",
+      "size": 20012922,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/l/llvm-toolchain-21/llvm-21_21.1.8-6ubuntu1_amd64.deb"
+    },
+    "patchelf": {
+      "sha256": "dd6cde91e0a77a73335a93a4ce41801f21dac36d2158539093c241e46e11b9fc",
+      "size": 106098,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/universe/p/patchelf/patchelf_0.18.0-1.4build1_amd64.deb"
+    },
+    "python3.14-minimal": {
+      "sha256": "0a7ea8a52834f9b3de0f11758924f80f7a6ebcbb4b02a55ba4f457503569f55f",
+      "size": 2579044,
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14-minimal_3.14.4-1ubuntu0.2_amd64.deb"
+    },
+    "wheel-capstone": {
+      "sha256": "273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e",
+      "size": 1485316,
+      "url": "https://files.pythonhosted.org/packages/d1/39/17747862222bb062e86b501f1f148d5ff589b77908b080d30f7f085cbfb7/capstone-5.0.9-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+    },
+    "wheel-cffi": {
+      "sha256": "b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96",
+      "size": 221525,
+      "url": "https://files.pythonhosted.org/packages/e9/02/4e7d553a7ac4b4238b38b3c1b80d486e9d4436f8d2acbf87a0997fe3f402/cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    },
+    "wheel-cmake": {
+      "sha256": "05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08",
+      "size": 31224463,
+      "url": "https://files.pythonhosted.org/packages/5c/ca/22ec0453672516eea31f2fc245505b7aef435e5b4b9d76a08b846fafc0c9/cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    },
+    "wheel-cryptography": {
+      "sha256": "aed7bd2c5880af4e8dca50e56433c2f796a024fd6320f6eec904e228fccecae9",
+      "size": 4884956,
+      "url": "https://files.pythonhosted.org/packages/58/f5/f32332f6ed7c4938c234a69c8a67bb6392fc9923374a7ebc05a405f96d4b/cryptography-51.0.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    },
+    "wheel-lz4": {
+      "sha256": "0bba042ec5a61fa77c7e380351a61cb768277801240249841defd2ff0a10742f",
+      "size": 1368661,
+      "url": "https://files.pythonhosted.org/packages/f1/01/d52c7b11eaa286d49dae619c0eec4aabc0bf3cda7a7467eb77c62c4471f3/lz4-4.4.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+    },
+    "wheel-ninja": {
+      "sha256": "65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c",
+      "size": 183365,
+      "url": "https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    },
+    "wheel-pycparser": {
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "size": 62600,
+      "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"
+    }
+  },
+  "windows": {
+    "llvm-mingw": {
+      "sha256": "4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412",
+      "size": 191082415,
+      "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-x86_64.zip"
+    },
+    "nabbit_glslang": {
+      "sha256": "9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2",
+      "size": 4632787,
+      "url": "https://codeload.github.com/KhronosGroup/glslang/tar.gz/refs/tags/16.6.0"
+    },
+    "nabbit_sdl": {
+      "sha256": "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3",
+      "size": 15651004,
+      "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz"
+    },
+    "nabbit_shaderc": {
+      "sha256": "f06ce5bcca94e5df7f34e115743597d0ad2e13c5fe9213c67dc8c76031241947",
+      "size": 237528,
+      "url": "https://codeload.github.com/google/shaderc/tar.gz/refs/tags/v2026.4"
+    },
+    "nabbit_spirv_headers": {
+      "sha256": "5b3a0d099f5c7649e29c0938476c462e71d66ad89a0bde42fa1ba3eb476956c9",
+      "size": 594073,
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/refs/tags/vulkan-sdk-1.4.363.0"
+    },
+    "nabbit_spirv_tools": {
+      "sha256": "e6c83a215538fbfd265ccf398d3877985055df1273dbed73912bd05307664688",
+      "size": 3556753,
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/refs/tags/vulkan-sdk-1.4.363.0"
+    },
+    "nabbit_vulkan_headers": {
+      "sha256": "2ad177c0e468ac2eb3db9b5be6b8a18a6730d339378ac670e5fbda3503ac7d64",
+      "size": 2284666,
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/b379292b2ab6df5771ba9870d53cf8b2c9295daf"
+    },
+    "python": {
+      "sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+      "size": 12619664,
+      "url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip"
+    },
+    "wheel-capstone": {
+      "sha256": "732cedbbb56d42e723f14d7af6387f1454194a820b4b96b56d1e53f865ef85d0",
+      "size": 1273459,
+      "url": "https://files.pythonhosted.org/packages/50/e6/6f06fdb6a9ed32b2f7cd9c036b92d5324112c3ef7080f2c71efc367d40dd/capstone-5.0.9-py3-none-win_amd64.whl"
+    },
+    "wheel-cffi": {
+      "sha256": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48",
+      "size": 187949,
+      "url": "https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl"
+    },
+    "wheel-cmake": {
+      "sha256": "0ed06e4d5cee956328663a33ad6b76f0ec36a8df611dba8b212c282776263fdb",
+      "size": 43911938,
+      "url": "https://files.pythonhosted.org/packages/fc/a1/d8c4cfbf1a484915cdc4019597754e69d2a7a7d0d2397a9f1543f279decc/cmake-4.5.1-py3-none-win_amd64.whl"
+    },
+    "wheel-cryptography": {
+      "sha256": "38946c54b16c885c72c4f59846be9743d699eee2b69b6988e0a00a01f46a61a4",
+      "size": 3480909,
+      "url": "https://files.pythonhosted.org/packages/e9/5a/ac0f49e48063ab4255d9e3b79f5def51697fce1a95ea1370f03dc9db76f6/cryptography-46.0.5-cp311-abi3-win_amd64.whl"
+    },
+    "wheel-lz4": {
+      "sha256": "92159782a4502858a21e0079d77cdcaade23e8a5d252ddf46b0652604300d7be",
+      "size": 101497,
+      "url": "https://files.pythonhosted.org/packages/18/2c/8332080fd293f8337779a440b3a143f85e374311705d243439a3349b81ad/lz4-4.4.5-cp314-cp314-win_amd64.whl"
+    },
+    "wheel-ninja": {
+      "sha256": "1293f4078278b70d0ee4b6cc8f3a9e030656c9b2f59909970343c4fe76070118",
+      "size": 311798,
+      "url": "https://files.pythonhosted.org/packages/3f/dd/3766b5f4d32e8a9b97d195496b0b01fbbe2e1a41669dab0cd6492a6ce199/ninja-1.13.2-py3-none-win_amd64.whl"
+    },
+    "wheel-pycparser": {
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "size": 62600,
+      "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"
+    }
+  }
+}
