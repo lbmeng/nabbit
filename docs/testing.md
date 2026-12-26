@@ -32,6 +32,7 @@ tests the empty BKTR table with no retail inputs.
 | Graphics | NVN ABI, command storage, texture and sampler lifetime, shader translation, cache identity, storage buffers, presentation, pause and settings rendering |
 | Input and audio | Default controls, virtual pads, independent input tracks, vibration, audio decoding and the Delay effect |
 | Launcher | UI languages, controller actions, process lifetime, configuration exports, diagnostic archives and packaged startup |
+| Distribution | Repository and desktop IDs, download checks, cache repair, release metadata, draft recovery and nightly retention |
 
 ### Continuous integration
 
@@ -160,17 +161,39 @@ python3 -B tests/test_recompiler_neon.py --backend third_party/mhgu \
 `launcher-bootstrap` checks window startup and direct play without
 Python. The package tests exercise the finished downloads separately.
 
-Both Release jobs archive the launcher and extract the actual downloads
-to paths containing spaces and Chinese characters. The packaged tools
-then rebuild and run native tests without a game import or development
-tools on PATH. The test moves the Python runtime away for the window
-and direct launch checks.
-It restores the runtime and validates all packaged files again.
+Before packaging, CI checks the launcher's native dependencies. Windows
+checks PE imports against system libraries and API sets with `llvm-readobj`.
+Linux uses `readelf` to reject dynamic SDL3 and libcrypto dependencies.
+
+Both Release jobs run [the single-file test](../tests/test_single_launcher.py)
+on the executable that will be published. It uses paths containing spaces
+and Chinese characters, removes development tools from PATH and opens the
+window before the cache exists. It verifies the embedded source, licenses
+and patched NSTool, downloads the pinned dependencies and builds a private
+toolchain. Offline checks repair a damaged source file, rebuild native
+targets and exercise the preparation worker with a synthetic failure.
+The test clears the cache and launches an installed fixture twice. It
+also checks that missing offline inputs fail without installing tools.
+
+Use a [freshly packaged file](releasing.md#local-packaging) for local tests.
+To run offline, append `--import-cache` and the path to a complete
+[downloads directory](launcher.md#build-tools-and-offline-use).
+
+```powershell
+python -B tests/test_single_launcher.py build/dist/NabbitLauncher-windows-x86_64.exe
+```
+
+```sh
+xvfb-run -a python3 -B tests/test_single_launcher.py build/dist/NabbitLauncher-linux-x86_64
+```
 
 The [publishing job](releasing.md) waits for all four checks. On both
 platforms `launcher-publication` simulates GitHub responses to test tag
 validation, conflicting builds, failed uploads, retry behavior and
 nightly retention. It needs no network access or release credentials.
+
+The [directory bundle test](releasing.md#offline-directory-bundles) remains
+available for local builds with preinstalled tools.
 
 ## Game build checks
 

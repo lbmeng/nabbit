@@ -30,7 +30,10 @@ storage object. The embedded data requires no extraction or disk writes.
 
 The launcher accepts a firmware ZIP or NCA directory under **Firmware
 (optional)**. Select your own `prod.keys` and prepare the game.
-The offline launcher directory includes the importer and its dependencies.
+The single-file launcher embeds the importer and patched NSTool. Tool
+setup downloads and installs Python and its `cryptography` dependency
+into the local cache on first use. You can also
+[import the downloads offline](launcher.md#build-tools-and-offline-use).
 
 Preparation verifies and caches only the MiiModel import for publication
 with each version. If an import fails, the active version stays in place.

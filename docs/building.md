@@ -8,6 +8,8 @@ downloads out of version control. The [game build](#building-the-game)
 uses an imported directory and does not require a launcher build.
 The [preparation worker](preparing.md) can also build and publish a local
 installation directly from your checkout.
+A downloaded [launcher](launcher.md) builds from the source snapshot it
+embeds. To test local edits, use CMake or the worker in this checkout.
 
 | Directory | Purpose |
 | --- | --- |
@@ -117,9 +119,10 @@ keep standalone scripts able to load their local modules in isolation.
 ## Building the launcher
 
 Build the launcher separately when working on its desktop interface.
-The native target also builds the configuration library.
-Use the [directory builder](releasing.md#offline-directory-bundles) to
-assemble the runtime files needed for preparation.
+The native target also builds the configuration library. A CMake build
+produces a development executable. Release metadata, third-party notices,
+sources and the import backend are added by the [packaging step](releasing.md#local-packaging).
+Run `--version`, `--licenses` and `--verify-package` on the packaged file.
 
 ### Windows
 
@@ -134,6 +137,10 @@ cmake --build build/launcher --target nabbit-launcher --parallel 4
 ```
 
 ### Linux
+
+For a single-file release, skip the development build below. Use the
+[static build](releasing.md#local-packaging) in a fresh `build/launcher`
+directory.
 
 ```sh
 cmake -S . -B build/launcher -G Ninja \

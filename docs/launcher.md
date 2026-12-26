@@ -1,7 +1,7 @@
 # Nabbit Launcher
 
-Extract the entire launcher package. You do not need to install Python,
-a compiler, CMake, or Nintendo firmware separately. The launcher uses SDL3
+Download one executable. You do not need to install Python, a compiler,
+CMake, or Nintendo firmware separately. The launcher uses SDL3
 and Dear ImGui and can fall back to software rendering. Preparation and
 gameplay require a GPU and driver that support Vulkan 1.1 or later.
 
@@ -9,25 +9,27 @@ gameplay require a GPU and driver that support Vulkan 1.1 or later.
 
 Open **Releases** on the project's GitHub page and choose a stable
 version or a nightly prerelease. Download `SHA256SUMS`
-and the archive for your platform from the same release. The window
-title shows the release tag. The full source commit is in `bundle.json`.
+and the executable for your platform from the same release. The window
+title shows the release tag. Use `--version` to see the full source commit.
 
-On Windows, compare the PowerShell hash with the ZIP entry in `SHA256SUMS`.
+On Windows, compare the PowerShell hash with the matching entry in `SHA256SUMS`.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Nabbit-windows-x86_64.zip
+Get-FileHash -Algorithm SHA256 .\NabbitLauncher-windows-x86_64.exe
+Select-String '  NabbitLauncher-windows-x86_64\.exe$' .\SHA256SUMS
 ```
 
 On Linux, run the following command from the download directory.
 
 ```sh
-grep '  Nabbit-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum -c -
+grep '  NabbitLauncher-linux-x86_64$' SHA256SUMS | sha256sum -c - &&
+  chmod +x NabbitLauncher-linux-x86_64
 ```
 
-If verification fails, discard the download. Extract each new version
-into a fresh directory and select your existing installation. Keep
-`SHA256SUMS` outside the extracted directory so the file inventory stays
-intact. Updating the launcher leaves installed games and saves in place.
+If verification fails, discard the download. After verification you can
+move or rename the executable. Updating it leaves installed games and
+saves in place. Older ZIP and tarball releases require their entire
+extracted directory.
 
 ## Starting the launcher
 
@@ -37,15 +39,16 @@ Other locales and unknown settings use English. Windows uses the first
 preferred display language. Linux uses the first nonempty value of
 `LC_ALL`, `LC_MESSAGES`, and `LANG`, in that order.
 
-The **Game language** setting controls the game text independently.
-Changing it leaves the launcher language unchanged.
+**Game language** controls game text independently. The launcher offers
+**System default** and 15 language choices. In the game, **F10 → Language
+and Tools → Language** lists only choices supported by the imported game.
+Changes take effect at the next game launch.
 
-- On **Windows x64**, run `NabbitLauncher.exe`.
-- The **Linux x86-64** package targets Ubuntu 26.04 Desktop. On a file
-  system that allows execution, run `tar -xzf Nabbit-linux-x86_64.tar.gz`
-  to preserve executable permissions. Open the `Nabbit-linux-x86_64`
-  directory and run `./NabbitLauncher`. Both programs support X11 and
-  native Wayland. The launcher embeds the fonts for its own labels.
+- On **Windows x64**, double-click `NabbitLauncher-windows-x86_64.exe` or
+  run `.\NabbitLauncher-windows-x86_64.exe` from its directory in PowerShell.
+- On **Ubuntu 26.04 Desktop x86-64**, run `./NabbitLauncher-linux-x86_64`
+  on a file system that allows execution. The launcher and game support
+  X11 and native Wayland. The launcher embeds the fonts for its own labels.
   Install `fonts-noto-cjk` if file paths or profile names show missing
   characters. Opening directories requires `xdg-open`. A desktop file
   picker may use an XDG portal. If it is unavailable, enter a full path.
@@ -64,17 +67,17 @@ platform. In PowerShell, pipe the output to `Out-Host` to wait for the
 launcher.
 
 ```powershell
-.\NabbitLauncher.exe --play "E:/Nabbit/installation" | Out-Host
+.\NabbitLauncher-windows-x86_64.exe --play "E:/Nabbit/installation" | Out-Host
 ```
 
 ```sh
-./NabbitLauncher --play "/home/player/Games/Nabbit"
+./NabbitLauncher-linux-x86_64 --play "/home/player/Games/Nabbit"
 ```
 
 Omit the path to use the remembered installation. The launcher verifies the release
 before starting it. Opening the window, launching an installed game,
 managing saves, exporting diagnostics and rolling back all run natively.
-Keep the whole package for preparing or updating the game.
+These operations work offline with an empty tool cache.
 
 **First-time setup**
 
@@ -82,14 +85,16 @@ Keep the whole package for preparing or updating the game.
    `prod.keys`. You can also select a game directory that Nabbit has
    already imported successfully.
 2. The installation directory defaults to `installation` under the user
-   directory. You can choose another directory outside the launcher
-   directory where you can write files and run programs. Allow at least
+   directory. You can choose another directory outside the tool cache
+   where you can write files and run programs. Allow at least
    16 GiB of free space for an imported game or 24 GiB if you start
    from a package. Nabbit keeps intermediate files so you can resume
    after a failure.
-3. Choose **Prepare / Retry**. The bundled Python worker imports the game, compiles
-   it, and prepares graphics resources for your GPU. The first run can
-   take several minutes, depending on your CPU, storage, and GPU.
+3. Choose **Prepare / Retry**. The launcher unpacks the embedded project
+   sources, preparation scripts and patched NSTool. It fetches missing
+   [build tools](#build-tools-and-offline-use), imports the game, compiles
+   it and prepares graphics resources for your GPU. First setup can take
+   a while, especially on Windows where it also builds the graphics SDK.
 4. When preparation finishes, choose **Start Game**. On later launches,
    you can start the installed version directly. Use **Prepare / Retry**
    again if you change the game, update, or driver, or if preparation
@@ -108,7 +113,7 @@ Shader preparation builds baseline pipelines for the resources it found.
 The game compiles additional pipelines as it encounters new rendering
 states during play.
 
-To update Nabbit, extract the new launcher into a fresh directory.
+To update Nabbit, close the old launcher and run the new executable.
 Select your existing installation directory and game inputs, then choose
 **Prepare / Retry**. A successful update keeps the previous version.
 
@@ -119,10 +124,6 @@ Choose **Cancel Operation** to stop. Cancellation or failure leaves the
 current version active. Roll back again to return to the newer version.
 Profiles, saves, and settings stay as they are.
 
-On both Windows and Linux, choose the game language in the launcher
-or press **F10** and select **Language and Tools** in the game. The
-change takes effect the next time you start the game.
-
 Nabbit keeps settings, run logs, screenshots, saves, and backups in the
 same user directory.
 
@@ -132,10 +133,8 @@ same user directory.
 | Linux | `$XDG_DATA_HOME/Nabbit` or `$HOME/.local/share/Nabbit` if `XDG_DATA_HOME` is unset, empty or relative |
 
 Set `NABBIT_USER_DIR` to specify the user directory directly. Nabbit
-does not migrate older directories automatically. If you used a lowercase
-`nabbit` directory on Linux, set `NABBIT_USER_DIR` to its absolute path
-to keep using your existing installation and saves. Close both programs
-before copying any data.
+does not migrate older directories automatically. Close both
+programs before copying any data.
 
 Preparation logs are in `logs` under the installation directory. Game
 logs are in `logs` under the user directory.
@@ -180,32 +179,72 @@ Nabbit backs up the current progress. If validation fails, the original
 save remains active. Cleanup keeps the current save, the four most recent
 older generations, and all ZIP backups.
 
-The package includes specific versions of the build tools and graphics
-libraries. Leave the launcher directory intact. The integrity check
-rejects damaged or unexpected files. Your game files, keys, and saves
-stay on your computer. Nabbit neither uploads them nor includes them in
-the distribution. Third-party licenses are in `licenses` and in the
-corresponding component directories under `runtime` and `source`.
+## Build tools and offline use
 
-Completing graphics preparation does not guarantee that every level of
-Mario or Luigi U is playable.
-
-## Single-file launcher cache
-
-Use `--cache-dir` to print the tool cache path without creating it.
+Open **Build tools** to check the download size or choose **Prepare tools**
+before selecting game files. An empty cache currently needs about 267 MiB
+of downloads on Windows and 138 MiB on Linux. Allow extra disk space for
+unpacking and building. The launcher uses HTTPS and checks file sizes and
+SHA-256 hashes before installing anything. Your game, keys and saves stay
+local. Linux downloads require `libcurl.so.4` and trusted CA certificates.
+Ubuntu's `dpkg-deb` extracts the packages into the cache without installing
+system packages or requiring administrator access.
 
 | Platform | Default tool cache |
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\Nabbit\Cache\launcher-v1` |
-| Linux | `$XDG_CACHE_HOME/Nabbit/launcher-v1` or `$HOME/.cache/Nabbit/launcher-v1` if `XDG_CACHE_HOME` is empty or relative |
+| Linux | `$XDG_CACHE_HOME/Nabbit/launcher-v1` or `$HOME/.cache/Nabbit/launcher-v1` if `XDG_CACHE_HOME` is unset, empty or relative |
 
 Windows stores the default cache under the same `Nabbit` folder as player
-data. On a case-insensitive volume an existing folder may still appear
-as `nabbit` in Explorer. Both spellings reach the same files. Linux uses
-separate data and cache locations, each with a `Nabbit` directory.
+data. Linux uses separate data and cache locations.
 
-Set `NABBIT_CACHE_DIR` to override the base directory. The launcher
-adds `launcher-v1` to that path.
+Use **Open cache** to find the directory. To relocate it, set
+`NABBIT_CACHE_DIR` to an absolute, writable base directory where programs
+can run. The launcher adds `launcher-v1`. Keep game installations and
+personal files outside the cache. To reuse an existing
+cache, select the directory containing `launcher-v1` as the base.
+
+- **Verify cache** checks the extracted sources and installed tools.
+  **Prepare tools** repairs damaged entries and reuses verified files.
+  After an interruption, retry to remove abandoned setup directories
+  and resume supported downloads.
+- For an offline computer, prepare tools on a connected computer using
+  the same launcher and OS. Copy the cache's `downloads` directory, keeping
+  its filenames intact. Choose **Import offline…** and select that copy.
+  The launcher verifies the inputs and assembles the tools locally.
+  Set `NABBIT_OFFLINE=1` to prevent requests for missing downloads.
+- **Clear cache…** removes all cached downloads, source snapshots and
+  build tools under this cache after confirmation. Installed versions,
+  settings and saves stay in place. Prepare or import the tools again
+  before rebuilding.
+- **Licenses** shows the notices for the launcher and embedded components
+  without requiring a download. The extracted snapshot includes
+  `THIRD-PARTY.txt` next to `launcher.md`, `settings.md` and `saves.md`.
+
+Launcher updates can reuse verified tools offline when the build
+dependencies and installation rules are unchanged. An older cache also
+needs a matching tool recipe and a compatible, verified inventory. Keep
+verified downloads for repairs. When a version needs different inputs,
+import those downloads or let the launcher fetch them.
+
+The same operations are available from the command line. In PowerShell,
+pipe output to `Out-Host` to wait for the GUI executable and see its output.
+
+| Option | Action |
+| --- | --- |
+| `--version`, `--licenses` | Print release metadata or third-party notices |
+| `--print-app-id` | Print the desktop application ID shared by the launcher and game |
+| `--verify-package` | Check the executable's embedded payload |
+| `--cache-dir` | Print the cache directory |
+| `--prepare-cache`, `--import-cache DIR` | Prepare tools online or from a local downloads folder |
+| `--verify-cache` | Verify cached sources and tools without repairing them |
+| `--clear-cache` | Remove cached data immediately, without a prompt |
+
+Successful preparation, import and verification end with a JSON record
+containing the `source`, `runtime` and `nstool` paths.
+
+Completing graphics preparation does not guarantee that every level of
+Mario or Luigi U is playable.
 
 ## Linux application menu (optional)
 
@@ -213,21 +252,25 @@ The launcher and game include window icons. Some Wayland desktops
 look up the icon through the application menu. The desktop ID stays
 the same when the repository is renamed. Builds from another GitHub
 owner have a separate desktop ID. To add Nabbit for the
-current user, run the following commands in the extracted launcher
-directory. The `desktop-file-utils` package provides `desktop-file-install`.
+current user, run the following commands from the launcher directory
+after preparing the tools. This example uses Ubuntu's Python 3 to read
+the verified source path and `desktop-file-utils` to install the entry.
 
 ```sh
 case "${XDG_DATA_HOME-}" in
   /*) data=$XDG_DATA_HOME ;;
   *)  data="$HOME/.local/share" ;;
 esac
-id=$(./NabbitLauncher --print-app-id)
+launcher="$PWD/NabbitLauncher-linux-x86_64"
+id=$("$launcher" --print-app-id)
+source_dir=$("$launcher" --verify-cache | tail -n 1 |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["source"])')
 mkdir -p "$data/icons/hicolor/256x256/apps" "$data/applications"
-./NabbitLauncher --print-icon > "$data/icons/hicolor/256x256/apps/$id.png"
+"$launcher" --print-icon > "$data/icons/hicolor/256x256/apps/$id.png"
 desktop-file-install --dir="$data/applications" \
-  --set-key=Exec --set-value="\"$PWD/NabbitLauncher\"" \
-  "source/src/launcher/$id.desktop"
+  --set-key=Exec --set-value="\"$launcher\"" \
+  "$source_dir/src/launcher/$id.desktop"
 ```
 
-If you move the launcher or extract a new version, run the commands
+If you move the launcher or change its name, run the commands
 again from the new directory to update the menu entry.

@@ -5,8 +5,10 @@ installation. The worker imports a package or uses an existing import,
 compiles the game and publishes an isolated release. It also prepares
 Vulkan pipelines on the active GPU before activation.
 
-The [launcher package](launcher.md) supplies its own verified development
-tools. For a checkout, use the [build environment](building.md#prerequisites).
+The [single-file launcher](launcher.md) runs its embedded worker with a
+verified toolchain in the local cache. Run the worker from your checkout
+or [build directly with CMake](building.md#building-the-game) to try
+source edits. Both paths work without a launcher build.
 
 ## Direct worker requests
 

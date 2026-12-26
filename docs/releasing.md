@@ -1,10 +1,18 @@
 # Publishing Nabbit Launcher
 
-A GitHub release contains `Nabbit-windows-x86_64.zip`, `Nabbit-linux-x86_64.tar.gz` and
-`SHA256SUMS`. Each archive has one top-level directory with the native
-launcher, offline tools, source, notices and user guides. The Linux
-package targets Ubuntu 26.04 Desktop x86-64. See the
-[download instructions](launcher.md#downloads) to verify either package.
+A GitHub release contains `NabbitLauncher-windows-x86_64.exe`, `NabbitLauncher-linux-x86_64`
+and `SHA256SUMS`. Each executable carries a ZIP payload with the tracked
+build sources, preparation scripts, patched NSTool, user guides,
+third-party notices and a manifest. The footer records the payload
+length and a SHA-256 digest covering the executable and payload.
+The [download instructions](launcher.md#downloads) explain how to verify
+the whole file. Linux targets Ubuntu 26.04 Desktop x86-64.
+
+The first preparation downloads the interpreter, build tools and SDK
+inputs from the [pinned upstream locations](../tools/launcher_dependencies.json).
+Later runs verify the local cache and reuse compatible tools. See
+[offline setup](launcher.md#build-tools-and-offline-use) to use an
+existing set of downloads.
 
 ## Stable
 
@@ -27,13 +35,13 @@ the stable release as **Latest**. Use a new version for corrections.
 Moving an existing tag does not trigger publication.
 
 After the first stable release, open **Releases → Latest** on GitHub.
-From a checkout, the GitHub CLI can download both launcher archives
+From a checkout, the GitHub CLI can download both standalone programs
 and their checksums into a new directory. For a private repository,
 sign in with an account that has access.
 
 ```sh
-gh release download --dir build/latest --pattern 'Nabbit-windows-x86_64.zip' \
-  --pattern 'Nabbit-linux-x86_64.tar.gz' --pattern SHA256SUMS
+gh release download --dir build/latest --pattern 'NabbitLauncher-windows-x86_64.exe' \
+  --pattern 'NabbitLauncher-linux-x86_64' --pattern SHA256SUMS
 ```
 
 ## Nightly
@@ -55,10 +63,105 @@ prereleases and tags that have moved. Allow the repository token to
 create and delete nightly tags. Immutable releases or tag rules that
 forbid deletion can prevent automatic cleanup.
 
+## Local packaging
+
+Start from a clean checkout. Follow the [prerequisites](building.md#prerequisites)
+for your host and [build the patched NSTool](building.md#building-the-import-backend).
+Keep the same environment for the commands below. Start with a fresh
+`build/launcher` directory and choose an output directory without an
+existing download of the same name. Strip the executable **before**
+attaching the payload. Stripping a finished download can destroy it.
+
+The builder selects tracked source files from the checkout. It excludes
+Git history, untracked inputs and build output. A CMake executable alone
+does not contain the source snapshot, release metadata or notices.
+
+### Windows
+
+Use the same LLVM-MinGW root to compile the launcher, inspect PE imports
+and collect runtime notices. The launcher-only build below fetches SDL3
+under `build/launcher/_deps`.
+
+```powershell
+cmake -S . -B build/launcher -G Ninja `
+  "-DCMAKE_BUILD_TYPE=Release" `
+  "-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/llvm-mingw.cmake" `
+  "-DLLVM_MINGW_ROOT=$env:LLVM_MINGW_ROOT" `
+  "-DPython3_EXECUTABLE=$PWD/.venv/Scripts/python.exe" `
+  "-DBUILD_TESTING=OFF"
+cmake --build build/launcher --target nabbit-launcher --parallel 4
+if ($LASTEXITCODE) { throw "Cannot build the launcher" }
+& "$env:LLVM_MINGW_ROOT/bin/llvm-strip.exe" --strip-unneeded `
+  -o build/launcher.exe build/launcher/NabbitLauncher.exe
+if ($LASTEXITCODE) { throw "Cannot strip the launcher" }
+python -B tests/check_launcher_imports.py `
+  "$env:LLVM_MINGW_ROOT/bin/llvm-readobj.exe" build/launcher.exe
+if ($LASTEXITCODE) { throw "Unexpected launcher dependency" }
+python -B tools/build_single_launcher.py --launcher build/launcher.exe `
+  --sdl-source build/launcher/_deps/nabbit_sdl-src `
+  --toolchain "$env:LLVM_MINGW_ROOT" --nstool build/nstool/nstool.exe `
+  --nstool-sources build/nstool/_deps --output build/dist
+if ($LASTEXITCODE) { throw "Cannot package the launcher" }
+.\build\dist\NabbitLauncher-windows-x86_64.exe --verify-package | Out-Host
+```
+
+CI reuses its Windows runtime build. With that configuration the launcher
+is in `build/windows` and the SDL3 sources are under
+`build/windows/graphics-deps/_deps`. Keep the executable and source path
+from the same configuration.
+
+### Linux
+
+Build with static SDL3 and libcrypto in a separate directory, with
+tests disabled. Check that neither appears in the dynamic dependencies.
+
+```sh
+cmake -S . -B build/launcher -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  "-DPython3_EXECUTABLE=$PWD/.venv/bin/python" \
+  -DBUILD_TESTING=OFF \
+  -DNABBIT_STANDALONE_LAUNCHER=ON
+cmake --build build/launcher --target nabbit-launcher --parallel 4
+strip --strip-unneeded -o build/launcher.bin build/launcher/NabbitLauncher
+readelf -d build/launcher.bin | grep NEEDED
+python3 -B tools/build_single_launcher.py --launcher build/launcher.bin \
+  --sdl-source build/launcher/_deps/nabbit_sdl-src \
+  --nstool build/nstool/nstool --nstool-sources build/nstool/_deps \
+  --output build/dist
+./build/dist/NabbitLauncher-linux-x86_64 --verify-package
+```
+
+On either platform, run the [single-file tests](testing.md#launcher-packages)
+on the finished download. Use `--version` to identify the build and
+`--licenses` to inspect its notices.
+
+### Tool cache compatibility
+
+The runtime key covers the target ABI, pinned download digests, installer,
+compiler options and graphics SDK inputs. Update `runtime_files()` in the
+[packager](../tools/build_single_launcher.py) when another file affects
+tool installation. UI, game or publishing changes can reuse the installed
+tools when the recipe stays the same.
+
+If no valid cache matches the current key, the launcher considers only
+older keys explicitly listed for **that key** in the embedded manifest.
+The builder reads the
+[compatibility map](../tools/launcher_legacy_runtimes.json) for this key.
+The launcher verifies the index and files before reusing an older
+directory in place. Without a verified match, it assembles the tools
+again from verified cached or newly downloaded inputs.
+
+Review the toolchain, SDK and installer before adding a mapping. Older
+recipes used different Python package paths or hashed all of `cmake/` and
+`tools/`. Account for both LF and CRLF checkouts.
+
 ## Offline directory bundles
 
 Use this format when an offline installation must include the compiler,
 Python, CMake, Ninja, NSTool and a matching graphics SDK up front.
+These optional developer bundles are separate from the GitHub downloads.
+For offline use of the single-file launcher, follow the
+[cache import instructions](launcher.md#build-tools-and-offline-use).
 Keep the entire directory together. It contains the native executable,
 configuration library, tracked build sources and licenses. The builder
 records file sizes and SHA-256 digests for verification. The inventory
@@ -149,19 +252,20 @@ Earlier glibc releases and other distributions have not been validated.
 ## Verification and recovery
 
 The [workflow](../.github/workflows/build.yml) packages each platform
-in its runtime job and runs the offline checks on an extracted copy.
-Only release builds transfer the two tested archives to the publishing
-job. The temporary Actions artifacts expire after one day.
+in its runtime job and exercises cold setup and offline reuse on a
+relocated copy. Only release builds transfer the two executables to the
+publishing job. The temporary Actions artifacts expire after one day.
 
-`bundle.json` keeps the short commit in `version` and the full commit in
-`revision`. Published packages also include `channel` (`stable` or
+The embedded `bundle.json` keeps the short commit in `version` and the full
+commit in `revision`. Published packages also include `channel` (`stable` or
 `nightly`) and `release` (the tag). For a local packaging check, pass
-`--release nightly` or `--release v0.1.0` to the platform bundle builder
+`--release nightly` or `--release v0.1.0` to `tools/build_single_launcher.py`
 in a clean checkout. This only labels the package. Development builds
 using `--allow-dirty` cannot carry a release label.
 
-Only the publishing job requests `contents: write`. It checks both
-manifests against the triggering commit, computes the two SHA-256
+Only the publishing job requests `contents: write`. It checks the payloads
+and their inventories without executing either binary, compares both
+manifests with the triggering commit, computes the two SHA-256
 digests and uploads all three assets to a draft. It compares the
 uploaded names, sizes and digests with the local files before making
 the release visible.

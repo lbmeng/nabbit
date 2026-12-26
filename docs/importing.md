@@ -10,6 +10,7 @@ Run these examples from the repository root with Python 3.10 or later.
 Use the [patched NSTool 1.9.2 build](building.md#building-the-import-backend)
 on either platform. The official Windows executable crashes on the empty
 BKTR table in the tested 1.0.2 update.
+The [single-file launcher](launcher.md) already embeds the patched tool.
 
 Choose one example. Both `--work-dir` and `--out` must name new directories
 under existing parents. Choose fresh paths on retry. Pass an absolute path

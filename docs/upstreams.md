@@ -89,7 +89,7 @@ cover the fixed labels on both desktops. The game ships the licenses in
 `licenses/DearImGui.txt` and `licenses/NotoSansCJK.txt`.
 
 The settings header uses a [1280 x 140 landscape](../src/game/graphics/assets/game_settings_bg.png)
-cropped from an Acorn Plains-1 capture. The offline launcher
+cropped from an Acorn Plains-1 capture. The embedded snapshot
 includes only that strip. Builds without the image use the original
 drawn landscape. The [Xbox 360](https://commons.wikimedia.org/wiki/File:Xbox-360-S-Controller.png)
 and [Xbox One](https://commons.wikimedia.org/wiki/File:Microsoft-Xbox-One-controller.jpg)
@@ -97,11 +97,31 @@ photos by Evan-Amos are public domain. See the [photo credits and source
 hashes](../third_party/controllers/NOTICE.txt), also shipped as
 `licenses/ControllerPhotos.txt`.
 
+## Launcher distribution
+
+The [single-file builder](../tools/build_single_launcher.py) collects the
+project license, notices from tracked dependencies, SDL3 and its bundled
+components, NSTool and its dependencies, and platform runtime notices.
+Use **Build tools → Licenses** or `--licenses` to read them offline. The
+same text is available as `THIRD-PARTY.txt` in the extracted snapshot.
+
+### Downloads during preparation
+
+The [download inventory](../tools/launcher_dependencies.json) records
+each upstream URL, byte length and SHA-256 digest. Python, CMake, Ninja,
+compiler distributions and SDK inputs come from upstream during setup.
+These downloads are separate from the sources and NSTool embedded in
+the executable. The cache retains the archives and installed licenses.
+Check each component's terms before redistributing cached files.
+
 ## Import backend
 
 [NSTool v1.9.2](https://github.com/jakcron/nstool/releases/tag/v1.9.2) runs as
-an external MIT-licensed program. libpietendo is vendored in
-`third_party/libpietendo/`; other dependencies are obtained by the build.
+an external MIT-licensed program. The launcher embeds the tested executable
+from [our NSTool build](../cmake/nstool/CMakeLists.txt), which links the
+patched libpietendo in `third_party/libpietendo/`. Other dependencies are
+obtained by the build. The official archives below are used by the
+standalone import tests.
 The adapter follows this version's `-k`, `--tik`, `--basenca`, `-t nca`, and
 `-x` options. Exported NCA partitions have numeric names such as `0` and `1`.
 
