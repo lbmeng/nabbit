@@ -1,13 +1,105 @@
 """Exercise the native launcher's locked preparation inputs without networking."""
 
+import hashlib
+import io
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
+import tarfile
+import tempfile
 import unittest
 from urllib.parse import urlsplit
+import zipfile
+
+from setup_launcher import (
+    PreparationError,
+    checked_file,
+    member,
+    shorten_grammar_paths,
+    unpack_source,
+    unpack_zip,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "tools/launcher_dependencies.json").read_text(encoding="utf-8"))
+
+
+class InstallTests(unittest.TestCase):
+    def test_isolated_setup_imports(self):
+        script = ROOT / "tools/setup_launcher.py"
+        with tempfile.TemporaryDirectory() as stage:
+            result = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", "-X", "utf8", script, "--help"],
+                cwd=stage,
+                capture_output=True,
+                timeout=10,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"downloads", result.stdout)
+
+    def test_windows_grammar_command_uses_short_relative_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            rules = Path(temp) / "离线 CMakeLists.txt"
+            rules.write_text('set(GRAMMAR_DIR "${SPIRV_HEADER_INCLUDE_DIR}/spirv/unified1")\n')
+            shorten_grammar_paths(rules)
+            self.assertIn(
+                'RELATIVE_PATH GRAMMAR_DIR "${CMAKE_CURRENT_BINARY_DIR}"', rules.read_text()
+            )
+            rules.write_text("different grammar rules\n")
+            with self.assertRaises(PreparationError):
+                shorten_grammar_paths(rules)
+
+    def test_verify_before_unpacking(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            item = dict(
+                size=4, sha256=hashlib.sha256(b"test").hexdigest(), url="https://example.org/input"
+            )
+            path = root / item["sha256"]
+            path.write_bytes(b"test")
+            self.assertEqual(checked_file(root, item), path)
+            for data in (b"fail", b"truncated"):
+                path.write_bytes(data)
+                with self.assertRaises(PreparationError):
+                    checked_file(root, item)
+
+    def test_reject_escaping_names_and_links(self):
+        for name in (
+            "../escape",
+            "src/../../escape",
+            "/abs",
+            "C:/abs",
+            "src\\file",
+            "dir//a",
+            "a./b",
+        ):
+            with self.subTest(name=name), self.assertRaises(PreparationError):
+                member(name)
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "src"
+            with tarfile.open(archive, "w:gz") as tar:
+                link = tarfile.TarInfo("source/bad")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "../escape"
+                tar.addfile(link)
+            with self.assertRaises(PreparationError):
+                unpack_source(archive, archive.parent / "out")
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr("tool/../bad", b"input")
+            with self.assertRaises(PreparationError):
+                unpack_zip(archive, archive.parent / "out", toolchain=True)
+
+    def test_extract_without_the_upstream_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "source"
+            with tarfile.open(archive, "w:gz") as tar:
+                info = tarfile.TarInfo("upstream/src/file")
+                info.size = 4
+                tar.addfile(info, io.BytesIO(b"test"))
+            unpack_source(archive, archive.parent / "out")
+            self.assertEqual((archive.parent / "out/src/file").read_bytes(), b"test")
 
 
 class DownloadTests(unittest.TestCase):
