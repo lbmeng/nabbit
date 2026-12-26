@@ -1,3 +1,13 @@
+option(NABBIT_STANDALONE_LAUNCHER "Link launcher dependencies for single-file distribution" OFF)
+if(NABBIT_STANDALONE_LAUNCHER AND NOT WIN32)
+  if(NABBIT_SDL OR NABBIT_CRYPTO)
+    message(FATAL_ERROR "Use a separate -DBUILD_TESTING=OFF launcher build without the game or runtime tests")
+  endif()
+  set(OPENSSL_USE_STATIC_LIBS TRUE)
+  include(cmake/SDLSource.cmake)
+  set(NABBIT_SDL SDL3::SDL3-static)
+endif()
+
 # Runtime builds already supply SDL, including the offline SDK case
 if(NOT NABBIT_SDL)
   if(WIN32)

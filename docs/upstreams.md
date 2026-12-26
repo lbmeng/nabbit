@@ -64,7 +64,8 @@ declarations under their `LICENSE.md`. Execution uses the host driver.
 
 Native Linux builds can use the distribution's SDL3, shaderc and Vulkan
 development packages. See [the build requirements](building.md#prerequisites)
-for the libraries and headers used on Ubuntu.
+for the libraries and headers used on Ubuntu. The Linux single-file
+launcher instead links the pinned SDL3 build statically.
 
 ## Ryujinx adaptations
 
