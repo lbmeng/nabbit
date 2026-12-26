@@ -7,6 +7,26 @@ import sys
 import tempfile
 
 
+def check_scripts(python, source):
+    # The Windows embeddable interpreter ignores PYTHONPATH and the script directory
+    for script in (
+        "tools/prepare_game.py",
+        "tools/import_game.py",
+        "tools/import_system_data.py",
+        "tools/collect_shaders.py",
+        "tools/generate_mii_fallback.py",
+        "tools/recompile_game.py",
+        "tools/verify_graphics_sdk.py",
+        "third_party/mhgu/tools/gen.py",
+    ):
+        subprocess.run(
+            [python, "-I", "-B", "-X", "utf8", source / script, "--help"],
+            stdout=subprocess.DEVNULL,
+            check=True,
+            timeout=45,
+        )
+
+
 def probe(package):
     source = package / "source"
     sys.path.insert(0, str(source / "tools"))
@@ -32,6 +52,7 @@ def probe(package):
         assert icon_png(bundle.verify_file(APP_ICON)) in (package / LAUNCHER).read_bytes()
     paths = bundle.paths
     assert Path(sys.executable) == paths["python"]
+    check_scripts(paths["python"], source)
     assert not any(
         Path(name).suffix.lower() in {".keys", ".xci", ".nsp", ".nca", ".bin"}
         for name in bundle.manifest["files"]

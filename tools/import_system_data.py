@@ -9,7 +9,11 @@ import re
 import shutil
 import stat
 import struct
+import sys
 import zipfile
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nabbit_tools.importer import check_tree
 from nabbit_tools.nstool import Nstool

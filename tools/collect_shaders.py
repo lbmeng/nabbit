@@ -3,7 +3,11 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 import time
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nabbit_tools.nso import FormatError
 from nabbit_tools.archive import use_yaz0_library

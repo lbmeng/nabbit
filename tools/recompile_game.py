@@ -8,6 +8,9 @@ import struct
 import subprocess
 import sys
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from nabbit_tools.elf32 import inspect_aarch32
 from nabbit_tools.nso import FormatError, inspect_npdm, parse_nso
 

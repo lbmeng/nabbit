@@ -15,6 +15,10 @@ import struct
 import sys
 import time
 from collections import Counter
+
+if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from a32_callbacks import AddressTakenFunctions
 from capstone.arm import ARM_REG_LR, ARM_REG_PC, ARM_REG_R0, ARM_REG_SP
 

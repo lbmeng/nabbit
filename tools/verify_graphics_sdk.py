@@ -2,6 +2,10 @@
 
 import argparse
 from pathlib import Path
+import sys
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nabbit_tools.graphics_sdk import ABI, HOST, verify_sdk
 from nabbit_tools.process import PreparationError

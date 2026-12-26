@@ -5,6 +5,9 @@ import math
 from pathlib import Path
 import sys
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from nabbit_tools.content_meta import NABBIT_TITLE_ID
 from nabbit_tools.importer import ImportOptions, import_game
 from nabbit_tools.package import ImportFailure
