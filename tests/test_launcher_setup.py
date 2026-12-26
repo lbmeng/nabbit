@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 import zipfile
 
@@ -21,7 +23,7 @@ from setup_launcher import (
     unpack_source,
     unpack_zip,
 )
-from build_single_launcher import runtime_files, runtime_key
+from build_single_launcher import build_payload, inspect_launcher, pack, runtime_files, runtime_key
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "tools/launcher_dependencies.json").read_text(encoding="utf-8"))
@@ -58,6 +60,52 @@ class PayloadTests(unittest.TestCase):
                 with self.subTest(platform=platform, name=name):
                     changed = {**inventory, "source/" + name: {"sha256": "0" * 64}}
                     self.assertNotEqual(key, runtime_key(platform, changed, LOCK[platform]))
+
+    def windows_payload(self, checkout):
+        identity = dict(version="0" * 12, revision="0" * 40)
+        paths = list(
+            map(
+                Path,
+                [
+                    "tools/prepare_game.py",
+                    "CMakeLists.txt",
+                    "tools/launcher_dependencies.json",
+                    *runtime_files("windows"),
+                ],
+            )
+        )
+        for path in paths:
+            target = checkout / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / path).read_bytes())
+        (checkout / "tools/launcher_legacy_runtimes.json").write_text("{}\n", encoding="utf-8")
+        (checkout / "docs").mkdir()
+        for name in ("launcher.md", "settings.md", "saves.md"):
+            (checkout / "docs" / name).write_text("Test guide\n", encoding="utf-8")
+        with patch("nabbit_tools.bundle_build.source_files", return_value=paths):
+            return build_payload(checkout, "windows", identity, b"license", b"MZbackend")
+
+    def test_executable_and_source_integrity(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict(os.environ, GITHUB_REPOSITORY="Example/project"),
+        ):
+            data = pack(b"MZbinary", self.windows_payload(Path(temp)))
+            exe = Path(temp) / "Launcher.exe"
+            exe.write_bytes(data)
+            manifest = inspect_launcher(exe, "windows")
+            self.assertEqual(
+                manifest["files"]["runtime/nstool.exe"]["sha256"],
+                hashlib.sha256(b"MZbackend").hexdigest(),
+            )
+            self.assertIn("python", manifest["downloads"])
+            self.assertNotIn("clang-21", manifest["downloads"])
+            with self.assertRaises(PreparationError):
+                inspect_launcher(exe, "linux")
+            for index in (3, len(data) // 2, len(data) - 1):
+                exe.write_bytes(data[:index] + bytes([data[index] ^ 1]) + data[index + 1 :])
+                with self.assertRaises(PreparationError):
+                    inspect_launcher(exe, "windows")
 
 
 class InstallTests(unittest.TestCase):
