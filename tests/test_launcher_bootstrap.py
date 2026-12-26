@@ -48,7 +48,7 @@ def wait_for_windows_fixture(pid, deadline):
         _winapi.CloseHandle(process)
 
 
-def check_direct_play(binary, fixture, home, environment):
+def check_direct_play(binary, fixture, home, environment, libraries=None):
     user = home / "档案 directory"
     user.mkdir()
     settings = user / "settings.ini"
@@ -64,6 +64,8 @@ def check_direct_play(binary, fixture, home, environment):
             shutil.copy2(fixture, path)
         else:
             path.write_bytes(b"synthetic")
+    if libraries:
+        shutil.copytree(libraries, directory / "lib")
     record = dict(
         schema=1,
         graphics_prepared=True,

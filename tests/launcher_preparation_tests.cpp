@@ -1,5 +1,6 @@
 #include "launcher_release.h"
 #include "preparation.h"
+#include "cache.h"
 
 using namespace launcher;
 
@@ -181,10 +182,15 @@ static void preparation()
         CHECK(!utf8(entry.path().filename()).starts_with("request-"));
 }
 
-static void packaged_worker()
+static void packaged_worker(bool single)
 {
     Temporary temp;
-    Bundle bundle(fs::current_path());
+    std::optional<Cache> cache;
+    auto payload = single ? Payload::open("launcher.bin") : nullptr;
+    CHECK(!single || payload);
+    auto bundle = single ? cache.emplace().resolve(
+                               *payload, [](auto &) {}, [] {}, {}, true)
+                         : Bundle(fs::current_path());
     Inputs inputs;
     inputs.imported = true;
     auto game = temp.root / path_of("故意不完整的游戏");
@@ -213,8 +219,9 @@ static void packaged_worker()
 
 int main(int argc, char **argv)
 try {
-    if (argc == 2 && std::string_view(argv[1]) == "--package") {
-        packaged_worker();
+    if (argc == 2
+        && (std::string_view(argv[1]) == "--package" || std::string_view(argv[1]) == "--single")) {
+        packaged_worker(std::string_view(argv[1]) == "--single");
         return 0;
     }
     protocol();

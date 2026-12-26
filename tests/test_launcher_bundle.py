@@ -31,10 +31,9 @@ def probe(package):
     source = package / "source"
     sys.path.insert(0, str(source / "tools"))
     from nabbit_tools.bundle import APP_ICON, LAUNCHER, Bundle
-    from nabbit_tools.host import EXE_SUFFIX, WINDOWS, compiler_options
+    from nabbit_tools.host import WINDOWS
     from nabbit_tools.icon import icon_png
     from nabbit_tools.identity import application_id, release_profile
-    from nabbit_tools.process import run_command
 
     bundle = Bundle(package)
     bundle.verify()
@@ -49,22 +48,28 @@ def probe(package):
         assert icon == icon_png(bundle.verify_file(APP_ICON))
     else:
         assert icon_png(bundle.verify_file(APP_ICON)) in (package / LAUNCHER).read_bytes()
-    paths = bundle.paths
-    assert Path(sys.executable) == paths["python"]
-    check_scripts(paths["python"], source)
     assert not any(
         Path(name).suffix.lower() in {".keys", ".xci", ".nsp", ".nca", ".bin"}
         for name in bundle.manifest["files"]
     )
-    import importlib.util
-
-    assert importlib.util.find_spec("tkinter") is None
-    assert importlib.util.find_spec("_tkinter") is None
     assert not any(
         "tcltk" in Path(name).parts
         or Path(name).name.lower().startswith(("_tkinter", "tk8", "tcl8", "pythonw.exe"))
         for name in bundle.manifest["files"]
     )
+    exercise(source, bundle.paths, package)
+    bundle.verify()
+
+
+def exercise(source, paths, package=None):
+    import importlib.util
+    from nabbit_tools.host import EXE_SUFFIX, WINDOWS, compiler_options
+    from nabbit_tools.process import run_command
+
+    assert Path(sys.executable) == paths["python"]
+    check_scripts(paths["python"], source)
+    assert importlib.util.find_spec("tkinter") is None
+    assert importlib.util.find_spec("_tkinter") is None
 
     build = Path.cwd() / "离线 build"
     targets = [
@@ -84,6 +89,9 @@ def probe(package):
     if WINDOWS:
         # Compile the shader probes without a Vulkan driver in the package
         options.append("-DNABBIT_VULKAN_LOADER=")
+    elif not package:
+        # The installed game uses these libraries after the SDK cache is removed
+        options.append("-DCMAKE_BUILD_RPATH=$ORIGIN/lib")
     commands = [
         [
             paths["cmake"],
@@ -113,19 +121,33 @@ def probe(package):
             build / ("nabbit-settings-ui-tests" + EXE_SUFFIX),
         ],
     ]
+    if not package:
+        for language in ("en", "zh-Hant"):
+            commands.append(
+                [build / ("nabbit-launcher-ui-tests" + EXE_SUFFIX), language, "--single"]
+            )
     for command in commands:
         run_command(command, cwd=Path.cwd(), output=sys.stdout.write, timeout=600)
     run_command(
-        [build / ("nabbit-launcher-preparation-tests" + EXE_SUFFIX), "--package"],
-        cwd=package,
+        [
+            build / ("nabbit-launcher-preparation-tests" + EXE_SUFFIX),
+            "--package" if package else "--single",
+        ],
+        cwd=package or Path.cwd(),
         output=sys.stdout.write,
-        timeout=120,
+        timeout=240,
     )
-    # Running the launcher and tools must not add caches to the package
-    bundle.verify()
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--runtime":
+        source = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(source / "tools"))
+        from nabbit_tools.bundle import PATHS
+
+        runtime = Path(sys.argv[2])
+        exercise(source, {key: runtime.parent / name for key, name in PATHS.items()})
+        return
     if sys.argv[1:] == ["--probe"]:
         probe(Path(__file__).resolve().parents[2])
         return
