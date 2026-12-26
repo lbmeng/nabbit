@@ -1,5 +1,6 @@
 #include "save_format.h"
 #include "view.h"
+#include "cache.h"
 
 #include "launcher_fonts.inl"
 #include "misc/cpp/imgui_stdlib.h"
@@ -228,10 +229,19 @@ void View::header(const Layout &l)
                    point(l.margin + size, size + 4));
     float x = l.margin + size + 14;
     text(x, l.compact ? 5 : 9, l.compact ? 24 : 28, white, tr("title"), true);
-    text(x, l.compact ? 37 : 46, 15, rgb(0xe0f3ff), tr("welcome"));
+    text(x, l.compact ? 37 : 46, 15, rgb(0xe0f3ff), tr(app.payload() ? "download_note" : "welcome"),
+         false, l.width - l.margin - x - 350);
     auto who = format("next_profile", {{"name", app.profiles.profiles[app.profiles.active].name}});
     float w = 200;
     x = l.width - l.margin - w;
+    if (app.payload()
+        && button("tool_cache", x - 142, l.compact ? 26 : 33, 132, l.compact ? 34 : 38,
+                  Tone::secondary, !app.busy())) {
+        attempt(app, [&] {
+            input = utf8(cache_path());
+            show(Popup::tools);
+        });
+    }
     text(x + 2, l.compact ? 3 : 8, 14, white, who, true, w - 4);
     if (button("manage_profiles", x, l.compact ? 26 : 33, w, l.compact ? 34 : 38, Tone::secondary,
                !app.busy())) {
@@ -435,6 +445,9 @@ void View::accept(Pick type, std::string path)
         return;
     auto &in = app.inputs;
     switch (type) {
+    case Pick::downloads:
+        app.start(Work::tools, fs::canonical(path_of(path)));
+        break;
     case Pick::source:
         in.source = path;
         break;
@@ -481,7 +494,7 @@ void View::accept(Pick type, std::string path)
 void View::show(Popup which)
 {
     if (which != Popup::error)
-        back = popup == Popup::profiles ? popup : Popup::none;
+        back = popup == Popup::profiles || popup == Popup::tools ? popup : Popup::none;
     popup = which;
     focus = true;
 }
@@ -557,6 +570,42 @@ void View::profiles(float width)
     text(x, 349, 15, muted, tr("profile_help"), false, w, true);
 }
 
+void View::tools(float width)
+{
+    auto payload = app.payload();
+    uint64_t bytes = 0;
+    for (auto &item : payload->manifest().at("downloads"))
+        bytes += item.at("size").get<uint64_t>();
+    text(24, 18, 21, ink, tr("tool_cache"), true);
+    text(24, 61, 16, muted, format("cache_help", {{"size", number((bytes + mib - 1) / mib)}}),
+         false, width - 48, true);
+    text(24, 150, 15, ink, input, false, width - 48);
+    auto action = [&](int i, const char *key, Tone tone = Tone::normal) {
+        auto cell = (width - 68) / 3;
+        return button(key, 24 + (i % 3) * (cell + 10), 193 + (i / 3) * 51, cell, 40, tone);
+    };
+    if (action(0, "cache_prepare", Tone::primary)) {
+        dismiss();
+        attempt(app, [&] { app.start(Work::tools); });
+    }
+    if (action(1, "cache_import")) {
+        dismiss();
+        browse(Pick::downloads);
+    }
+    if (action(2, "cache_verify")) {
+        dismiss();
+        attempt(app, [&] { app.start(Work::verify_tools); });
+    }
+    if (action(3, "cache_folder"))
+        attempt(app, [&] { open_directory(cache_path()); });
+    if (action(4, "cache_clear", Tone::danger))
+        show(Popup::clear_tools);
+    if (action(5, "licenses"))
+        show(Popup::licenses);
+    if (button("close", width - 154, 315, 130, 36, Tone::quiet))
+        dismiss();
+}
+
 void View::modal(const Layout &layout)
 {
     if (popup == Popup::none)
@@ -566,7 +615,9 @@ void View::modal(const Layout &layout)
         ImGui::OpenPopup(id);
     bool profile = popup == Popup::profiles;
     bool entry = popup == Popup::create || popup == Popup::rename || popup == Popup::manual;
-    float w = profile ? 682 : 572, h = profile ? 462 : entry ? 204 : 250;
+    bool notices = popup == Popup::licenses;
+    float w = profile || notices || popup == Popup::tools ? 682 : 572;
+    float h = profile || notices ? 462 : popup == Popup::tools ? 374 : entry ? 204 : 250;
     origin = point((layout.width - w) / 2, (layout.height - h) / 2);
     ImGui::SetNextWindowPos(origin);
     ImGui::SetNextWindowSize({w * scale, h * scale});
@@ -575,7 +626,11 @@ void View::modal(const Layout &layout)
     origin = ImGui::GetWindowPos();
     bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape);
     ImGui::BeginDisabled(app.busy() || choosing());
-    if (profile) {
+    if (popup == Popup::tools) {
+        tools(w);
+        if (escape && !app.busy() && !choosing())
+            dismiss();
+    } else if (profile) {
         profiles(w);
         if (escape && !app.busy() && !choosing())
             dismiss();
@@ -583,6 +638,14 @@ void View::modal(const Layout &layout)
         const char *title = "profile_name";
         std::string prompt;
         switch (popup) {
+        case Popup::licenses:
+            title = "license_heading";
+            prompt = app.payload()->licenses();
+            break;
+        case Popup::clear_tools:
+            title = "cache_clear";
+            prompt = tr("cache_confirm");
+            break;
         case Popup::manual:
             title = "path";
             prompt = tr("manual_hint");
@@ -627,13 +690,18 @@ void View::modal(const Layout &layout)
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10 * scale, 10 * scale});
             if (ImGui::BeginChild("##prompt", {(w - 48) * scale, (h - 130) * scale},
                                   ImGuiChildFlags_AlwaysUseWindowPadding)) {
-                ImGui::TextWrapped("%s", prompt.c_str());
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextUnformatted(prompt.c_str());
+                ImGui::PopTextWrapPos();
             }
             ImGui::EndChild();
             ImGui::PopStyleVar();
         }
         bool cancel = escape && !app.busy() && !choosing();
-        if (popup != Popup::error && button("cancel", w - 280, h - 57, 118, 36, Tone::quiet))
+        if (notices && button("copy_licenses", w - 280, h - 57, 118, 36, Tone::quiet))
+            SDL_SetClipboardText(prompt.c_str());
+        if (!notices && popup != Popup::error
+            && button("cancel", w - 280, h - 57, 118, 36, Tone::quiet))
             cancel = true;
         if (button("ok", w - 150, h - 57, 126, 36, Tone::primary))
             confirmed = true;
@@ -645,6 +713,10 @@ void View::modal(const Layout &layout)
             else if (!cancel)
                 attempt(app, [&] {
                     switch (which) {
+                    case Popup::clear_tools:
+                        dismiss();
+                        app.start(Work::clear_tools);
+                        break;
                     case Popup::manual:
                         accept(purpose, input);
                         break;

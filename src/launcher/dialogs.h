@@ -17,7 +17,8 @@ enum class Pick {
     import_save,
     backup,
     import_folder,
-    diagnostics
+    diagnostics,
+    downloads
 };
 
 struct Selection {

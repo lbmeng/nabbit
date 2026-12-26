@@ -11,7 +11,20 @@
 
 namespace launcher {
 
-enum class Work { idle, prepare, play, rollback, diagnostic, backup, restore, export_save, prune };
+enum class Work {
+    idle,
+    prepare,
+    play,
+    rollback,
+    diagnostic,
+    tools,
+    verify_tools,
+    clear_tools,
+    backup,
+    restore,
+    export_save,
+    prune
+};
 
 struct Language {
     const char *code;
@@ -63,7 +76,9 @@ public:
     }
     bool cancellable() const
     {
-        return (preparing() || action == Work::rollback) && !cancelled;
+        return (preparing() || action == Work::rollback || action == Work::tools
+                || action == Work::verify_tools)
+               && !cancelled;
     }
     bool can_play() const
     {

@@ -1,4 +1,5 @@
 #include "controller.h"
+#include "cache.h"
 #include "diagnostics.h"
 #include "host_text.h"
 
@@ -18,6 +19,8 @@ static std::string trim(std::string value)
 
 static const char *operation(Work action)
 {
+    if (action == Work::tools || action == Work::verify_tools || action == Work::clear_tools)
+        return tr("tool_cache");
     if (action == Work::diagnostic)
         return tr("diagnostics_action");
     if (action == Work::rollback)
@@ -242,6 +245,17 @@ Controller::Result Controller::execute(Work work, Inputs options, std::string pr
         if (cancelled)
             throw Cancelled();
     };
+    if (work == Work::tools || work == Work::verify_tools || work == Work::clear_tools) {
+        if (!bundle.payload())
+            fail("unreadable_manifest");
+        Cache cache;
+        if (work == Work::clear_tools) {
+            cache.clear();
+            return {tr("cache_cleared"), {}};
+        }
+        cache.resolve(*bundle.payload(), notify, check, path, work == Work::verify_tools);
+        return {tr("cache_ready"), {}};
+    }
     if (work == Work::prepare) {
         prepare(bundle, options, notify, cancelled);
         return {tr("prepared"), {}};
@@ -295,9 +309,9 @@ void Controller::finish()
         status = std::move(result.message);
         progress = 1;
     } catch (const Cancelled &) {
-        status = work == Work::rollback
-                     ? format("operation_cancelled", {{"operation", operation(work)}})
-                     : tr("cancelled");
+        status = work == Work::prepare
+                     ? tr("cancelled")
+                     : format("operation_cancelled", {{"operation", operation(work)}});
     } catch (const std::exception &ex) {
         status = work == Work::play || work == Work::prepare
                      ? tr("failed")

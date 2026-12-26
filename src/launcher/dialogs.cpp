@@ -29,6 +29,7 @@ Selection::Selection(Pick which, const Controller &app) : type(which)
         break;
     case Pick::game:
     case Pick::install:
+    case Pick::downloads:
     case Pick::firmware_folder:
     case Pick::import_folder:
         mode = SDL_FILEDIALOG_OPENFOLDER;

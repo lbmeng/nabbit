@@ -42,17 +42,24 @@ static void check_glyphs(const char *text)
 
 int main(int argc, char **argv)
 try {
-    bool chinese = argc == 2 && std::string_view(argv[1]) == "zh-Hant";
+    bool chinese = argc >= 2 && std::string_view(argv[1]) == "zh-Hant";
+    bool single = argc == 3 && std::string_view(argv[2]) == "--single";
     set_display_locale(chinese ? "zh-Hant" : "en-US");
     ReleaseFixture f;
-    Controller app(f.root);
-    CHECK(app.release_tag().empty());
+    auto payload = single ? Payload::open("launcher.bin") : nullptr;
+    CHECK(!single || payload);
+    Controller app(f.root, payload);
     std::string tag = chinese ? "nightly-20260101-abcdef012345" : "v1.2.3";
-    write_json(f.root / "bundle.json", {{"schema", 1},
-                                        {"version", "abcdef012345"},
-                                        {"release", tag},
-                                        {"paths", Bundle::paths()},
-                                        {"files", {{"test", Json::object()}}}});
+    if (single)
+        tag = payload->manifest().value("release", "");
+    else {
+        CHECK(app.release_tag().empty());
+        write_json(f.root / "bundle.json", {{"schema", 1},
+                                            {"version", "abcdef012345"},
+                                            {"release", tag},
+                                            {"paths", Bundle::paths()},
+                                            {"files", {{"test", Json::object()}}}});
+    }
     Desktop desktop(app);
     const char *id = SDL_GetHint(SDL_HINT_APP_ID);
     CHECK(id && std::string_view(id) == NABBIT_APP_ID);
@@ -62,7 +69,9 @@ try {
           == NABBIT_APP_ID);
     ImGui::GetIO().ConfigInputTrickleEventQueue = false;
     std::string title = chinese ? "Nabbit 启动器" : "Nabbit Launcher";
-    CHECK(std::string(SDL_GetWindowTitle(desktop.window())) == title + " - " + tag);
+    if (!tag.empty())
+        title += " - " + tag;
+    CHECK(std::string(SDL_GetWindowTitle(desktop.window())) == title);
     CHECK(std::string(tr("play")) == (chinese ? "开始游戏" : "Start Game"));
     CHECK(std::string(tr("profiles_title")) == (chinese ? "档案与存档" : "Profiles and Saves"));
     CHECK(label("stage", "check-toolchain")
@@ -98,6 +107,22 @@ try {
     Layout scaled(2, 1640, 1240);
     CHECK(scaled.scale == 2 && scaled.compact && scaled.width == 820);
     auto l = desktop.layout();
+    if (single) {
+        CHECK(Selection(Pick::downloads, app).mode == SDL_FILEDIALOG_OPENFOLDER);
+        CHECK(std::string_view(tr("copy_licenses")) == (chinese ? "复制许可证" : "Copy licenses"));
+        CHECK(std::string_view(tr("copy")) == (chinese ? "复制日志" : "Copy log"));
+        click(desktop, l.width - l.margin - 268, 45);
+        desktop.frame();
+        CHECK(ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
+        click(desktop, l.width / 2 + 214, l.height / 2 + 75);
+        desktop.frame();
+        CHECK(ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
+        click(desktop, l.width / 2 + 251, l.height / 2 + 189);
+        desktop.frame();
+        click(desktop, l.width / 2 + 251, l.height / 2 + 145);
+        desktop.frame();
+        CHECK(!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
+    }
     float row = l.main_y + (l.compact ? 47 + 43 + 10 : 53 + 51 + 12) + 16;
     click(desktop, l.margin + l.left_w * .75f, row);
     CHECK(app.inputs.imported && !app.inputs.needs_keys());
@@ -116,7 +141,7 @@ try {
     CHECK(app.can_play());
     app.set_language(chinese ? 3 : 2);
     CHECK(setting("game.language") == (chinese ? "en-US" : "zh-Hant"));
-    CHECK(std::string(SDL_GetWindowTitle(desktop.window())) == title + " - " + tag);
+    CHECK(std::string(SDL_GetWindowTitle(desktop.window())) == title);
     desktop.view().accept(Pick::install, utf8(f.root));
     CHECK(!app.can_play());
     click(desktop, l.width - l.margin - 95, 45);

@@ -31,7 +31,20 @@ private:
     float scale = 1;
     ImVec2 origin{};
     std::shared_ptr<Selection> dialog;
-    enum class Popup { none, profiles, create, rename, restore, prune, overwrite, manual, error };
+    enum class Popup {
+        none,
+        profiles,
+        create,
+        rename,
+        restore,
+        prune,
+        overwrite,
+        manual,
+        error,
+        tools,
+        licenses,
+        clear_tools
+    };
     Popup popup = Popup::none;
     Popup back = Popup::none;
     bool focus = false;
@@ -44,6 +57,7 @@ private:
     void dismiss();
     void modal(const Layout &layout);
     void profiles(float width);
+    void tools(float width);
     void form(const Layout &layout);
     void actions(const Layout &layout);
     void header(const Layout &layout);
