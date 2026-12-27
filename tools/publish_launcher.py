@@ -1,4 +1,4 @@
-"""Publish a matched pair of tested Nabbit launcher downloads on GitHub."""
+"""Publish the tested standalone and RecompLauncher downloads on GitHub."""
 
 import argparse
 from contextlib import closing
@@ -10,6 +10,7 @@ import re
 import subprocess
 import zipfile
 
+from build_recomplauncher import PACKAGES
 from build_single_launcher import NAMES, inspect_launcher
 from nabbit_tools.bundle_build import STABLE_TAG, bundle_identity
 from nabbit_tools.preparation import file_digest
@@ -130,6 +131,12 @@ def prepare_assets(directory, identity):
         if any(manifest.get(key) != value for key, value in identity.items()):
             raise PreparationError(f"Wrong release metadata for {name}")
         hashes[name] = file_digest(launcher)
+    # The read-only jobs tested each wrapper with the executable inside it
+    for platform, name in PACKAGES.items():
+        hashes[name] = file_digest(directory / name)
+        expected = os.environ.get(f"NABBIT_{platform.upper()}_HASHES")
+        if expected != f"{hashes[NAMES[platform]]} {hashes[name]}":
+            raise PreparationError(f"Downloads differ from the tested {platform} pair")
     sums = directory / "SHA256SUMS"
     sums.write_bytes("".join(f"{sha}  {name}\n" for name, sha in hashes.items()).encode("ascii"))
     hashes[sums.name] = file_digest(sums)
@@ -173,6 +180,7 @@ def publish(directory, identity):
         notes = (
             "Download the launcher for Windows x64 or Ubuntu 26.04 Desktop x86-64. "
             "Verify the download against `SHA256SUMS`. On Linux run `chmod +x NabbitLauncher-linux-x86_64`. "
+            "For RecompLauncher use the Windows ZIP or the Linux AppImage. "
             "First preparation downloads build tools from upstream. No game files or keys are included.\n\n"
             f"Built from {revision}.\n\n{marker(revision)}"
         )

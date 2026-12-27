@@ -11,6 +11,7 @@ from unittest.mock import patch
 import zipfile
 from urllib.parse import parse_qs, urlsplit
 
+from build_recomplauncher import PACKAGES
 from build_single_launcher import NAMES, pack
 from nabbit_tools.process import PreparationError
 import publish_launcher as publisher
@@ -107,6 +108,9 @@ class PublicationTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
         self.packages(STABLE)
         self.tag = {"type": "commit", "sha": REVISION}
         self.status = "ahead"
@@ -142,6 +146,29 @@ class PublicationTests(unittest.TestCase):
             (self.root / name).write_bytes(
                 pack(b"MZ" if windows else b"\x7fELF", payload.getvalue())
             )
+            wrapper = self.root / PACKAGES[platform]
+            wrapper.write_bytes((name + identity["release"]).encode())
+            os.environ[f"NABBIT_{platform.upper()}_HASHES"] = " ".join(
+                hashlib.sha256(p.read_bytes()).hexdigest() for p in (self.root / name, wrapper)
+            )
+
+    def test_missing_or_changed_wrappers_cannot_create_a_draft(self):
+        for platform, name in PACKAGES.items():
+            self.packages(STABLE)
+            wrapper = self.root / name
+            wrapper.unlink()
+            with self.assertRaises(FileNotFoundError):
+                publisher.publish(self.root, STABLE)
+            wrapper.write_bytes(b"wrong build")
+            with self.assertRaisesRegex(PreparationError, f"tested {platform} pair"):
+                publisher.publish(self.root, STABLE)
+            self.assertFalse(self.writes)
+
+    def test_missing_test_attestation_prevents_publication(self):
+        del os.environ["NABBIT_WINDOWS_HASHES"]
+        with self.assertRaisesRegex(PreparationError, "tested windows pair"):
+            publisher.publish(self.root, STABLE)
+        self.assertFalse(self.writes)
 
     def test_corrupt_launcher_cannot_create_a_draft(self):
         launcher = self.root / NAMES["linux"]
@@ -195,7 +222,7 @@ class PublicationTests(unittest.TestCase):
             if method == "PATCH":
                 self.assertEqual(
                     {a["name"] for a in record["assets"]},
-                    {NAMES["windows"], NAMES["linux"], "SHA256SUMS"},
+                    {*NAMES.values(), *PACKAGES.values(), "SHA256SUMS"},
                 )
                 self.assertFalse(body["draft"])
                 record.update(body)
@@ -204,7 +231,7 @@ class PublicationTests(unittest.TestCase):
             return record
         self.fail((method, path))
 
-    def test_stable_uses_an_existing_annotated_tag_and_verifies_both_downloads(self):
+    def test_stable_uses_an_existing_annotated_tag_and_verifies_every_download(self):
         self.tag = {"type": "tag", "sha": "annotated"}
         result = publisher.publish(self.root, STABLE)
         self.assertEqual(result["make_latest"], "true")
@@ -216,7 +243,7 @@ class PublicationTests(unittest.TestCase):
             sums,
             [
                 f"{hashlib.sha256((self.root / n).read_bytes()).hexdigest()}  {n}"
-                for n in (NAMES["windows"], NAMES["linux"])
+                for n in (*NAMES.values(), *PACKAGES.values())
             ],
         )
         self.writes.clear()

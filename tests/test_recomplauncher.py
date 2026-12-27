@@ -83,6 +83,7 @@ def main():
     parser.add_argument("launcher", type=Path)
     parser.add_argument("fixture", type=Path)
     parser.add_argument("--schema", type=Path)
+    parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
     document = profile()
     if args.schema:
@@ -93,6 +94,7 @@ def main():
     launcher = args.launcher.resolve()
     assert launcher.name == NAMES[platform]
     archive = launcher.with_name(PACKAGES[platform])
+    hashes = f"{file_digest(launcher)} {file_digest(archive)}"
     with tempfile.TemporaryDirectory(prefix="rl-check-") as tmp:
         home = Path(tmp).resolve() / "移动 Recomp Library"
         home.mkdir()
@@ -106,6 +108,9 @@ def main():
         assert (program.parent / PROFILE).read_bytes() == profile_bytes(document)
         assert (program.name if WINDOWS else archive.name) in document["start"]["program"]
         exercise(program, args.fixture.resolve(), document)
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8", newline="\n") as output:
+            output.write(f"hashes={hashes}\n")
     print(f"Verified {archive.name}, its profile, the original launcher and managed play")
 
 

@@ -126,11 +126,12 @@ jobs:
           overwrite: true
 
   windows-runtime:
-    name: Windows runtime and single-file launcher
+    name: Windows runtime and launcher packages
     runs-on: windows-2022
     timeout-minutes: 75
     outputs:
       artifact: ${{ steps.artifact.outputs.artifact-id }}
+      hashes: ${{ steps.integration.outputs.hashes }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -209,13 +210,22 @@ jobs:
             --output build/dist --release="$env:NABBIT_RELEASE"
       - name: Exercise Windows cold setup and offline reuse
         run: python -B tests/test_single_launcher.py build/dist/NabbitLauncher-windows-x86_64.exe
-      - name: Stage the tested Windows download
+      - name: Package and test the RecompLauncher ZIP
+        id: integration
+        run: |
+          python -B tools/build_recomplauncher.py build/dist/NabbitLauncher-windows-x86_64.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tests/test_recomplauncher.py build/dist/NabbitLauncher-windows-x86_64.exe `
+            build/windows/nabbit-launcher-fixture.exe --github-output "$env:GITHUB_OUTPUT"
+      - name: Stage the tested Windows downloads
         if: env.NABBIT_RELEASE != ''
         id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher-windows
-          path: build/dist/NabbitLauncher-windows-x86_64.exe
+          path: |
+            build/dist/NabbitLauncher-windows-x86_64.exe
+            build/dist/NabbitLauncher-windows-x86_64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -234,12 +244,13 @@ jobs:
           overwrite: true
 
   linux-runtime:
-    name: Linux runtime and single-file launcher
+    name: Linux runtime and launcher packages
     runs-on: ubuntu-24.04
     container: ubuntu:26.04
     timeout-minutes: 75
     outputs:
       artifact: ${{ steps.artifact.outputs.artifact-id }}
+      hashes: ${{ steps.integration.outputs.hashes }}
     env:
       CC: clang-21
       CXX: clang++-21
@@ -252,7 +263,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git build-essential clang-21 libclang-rt-21-dev lld-21 llvm-21 libstdc++-15-dev \
-            cmake ninja-build pkg-config patchelf python3-venv \
+            cmake ninja-build pkg-config patchelf python3-venv python3-jsonschema curl squashfs-tools \
             libssl-dev libcurl4-openssl-dev libjitterentropy3-dev libzstd-dev zlib1g-dev \
             libsdl3-dev libshaderc-dev libvulkan-dev libpango1.0-dev \
             libglib2.0-dev libcairo2-dev libharfbuzz-dev mesa-vulkan-drivers \
@@ -303,13 +314,25 @@ jobs:
             --output build/dist --release="$NABBIT_RELEASE"
       - name: Exercise Linux cold setup and offline reuse
         run: xvfb-run -a python3 -B tests/test_single_launcher.py build/dist/NabbitLauncher-linux-x86_64
-      - name: Stage the tested Linux download
+      - name: Validate the profile and test the extracted AppImage
+        id: integration
+        run: |
+          curl -fsSL --retry 3 -o build/recomplauncher.schema.json \
+            https://raw.githubusercontent.com/elripalda/RecompLauncher/a154eeb2b63135ba6d09753008876a1250791f7d/docs/recomplauncher.schema.json
+          echo "86898398101fd92e2379006f10064bf5eb741dd3f166851c3019aa835ef5b614  build/recomplauncher.schema.json" | sha256sum -c -
+          python3 -B tools/build_recomplauncher.py build/dist/NabbitLauncher-linux-x86_64
+          xvfb-run -a python3 -B tests/test_recomplauncher.py build/dist/NabbitLauncher-linux-x86_64 \
+            build/linux/nabbit-launcher-fixture --schema build/recomplauncher.schema.json \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Stage the tested Linux downloads
         if: env.NABBIT_RELEASE != ''
         id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher-linux
-          path: build/dist/NabbitLauncher-linux-x86_64
+          path: |
+            build/dist/NabbitLauncher-linux-x86_64
+            build/dist/NabbitLauncher-linux-x86_64.AppImage
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -344,13 +367,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Collect both launchers from this run
+      - name: Collect both platforms from this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.windows-runtime.outputs.artifact }},${{ needs.linux-runtime.outputs.artifact }}
           merge-multiple: true
           path: build/dist
-      - name: Verify and publish both downloads
+      - name: Verify and publish all four downloads
         env:
           GH_TOKEN: ${{ github.token }}
+          NABBIT_WINDOWS_HASHES: ${{ needs.windows-runtime.outputs.hashes }}
+          NABBIT_LINUX_HASHES: ${{ needs.linux-runtime.outputs.hashes }}
         run: python3 -B tools/publish_launcher.py build/dist
