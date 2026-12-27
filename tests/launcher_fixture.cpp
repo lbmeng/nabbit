@@ -1,4 +1,5 @@
 // An isolated stand-in for a prepared release and the preparation interpreter
+#include "headless.h"
 #include "launcher_test.h"
 #include "process.h"
 
@@ -51,13 +52,30 @@ static int worker(const std::vector<std::string> &args)
     Json event = {
         {"protocol", 1}, {"type", "task"}, {"run_id", std::string(32, 'a')}, {"status", "running"}};
     std::cout << event.dump() << std::endl;
-    if (request.contains("cancel")) {
+    bool publish = request.contains("game") || request.contains("source");
+    if (publish) {
+        write_json(workspace / "worker-input.json", request);
+        event["type"] = "stage";
+        for (auto name : {"import", "configure", "compile", "prepare-graphics", "publish"}) {
+            event["stage"] = name;
+            std::cout << event.dump() << std::endl;
+        }
+        event["type"] = "task";
+        event.erase("stage");
+        if (fs::exists(workspace / "worker-fail"))
+            return 1;
+        if (fs::exists(workspace / "worker-cancel"))
+            return 130;
+    }
+    if (request.contains("cancel") || fs::exists(workspace / "worker-hold")) {
         auto path = workspace / "cancel.json";
         for (int i = 0; i < 300 && !fs::exists(path); ++i)
             std::this_thread::sleep_for(10ms);
         CHECK(read_json(path)["run_id"] == event["run_id"]);
         return 130;
     }
+    if (publish)
+        write_json(workspace / "current-build.json", read_json(workspace / "next-build.json"));
     event["status"] = "complete";
     std::cout << event.dump() << std::endl;
     return 0;
@@ -74,6 +92,20 @@ try {
     LocalFree(wide);
 #else
     args.assign(argv, argv + argc);
+#endif
+    // Inject disk capacity only in this test executable, never in the launcher
+    if (args.size() > 4 && args[1] == "--free-gib") {
+        CHECK(args[4] == "--prepare-game");
+        auto available = std::stoull(args[2]) * 1024 * mib;
+        auto app = path_of(args[3]);
+        Bundle bundle(app.parent_path(), Payload::open(app));
+        Lock instance(user_root() / "launcher.lock", "already_running");
+        std::vector<char *> options;
+        for (size_t i = 5; i < args.size(); ++i)
+            options.push_back(args[i].data());
+        return prepare_headless(bundle, options, [available](const Path &) { return available; });
+    }
+#ifndef _WIN32
     CHECK(getsid(0) == getpid());
 #endif
     if (args.size() > 1 && args[1] == "--prepare-graphics")

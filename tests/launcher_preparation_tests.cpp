@@ -174,6 +174,20 @@ static void preparation()
           && read_json(custom) == bundle.request(in));
     fs::remove(other);
     fs::remove(custom);
+    // Cancel at the completion event, before the headless integrity check
+    auto late = [&](const Json &event) {
+        if (event.value("status", "") == "complete")
+            cancel = true;
+    };
+    run_worker(bundle, f.workspace, request, late, cancel, PreparationMode::Headless);
+    CHECK(cancel && !fs::exists(f.workspace / "cancel.json"));
+    cancel = false;
+    write_atomic(f.workspace / "releases/native/generated/main.bin", "damaged");
+    rejects(
+        [&] { run_worker(bundle, f.workspace, request, late, cancel, PreparationMode::Headless); },
+        tr("release_damaged"));
+    CHECK(cancel && !fs::exists(f.workspace / "cancel.json"));
+    cancel = false;
     request["cancel"] = true;
     rejects([&] { run_worker(bundle, f.workspace, request, [&](auto) { cancel = true; }, cancel); },
             tr("cancelled"));

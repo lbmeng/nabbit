@@ -284,7 +284,7 @@ static void remove_abandoned_requests(const Path &workspace)
 }
 
 void run_worker(const Bundle &bundle, const Path &workspace, const Json &request,
-                const Notify &notify, const std::atomic_bool &cancel)
+                const Notify &notify, const std::atomic_bool &cancel, PreparationMode mode)
 {
     if (cancel)
         throw Cancelled();
@@ -309,7 +309,7 @@ void run_worker(const Bundle &bundle, const Path &workspace, const Json &request
     });
     std::optional<std::chrono::steady_clock::time_point> deadline;
     auto poll = [&] {
-        if (!cancel)
+        if (!cancel || events.completed())
             return;
         auto now = std::chrono::steady_clock::now();
         if (events.id().empty() || (deadline && now >= *deadline))
@@ -328,7 +328,9 @@ void run_worker(const Bundle &bundle, const Path &workspace, const Json &request
              {}},
             4h, [&](auto bytes) { events.append(bytes); }, poll);
         events.finish();
-        installed_release(workspace, false);
+        // Task completion commits the active release. Finish validation even
+        // if cancellation was requested after the worker switched versions.
+        installed_release(workspace, mode == PreparationMode::Headless);
     } catch (...) {
         discard();
         throw;
@@ -336,8 +338,16 @@ void run_worker(const Bundle &bundle, const Path &workspace, const Json &request
     discard();
 }
 
+uintmax_t available_space(const Path &workspace)
+{
+    auto existing = workspace;
+    while (!fs::exists(existing) && existing != existing.root_path())
+        existing = existing.parent_path();
+    return fs::space(existing).available;
+}
+
 void prepare(const Bundle &bundle, const Inputs &inputs, const Notify &notify,
-             const std::atomic_bool &cancel)
+             const std::atomic_bool &cancel, PreparationMode mode, SpaceQuery space)
 {
     auto workspace = installation(inputs.install);
     auto embedded = bundle.payload();
@@ -352,17 +362,14 @@ void prepare(const Bundle &bundle, const Inputs &inputs, const Notify &notify,
     };
     notify({{"type", "stage"}, {"stage", "check-package"}, {"status", "running"}});
     bundle.verify(notify, check);
-    auto existing = workspace;
-    while (!fs::exists(existing) && existing != existing.root_path())
-        existing = existing.parent_path();
-    auto free = fs::space(existing).available;
+    auto free = space(workspace);
     const unsigned required = inputs.imported ? 16 : 24;
     const auto minimum = required * uint64_t(1024 * mib);
     if (free < minimum && embedded && fs::exists(cache_path())) {
         // A stopped SDK build can leave too little space for the next attempt
         Cache cache;
         cache.clean_staging(check);
-        free = fs::space(existing).available;
+        free = space(workspace);
     }
     if (free < minimum) {
         char size[48];
@@ -374,11 +381,13 @@ void prepare(const Bundle &bundle, const Inputs &inputs, const Notify &notify,
     if (embedded) {
         Cache cache;
         auto prepared = cache.resolve(*embedded, notify, check);
-        inputs.remember();
-        run_worker(prepared, workspace, prepared.request(inputs), notify, cancel);
+        if (mode == PreparationMode::Desktop)
+            inputs.remember();
+        run_worker(prepared, workspace, prepared.request(inputs), notify, cancel, mode);
     } else {
-        inputs.remember();
-        run_worker(bundle, workspace, request, notify, cancel);
+        if (mode == PreparationMode::Desktop)
+            inputs.remember();
+        run_worker(bundle, workspace, request, notify, cancel, mode);
     }
 }
 

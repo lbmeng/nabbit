@@ -40,6 +40,7 @@ add_library(nabbit-launcher-core STATIC
   src/launcher/download.cpp
   src/launcher/download_${NABBIT_PLATFORM}.cpp
   src/launcher/files.cpp
+  src/launcher/headless.cpp
   src/launcher/messages.cpp
   src/launcher/payload.cpp
   src/launcher/preparation.cpp

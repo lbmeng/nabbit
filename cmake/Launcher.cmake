@@ -20,6 +20,10 @@ if(BUILD_TESTING)
     "${CMAKE_SOURCE_DIR}/tests/test_launcher_bootstrap.py" "$<TARGET_FILE:nabbit-launcher>"
     "$<TARGET_FILE:nabbit-launcher-fixture>")
   set_tests_properties(launcher-bootstrap PROPERTIES TIMEOUT 90)
+  add_test(NAME launcher-headless COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/test_launcher_headless.py" "$<TARGET_FILE:nabbit-launcher>"
+    "$<TARGET_FILE:nabbit-launcher-fixture>")
+  set_tests_properties(launcher-headless PROPERTIES TIMEOUT 120)
 
   if(WIN32 AND LLVM_MINGW_ROOT)
     set(config_inspector "${LLVM_MINGW_ROOT}/bin/llvm-readobj${LLVM_MINGW_HOST_SUFFIX}")

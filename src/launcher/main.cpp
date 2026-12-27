@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include "application_id.h"
 #include "cache.h"
+#include "headless.h"
 #include "host_locale.h"
 
 #include <SDL3/SDL_main.h>
@@ -82,11 +83,15 @@ int main(int argc, char **argv)
             std::puts(
                 "NabbitLauncher [--check-window | --verify-package | --version | --licenses | --print-app-id]\n"
                 "               [--play [installation]]\n"
+                "               [--prepare-game --game PATH --install DIR [--keys FILE] [--update FILE] [--firmware PATH]]\n"
                 "               [--cache-dir | --prepare-cache | --verify-cache | --clear-cache | --import-cache DIR]");
             return 0;
         }
         auto user = user_root();
         Lock instance(user / "launcher.lock", "already_running");
+        if (command == "--prepare-game")
+            return prepare_headless(Bundle(root, payload),
+                                    {argv + 2, static_cast<size_t>(argc - 2)});
         if (command == "--play" && argc <= 3) {
             auto path = installation(argc == 3 ? argv[2] : Inputs::load(user).install);
             auto child = start_game(path, user);

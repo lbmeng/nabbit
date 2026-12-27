@@ -57,6 +57,10 @@ public:
     }
     void append(std::string_view data);
     void finish() const;
+    bool completed() const
+    {
+        return complete;
+    }
     const std::string &id() const
     {
         return run_id;
@@ -69,9 +73,15 @@ private:
     bool complete = false;
 };
 
+enum class PreparationMode { Desktop, Headless };
+using SpaceQuery = std::function<uintmax_t(const Path &)>;
+uintmax_t available_space(const Path &workspace);
+
 void run_worker(const Bundle &bundle, const Path &workspace, const Json &request,
-                const Notify &notify, const std::atomic_bool &cancel);
+                const Notify &notify, const std::atomic_bool &cancel,
+                PreparationMode mode = PreparationMode::Desktop);
 void prepare(const Bundle &bundle, const Inputs &inputs, const Notify &notify,
-             const std::atomic_bool &cancel);
+             const std::atomic_bool &cancel, PreparationMode mode = PreparationMode::Desktop,
+             SpaceQuery space = available_space);
 
 } // namespace launcher
