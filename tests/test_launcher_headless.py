@@ -13,6 +13,7 @@ from nabbit_tools.bundle import APP_ICON, LAUNCHER, PATHS, PROGRAMS
 from nabbit_tools.host import GAME, WINDOWS
 from nabbit_tools.preparation import atomic_json, file_digest, read_json
 from prepare_game import PRODUCT_FILES, product_inventory
+from recomp_profile import arguments, profile
 
 
 def setup_command(binary, fixture, directory, required):
@@ -70,6 +71,7 @@ def make_release(workspace, fixture):
 
 
 def check_managed(root, binary, fixture, imported, env):
+    document = profile()
     data = root / "Recomp Library" / "示例" / "recompdata"
     installation = data / "installation"
     other = root / "standalone-cache"
@@ -99,11 +101,14 @@ def check_managed(root, binary, fixture, imported, env):
     invoke("--play", root / "outside", expected=1)
     invoke("--prepare-game", "--install", root / "outside", "--game", imported, expected=1)
     assert not (root / "outside").exists()
-    invoke("--prepare-game", "--game", imported)
+    invoke(*arguments(document, "prepare", game=imported))
+    assert not {"source", "update", "firmware", "keys"}.intersection(
+        read_json(installation / "worker-input.json")
+    )
     assert settings.read_bytes() == original
     for explicit in (True, False):
         workspace = data / "installation"
-        args = ["--play", workspace] if explicit else ["--play"]
+        args = ["--play", workspace] if explicit else arguments(document, "start")
         invoke(*args, expected=23)
         marker = read_json(workspace / "runtime/started.json")
         assert Path(marker["user"]).samefile(data / "user")

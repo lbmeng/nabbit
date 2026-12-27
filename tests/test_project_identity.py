@@ -1,6 +1,5 @@
 """Check repository selection for release packaging and offline builds."""
 
-from configparser import ConfigParser
 import json
 import os
 from pathlib import Path
@@ -17,17 +16,9 @@ from nabbit_tools.identity import (
     profile_bytes,
     release_profile,
 )
+from recomp_profile import check_desktop_entry
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def check_desktop_entry(path, app_id):
-    assert path.name == app_id + ".desktop"
-    config = ConfigParser(interpolation=None)
-    config.optionxform = str
-    config.read_string(path.read_text(encoding="utf-8"))
-    entry = config["Desktop Entry"]
-    assert entry["Icon"] == entry["StartupWMClass"] == app_id
 
 
 class ProjectIdentityTests(unittest.TestCase):
@@ -36,7 +27,7 @@ class ProjectIdentityTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.source = Path(directory.name)
         self.manifest = self.source / PROFILE
-        self.original = {}
+        self.original = {"format": 1, "name": "Nabbit"}
         self.manifest.write_bytes(profile_bytes(self.original))
         environment = patch.dict(os.environ)
         environment.start()

@@ -1,8 +1,6 @@
 set(identity_script "${CMAKE_SOURCE_DIR}/tools/nabbit_tools/identity.py")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${identity_script}")
-if(EXISTS "${CMAKE_SOURCE_DIR}/repository.json")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/repository.json")
-endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${identity_script}" "${CMAKE_SOURCE_DIR}/recomplauncher.json")
 if(EXISTS "${CMAKE_SOURCE_DIR}/.git/config")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/.git/config")
 endif()

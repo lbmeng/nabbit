@@ -24,6 +24,7 @@ from setup_launcher import (
     unpack_zip,
 )
 from build_single_launcher import build_payload, inspect_launcher, pack, runtime_files, runtime_key
+from nabbit_tools.identity import PROFILE
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "tools/launcher_dependencies.json").read_text(encoding="utf-8"))
@@ -82,7 +83,10 @@ class PayloadTests(unittest.TestCase):
         (checkout / "docs").mkdir()
         for name in ("launcher.md", "settings.md", "saves.md"):
             (checkout / "docs" / name).write_text("Test guide\n", encoding="utf-8")
-        with patch("nabbit_tools.bundle_build.source_files", return_value=paths):
+        profile = json.loads((ROOT / PROFILE).read_bytes())
+        profile.pop("repo", None)
+        (checkout / PROFILE).write_text(json.dumps(profile) + "\n", encoding="utf-8")
+        with patch("nabbit_tools.bundle_build.source_files", return_value=paths + [Path(PROFILE)]):
             return build_payload(checkout, "windows", identity, b"license", b"MZbackend")
 
     def test_executable_and_source_integrity(self):

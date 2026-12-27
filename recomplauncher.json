@@ -1,0 +1,68 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Nabbit",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Base game (.xci or .nsp) or Nabbit import folder",
+      "help": "For an existing import, choose the folder containing import.json.",
+      "formats": [
+        {"type": "file", "extensions": ["xci", "nsp"], "requires": ["keys", "update"]},
+        {"type": "folder"}
+      ],
+      "check": {"ids": ["0100EA80032EA000"]}
+    },
+    {
+      "id": "keys",
+      "role": "key",
+      "label": "Your prod.keys file",
+      "formats": [{"type": "file", "extensions": ["keys"]}]
+    },
+    {
+      "id": "update",
+      "role": "update",
+      "optional": true,
+      "label": "Update for the base game package",
+      "help": "Leave this empty when using an existing Nabbit import.",
+      "formats": [{"type": "file", "extensions": ["xci", "nsp"], "requires": ["keys"]}]
+    },
+    {
+      "id": "firmware",
+      "role": "other",
+      "optional": true,
+      "label": "Firmware for Mii heads",
+      "help": "Choose your firmware ZIP or NCA directory, or skip this to use the built-in fallback.",
+      "formats": [
+        {"type": "file", "extensions": ["zip"], "requires": ["keys"]},
+        {"type": "folder", "requires": ["keys"]}
+      ]
+    }
+  ],
+  "prepare": {
+    "program": ["NabbitLauncher-windows-x86_64.exe", "NabbitLauncher-linux-x86_64.AppImage", "NabbitLauncher-linux-x86_64"],
+    "label": "Download missing tools, compile the game and prepare graphics",
+    "args": [
+      "--prepare-game",
+      "--game={input:game}",
+      "--keys={input:keys}",
+      "--update={input:update}",
+      "--firmware={input:firmware}"
+    ],
+    "done": ["{data}/installation/current-build.json"]
+  },
+  "start": {
+    "program": ["NabbitLauncher-windows-x86_64.exe", "NabbitLauncher-linux-x86_64.AppImage", "NabbitLauncher-linux-x86_64"],
+    "args": ["--play"],
+    "opens": "game"
+  },
+  "folders": {
+    "game": [{"path": "{data}/installation"}],
+    "logs": [{"path": "{data}/user/logs"}]
+  },
+  "system": {
+    "windows": {"graphics": {"vulkan": "1.1"}},
+    "linux": {"glibc": "2.43", "graphics": {"vulkan": "1.1"}}
+  }
+}

@@ -8,7 +8,7 @@ import subprocess
 from urllib.parse import urlsplit
 
 
-PROFILE = "repository.json"
+PROFILE = "recomplauncher.json"
 DESKTOP_TEMPLATE = Path("src/launcher/Nabbit.desktop.in")
 
 
@@ -41,12 +41,9 @@ def checkout_repository(source):
 
 
 def release_profile(source):
-    path = source / PROFILE
-    profile = (
-        json.loads(path.read_bytes()) if path.is_file() and not (source / ".git").exists() else {}
-    )
+    profile = json.loads((source / PROFILE).read_bytes())
     if not isinstance(profile, dict):
-        raise ValueError("Expected a repository profile object")
+        raise ValueError("Expected a RecompLauncher profile object")
     # A packaged profile is already bound to its original build
     if "repo" not in profile:
         profile["repo"] = checkout_repository(source)

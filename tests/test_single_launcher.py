@@ -9,11 +9,12 @@ import subprocess
 import tempfile
 
 from test_launcher_bootstrap import check_direct_play
-from test_project_identity import check_desktop_entry
+from test_launcher_headless import setup_command
+from recomp_profile import arguments, check_desktop_entry, profile
 from build_single_launcher import NAMES, inspect_launcher
 from nabbit_tools.host import EXE_SUFFIX, WINDOWS
 from nabbit_tools.icon import icon_png
-from nabbit_tools.identity import PROFILE, application_id, release_profile
+from nabbit_tools.identity import application_id
 from nabbit_tools.nstool import Nstool
 from nabbit_tools.preparation import file_digest
 
@@ -39,7 +40,8 @@ def main():
         folder.mkdir()
         launcher = folder / args.launcher.name
         shutil.copy2(args.launcher, launcher)
-        cache = home / "工具 cache"
+        managed = home / "工具 目录"
+        cache = managed / "cache"
         env = dict(
             os.environ,
             NABBIT_CACHE_DIR=str(cache),
@@ -56,9 +58,9 @@ def main():
         if args.import_cache:
             env["NABBIT_OFFLINE"] = "1"
 
-        def run(*command, success=True, timeout=240, environment=None):
+        def run(*command, success=True, timeout=240, environment=None, program=None):
             proc = subprocess.run(
-                [launcher, *command],
+                [*(program or [launcher]), *command],
                 cwd=home,
                 env=environment or env,
                 timeout=timeout,
@@ -72,8 +74,7 @@ def main():
 
         run("--check-window")
         run("--verify-package")
-        project = release_profile(Path(__file__).resolve().parents[1])
-        app_id = application_id(project)
+        app_id = application_id(profile())
         assert run("--print-app-id").strip() == app_id
         identity = json.loads(run("--version"))
         assert all(identity[k] == manifest[k] for k in ("revision", "version", "platform"))
@@ -135,8 +136,6 @@ def main():
         if not WINDOWS:
             icon = subprocess.check_output([launcher, "--print-icon"], env=env, timeout=30)
             assert icon == icon_png(source / "src/common/assets/nabbit.ico")
-        assert json.loads((source / PROFILE).read_bytes()) == project
-        check_desktop_entry(source / "src/launcher" / (app_id + ".desktop"), app_id)
         print("Cold tool installation and embedded source verified", flush=True)
 
         env["NABBIT_OFFLINE"] = "1"
@@ -168,6 +167,43 @@ def main():
         )
         run("--verify-cache")
         fixture = home / "离线 build" / ("nabbit-launcher-fixture" + EXE_SUFFIX)
+
+        # Drive the real worker through the managed entry point with an incomplete import
+        stored = json.loads((source / "recomplauncher.json").read_text(encoding="utf-8"))
+        assert stored == profile()
+        check_desktop_entry(source / "src/launcher" / (app_id + ".desktop"), app_id)
+        incomplete = home / "import"
+        incomplete.mkdir()
+        (incomplete / "import.json").write_bytes(b"{}")
+        invocation = dict(env, RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(managed))
+        invocation.pop("NABBIT_CACHE_DIR")
+        command = arguments(stored, "prepare", game=incomplete)
+        abandoned = cache_root / "tools/.tmp-0123456789abcdef"
+        abandoned.mkdir()
+        blocked = run(
+            *command,
+            success=False,
+            environment=invocation,
+            program=[fixture, "--free-gib", "0", launcher],
+        )
+        assert "16 GiB" in blocked and not abandoned.exists()
+        assert not (managed / "installation/prepare.json").exists()
+        result = run(
+            *command,
+            success=False,
+            environment=invocation,
+            program=setup_command(launcher, fixture, managed, 16),
+        )
+        assert "progress 0." in result and "progress 1 " not in result
+        install = managed / "installation"
+        state = json.loads((install / "prepare.json").read_text(encoding="utf-8"))
+        assert state["status"] == "failed", result
+        assert not (install / "current-build.json").exists() and not list(
+            install.glob("request-*.json")
+        )
+        assert (runtime.parent / "index.json").stat().st_mtime_ns == signature
+        print("Managed preparation rejected an incomplete import without publishing", flush=True)
+
         libraries = None
         if not WINDOWS:
             libraries = home / "installed-libraries"

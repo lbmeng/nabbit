@@ -13,17 +13,11 @@ from unittest.mock import patch
 from archive_launcher import archive_launcher
 from nabbit_tools.bundle import APP_ICON, Bundle, PATHS, PROGRAMS
 from nabbit_tools.bundle_build import bundle_identity, package_source, stage_source
-from nabbit_tools.identity import (
-    DESKTOP_TEMPLATE,
-    PROFILE,
-    application_id,
-    profile_bytes,
-    release_profile,
-)
-from test_project_identity import check_desktop_entry
 from nabbit_tools.icon import icon_png
+from nabbit_tools.identity import DESKTOP_TEMPLATE, PROFILE, application_id, release_profile
 from nabbit_tools.preparation import atomic_json, file_digest
 from nabbit_tools.process import PreparationError
+from recomp_profile import check_desktop_entry
 from test_launcher_bootstrap import wait_for_start
 
 
@@ -89,7 +83,7 @@ class BundleBuildTests(unittest.TestCase):
             icon = APP_ICON.removeprefix("source/")
             paths = (
                 f"CMakeLists.txt\0tools/nabbit_tools/bundle_build.py\0{icon}\0docs/launcher.md\0"
-                f"{DESKTOP_TEMPLATE.as_posix()}\0"
+                f"{PROFILE}\0{DESKTOP_TEMPLATE.as_posix()}\0"
             ).encode()
             with patch("nabbit_tools.bundle_build.subprocess.run") as git:
                 git.return_value.stdout = b" M CMakeLists.txt\n"
@@ -101,10 +95,6 @@ class BundleBuildTests(unittest.TestCase):
                 staged = stage_source(args, root)
             self.assertTrue((staged / "runtime").is_dir())
             self.assertTrue((staged / "source/tools/nabbit_tools/bundle_build.py").is_file())
-            self.assertEqual(
-                (staged / "source" / PROFILE).read_bytes(),
-                profile_bytes({"repo": "Example/renamed"}),
-            )
             app_id = application_id(release_profile(staged / "source"))
             check_desktop_entry(staged / "source/src/launcher" / (app_id + ".desktop"), app_id)
             self.assertEqual((staged / APP_ICON).read_bytes(), (root / icon).read_bytes())

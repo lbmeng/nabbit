@@ -40,7 +40,12 @@ def source_files(source):
         if not name:
             continue
         path = Path(name)
-        if path.parts[0] in SOURCE_DIRS or name in {"CMakeLists.txt", "LICENSE", "README.md"}:
+        if path.parts[0] in SOURCE_DIRS or name in {
+            "CMakeLists.txt",
+            "LICENSE",
+            "README.md",
+            PROFILE,
+        }:
             if path.suffix.lower() in {
                 ".keys",
                 ".nsp",
@@ -61,9 +66,8 @@ def source_files(source):
 def source_entries(source):
     """Yield source paths and replacement bytes for generated files."""
     profile = release_profile(source)
-    yield Path(PROFILE), profile_bytes(profile)
     for path in source_files(source):
-        yield path, None
+        yield path, profile_bytes(profile) if path.as_posix() == PROFILE else None
         if path == DESKTOP_TEMPLATE:
             app_id = application_id(profile)
             yield path.with_name(app_id + ".desktop"), desktop_entry(source, app_id)

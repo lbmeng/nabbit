@@ -89,7 +89,7 @@ launcher uses its embedded source snapshot, independently of your checkout.
 > `THIRD-PARTY.txt` for offline use. Run the launcher with `--version`
 > to find the matching source commit in `revision`.
 > Links to `docs/` in this README require a full checkout. The `repo`
-> field in the packaged `repository.json` identifies
+> field in the packaged [profile](recomplauncher.json) identifies
 > the GitHub repository for this build.
 
 Original Nabbit code is MIT-licensed. Vendored code retains its own licenses.
