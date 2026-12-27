@@ -19,7 +19,8 @@ Inputs Inputs::load(const Path &user)
             setting("launcher.update"),
             setting("launcher.keys"),
             setting("launcher.firmware"),
-            setting("launcher.install", fallback.c_str())};
+            managed_installation().empty() ? setting("launcher.install", fallback.c_str())
+                                           : utf8(managed_installation())};
 }
 
 void Inputs::remember() const

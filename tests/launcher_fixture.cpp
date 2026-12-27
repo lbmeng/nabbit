@@ -97,6 +97,7 @@ try {
     if (args.size() > 4 && args[1] == "--free-gib") {
         CHECK(args[4] == "--prepare-game");
         auto available = std::stoull(args[2]) * 1024 * mib;
+        configure_managed_data();
         auto app = path_of(args[3]);
         Bundle bundle(app.parent_path(), Payload::open(app));
         Lock instance(user_root() / "launcher.lock", "already_running");

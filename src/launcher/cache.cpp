@@ -2,27 +2,10 @@
 #include "download.h"
 #include "process.h"
 
-#include <cstdlib>
-
 namespace launcher {
 namespace {
 
 using namespace std::chrono_literals;
-
-Path environment(const char *key)
-{
-#ifdef _WIN32
-    std::wstring value(32768, L'\0');
-    auto length = GetEnvironmentVariableW(path_of(key).c_str(), value.data(), DWORD(value.size()));
-    if (length >= value.size())
-        fail("invalid_input");
-    value.resize(length);
-    return value;
-#else
-    auto value = std::getenv(key);
-    return value ? path_of(value) : Path{};
-#endif
-}
 
 // SDK object files can exceed MAX_PATH even when the installed tools fit
 Path removal_path(Path dir)
@@ -245,15 +228,15 @@ void install(const Json &inputs, const Path &downloads, const Path &source, cons
 
 Path cache_path()
 {
-    auto base = environment("NABBIT_CACHE_DIR");
+    auto base = environment_path("NABBIT_CACHE_DIR");
     const bool use_default = base.empty();
     if (use_default) {
 #ifdef _WIN32
-        base = environment("LOCALAPPDATA");
+        base = environment_path("LOCALAPPDATA");
 #else
-        base = environment("XDG_CACHE_HOME");
+        base = environment_path("XDG_CACHE_HOME");
         if (!base.is_absolute())
-            base = environment("HOME") / ".cache";
+            base = environment_path("HOME") / ".cache";
 #endif
     }
     if (!base.is_absolute())
@@ -348,7 +331,7 @@ Bundle Cache::resolve(const Payload &payload, const Notify &notify, const Check 
             fail("cache_missing");
         stage(notify, "download-tools");
         auto input = offline;
-        if (input.empty() && environment("NABBIT_OFFLINE") == "1")
+        if (input.empty() && environment_path("NABBIT_OFFLINE") == "1")
             input = downloads;
         fetch_inputs(info.at("downloads"), downloads, input, notify, check);
         make_dirs(tools.parent_path());

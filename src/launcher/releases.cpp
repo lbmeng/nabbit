@@ -17,6 +17,9 @@ Path installation(const std::string &value)
     path = fs::weakly_canonical(path);
     if (path.has_relative_path() && path.filename().empty())
         path = path.parent_path();
+    const auto &managed = managed_installation();
+    if (!managed.empty() && path != managed)
+        fail("release_outside");
     return path;
 }
 

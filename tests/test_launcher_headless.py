@@ -69,6 +69,56 @@ def make_release(workspace, fixture):
     )
 
 
+def check_managed(root, binary, fixture, imported, env):
+    data = root / "Recomp Library" / "示例" / "recompdata"
+    installation = data / "installation"
+    other = root / "standalone-cache"
+    variables = dict(env, RECOMPLAUNCHER="1", NABBIT_CACHE_DIR=str(other))
+
+    def invoke(*args, expected=0):
+        command = (
+            setup_command(binary, fixture, root, 16) if args[0] == "--prepare-game" else [binary]
+        )
+        result = subprocess.run(
+            [*command, *args],
+            cwd=root,
+            capture_output=True,
+            timeout=45,
+            env=dict(variables, RECOMPLAUNCHER_DATA=str(data)),
+        )
+        assert result.returncode == expected, (args, result.returncode, result.stderr)
+        return result.stdout.decode("utf-8").strip()
+
+    make_release(installation, fixture)
+    user = data / "user"
+    user.mkdir()
+    settings = user / "settings.ini"
+    original = b"schema=1\nlauncher.install=old-location\n"
+    settings.write_bytes(original)
+    assert Path(invoke("--cache-dir")) == data / "cache/launcher-v1"
+    invoke("--play", root / "outside", expected=1)
+    invoke("--prepare-game", "--install", root / "outside", "--game", imported, expected=1)
+    assert not (root / "outside").exists()
+    invoke("--prepare-game", "--game", imported)
+    assert settings.read_bytes() == original
+    for explicit in (True, False):
+        workspace = data / "installation"
+        args = ["--play", workspace] if explicit else ["--play"]
+        invoke(*args, expected=23)
+        marker = read_json(workspace / "runtime/started.json")
+        assert Path(marker["user"]).samefile(data / "user")
+        assert Path(marker["exe"]).samefile(workspace / "releases/test" / GAME)
+        assert (data / "user/settings.ini").read_bytes() == original
+        if explicit:
+            data = data.rename(root / "Moved with spaces")
+    assert not other.exists() and not (data / "cache").exists()
+    data = Path("relative")
+    invoke("--cache-dir", expected=1)
+    invoke("--play", expected=1)
+    assert "--prepare-game" in invoke("--help")
+    invoke("--verify-package")
+
+
 def main():
     launcher, fixture = [Path(p).resolve() for p in sys.argv[1:]]
     with tempfile.TemporaryDirectory(prefix="nabbit-setup-") as tmp:
@@ -100,6 +150,7 @@ def main():
                 [binary, "--verify-package"], env=env, cwd=root, timeout=45, capture_output=True
             )
             assert blocked.returncode == 1, blocked.stderr
+        check_managed(root, binary, fixture, imported, env)
 
         command = [binary]
 

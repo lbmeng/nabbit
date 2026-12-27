@@ -48,6 +48,9 @@ public:
 [[noreturn]] void io_error(const Path &path);
 void check_host(bool ok);
 std::string setting(const char *key, const char *fallback = "");
+Path environment_path(const char *key);
+void configure_managed_data();
+const Path &managed_installation();
 Path user_root();
 Path path_of(std::string_view value);
 std::string utf8(const Path &path);

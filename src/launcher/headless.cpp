@@ -65,6 +65,8 @@ Inputs arguments(std::span<char *> args)
         if (dest->empty())
             throw std::invalid_argument("Missing preparation option value.");
     }
+    if (in.install.empty())
+        in.install = utf8(managed_installation());
     if (!path_of(in.install).is_absolute())
         throw std::invalid_argument("Supply an absolute --install directory.");
     auto game = path_of(in.game);

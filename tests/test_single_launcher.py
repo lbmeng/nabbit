@@ -56,11 +56,11 @@ def main():
         if args.import_cache:
             env["NABBIT_OFFLINE"] = "1"
 
-        def run(*command, success=True, timeout=240):
+        def run(*command, success=True, timeout=240, environment=None):
             proc = subprocess.run(
                 [launcher, *command],
                 cwd=home,
-                env=env,
+                env=environment or env,
                 timeout=timeout,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -83,6 +83,12 @@ def main():
                 and identity["channel"] == manifest["channel"]
             )
         licenses = run("--licenses")
+        invalid = dict(env, RECOMPLAUNCHER_DATA="relative")
+        assert "--prepare-game" in run("--help", environment=invalid)
+        assert json.loads(run("--version", environment=invalid)) == identity
+        assert run("--licenses", environment=invalid) == licenses
+        run("--verify-package", environment=invalid)
+        run("--cache-dir", environment=invalid, success=False)
         for name in ("SDL3", "Dear ImGui", "Noto", "miniz", "NSTool", "Mbed TLS", "Apache License"):
             assert name in licenses, name
         cache_root = cache / "launcher-v1"

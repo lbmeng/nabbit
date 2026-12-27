@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <ctime>
 #include <system_error>
 
@@ -44,6 +45,49 @@ std::string setting(const char *key, const char *fallback)
     if (error == HOST_MISSING)
         return fallback;
     throw std::system_error(error, std::system_category());
+}
+
+Path environment_path(const char *key)
+{
+#ifdef _WIN32
+    std::wstring value(32768, L'\0');
+    auto length = GetEnvironmentVariableW(path_of(key).c_str(), value.data(), DWORD(value.size()));
+    if (length >= value.size())
+        fail("invalid_input");
+    value.resize(length);
+    return value;
+#else
+    auto value = std::getenv(key);
+    return value ? path_of(value) : Path{};
+#endif
+}
+
+static Path managed_workspace;
+
+// Set once before reading settings or starting any worker threads
+void configure_managed_data()
+{
+    auto data = environment_path("RECOMPLAUNCHER_DATA");
+    if (data.empty())
+        return;
+    if (!data.is_absolute())
+        fail("absolute_install");
+    data = fs::weakly_canonical(data);
+    auto user = plain(data / "user", "package_link");
+    auto cache = plain(data / "cache", "package_link");
+    managed_workspace = plain(data / "installation", "package_link");
+#ifdef _WIN32
+    check_host(SetEnvironmentVariableW(HOST_USER_DIR_ENV, user.c_str()));
+    check_host(SetEnvironmentVariableW(L"NABBIT_CACHE_DIR", cache.c_str()));
+#else
+    check_host(!setenv(HOST_USER_DIR_ENV, user.c_str(), 1));
+    check_host(!setenv("NABBIT_CACHE_DIR", cache.c_str(), 1));
+#endif
+}
+
+const Path &managed_installation()
+{
+    return managed_workspace;
 }
 
 Path user_root()

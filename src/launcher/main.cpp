@@ -70,6 +70,16 @@ int main(int argc, char **argv)
             Bundle(root, payload).verify([](auto &) {}, [] {});
             return 0;
         }
+        if (argc == 2 && command == "--help") {
+            std::puts(
+                "NabbitLauncher [--check-window | --verify-package | --version | --licenses | --print-app-id]\n"
+                "               [--play [installation]]\n"
+                "               [--prepare-game --game PATH [--install DIR] [--keys FILE] [--update FILE] [--firmware PATH]]\n"
+                "               [--cache-dir | --prepare-cache | --verify-cache | --clear-cache | --import-cache DIR]\n"
+                "Supply --install unless RECOMPLAUNCHER_DATA selects the installation.");
+            return 0;
+        }
+        configure_managed_data();
         if (argc == 2 && command == "--cache-dir") {
             std::puts(utf8(cache_path()).c_str());
             return 0;
@@ -101,14 +111,6 @@ int main(int argc, char **argv)
                     {"nstool", utf8(ready.component("nstool"))}});
             return 0;
         }
-        if (argc == 2 && command == "--help") {
-            std::puts(
-                "NabbitLauncher [--check-window | --verify-package | --version | --licenses | --print-app-id]\n"
-                "               [--play [installation]]\n"
-                "               [--prepare-game --game PATH --install DIR [--keys FILE] [--update FILE] [--firmware PATH]]\n"
-                "               [--cache-dir | --prepare-cache | --verify-cache | --clear-cache | --import-cache DIR]");
-            return 0;
-        }
         auto user = user_root();
         Lock instance(user / "launcher.lock", "already_running");
         if (command == "--prepare-game")
@@ -117,9 +119,11 @@ int main(int argc, char **argv)
         if (command == "--play" && argc <= 3) {
             auto path = installation(argc == 3 ? argv[2] : Inputs::load(user).install);
             const char *frontend = std::getenv("RECOMPLAUNCHER");
-            bool managed = frontend && std::string_view(frontend) == "1";
+            bool managed =
+                !managed_installation().empty() || (frontend && std::string_view(frontend) == "1");
             auto child = start_game(path, user, {}, managed);
-            if (argc == 3 && !nabbit_settings_set("launcher.install", utf8(path).c_str()))
+            if (argc == 3 && managed_installation().empty()
+                && !nabbit_settings_set("launcher.install", utf8(path).c_str()))
                 std::fprintf(stderr, "%s\n", tr("not_writable"));
             return managed ? wait_for_game(child) : 0;
         }
