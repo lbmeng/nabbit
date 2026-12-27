@@ -172,8 +172,9 @@ window before the cache exists. It verifies the embedded source, licenses
 and patched NSTool, downloads the pinned dependencies and builds a private
 toolchain. Offline checks repair a damaged source file, rebuild native
 targets and exercise the preparation worker with a synthetic failure.
-The test clears the cache and launches an installed fixture twice. It
-also checks that missing offline inputs fail without installing tools.
+The test clears the cache, starts an installed fixture in standalone and
+managed modes, and checks that missing offline inputs fail without
+installing tools.
 
 Use a [freshly packaged file](releasing.md#local-packaging) for local tests.
 To run offline, append `--import-cache` and the path to a complete
@@ -186,6 +187,30 @@ python -B tests/test_single_launcher.py build/dist/NabbitLauncher-windows-x86_64
 ```sh
 xvfb-run -a python3 -B tests/test_single_launcher.py build/dist/NabbitLauncher-linux-x86_64
 ```
+
+`launcher-headless` runs the manifest arguments against a synthetic worker
+and checks package and folder inputs, cancellation, failure and a moved
+installation. `launcher-preparation` covers cancellation at completion
+and checks that damaged output still fails verification. If the test
+volume has less than 16 or 24 GiB free, the test driver supplies the
+required capacity to the same preparation code. The launcher itself
+always checks the disk. The tests exercise insufficient space separately.
+
+`launcher-cache-upgrade` tests offline reuse of an older index, interrupted
+setup and rejection of damaged tools. `launcher-release` checks startup
+and rollback after moving both older absolute records and new relative
+ones.
+
+Each runtime job also runs [the integration package test](../tests/test_recomplauncher.py).
+It unpacks the ZIP or AppImage into a path with spaces and non-ASCII
+characters, checks the executable against the standalone download and
+launches a synthetic game with the manifest's arguments. Linux validates
+the manifest against the pinned SDK schema. See the
+[wrapper test commands](releasing.md#recomplauncher-packages).
+For a client check, follow
+[local RecompLauncher setup](launcher.md#recomplauncher) and test
+preparation, cancellation, retry, offline play and a library move with
+your own inputs.
 
 The [publishing job](releasing.md) waits for all four checks. On both
 platforms `launcher-publication` simulates GitHub responses to test tag

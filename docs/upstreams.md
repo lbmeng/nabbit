@@ -114,6 +114,15 @@ These downloads are separate from the sources and NSTool embedded in
 the executable. The cache retains the archives and installed licenses.
 Check each component's terms before redistributing cached files.
 
+### RecompLauncher archives
+
+The [RecompLauncher package builder](../tools/build_recomplauncher.py)
+checks the SHA-256 of the x86-64 [AppImage type 2 runtime, release
+20251108](https://github.com/AppImage/type2-runtime/releases/tag/20251108).
+The Linux AppImage includes the [runtime license and dependency
+notices](../third_party/appimage/LICENSE.txt) as `AppImage-LICENSE.txt`.
+The Windows ZIP needs no additional runtime.
+
 ## Import backend
 
 [NSTool v1.9.2](https://github.com/jakcron/nstool/releases/tag/v1.9.2) runs as

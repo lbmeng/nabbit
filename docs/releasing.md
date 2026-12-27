@@ -1,7 +1,13 @@
 # Publishing Nabbit Launcher
 
-A GitHub release contains `NabbitLauncher-windows-x86_64.exe`, `NabbitLauncher-linux-x86_64`
-and `SHA256SUMS`. Each executable carries a ZIP payload with the tracked
+Each GitHub release ships four downloads and one `SHA256SUMS` file.
+
+| Platform | Standalone | RecompLauncher |
+| --- | --- | --- |
+| Windows x64 | `NabbitLauncher-windows-x86_64.exe` | `NabbitLauncher-windows-x86_64.zip` |
+| Linux x86-64 | `NabbitLauncher-linux-x86_64` | `NabbitLauncher-linux-x86_64.AppImage` |
+
+Each standalone executable carries a ZIP payload with the tracked
 build sources, preparation scripts, patched NSTool, user guides,
 third-party notices and a manifest. The footer records the payload
 length and a SHA-256 digest covering the executable and payload.
@@ -12,7 +18,9 @@ The first preparation downloads the interpreter, build tools and SDK
 inputs from the [pinned upstream locations](../tools/launcher_dependencies.json).
 Later runs verify the local cache and reuse compatible tools. See
 [offline setup](launcher.md#build-tools-and-offline-use) to use an
-existing set of downloads.
+existing set of downloads. The RecompLauncher packages use this same
+on-demand tool cache and contain the corresponding standalone executable
+unchanged.
 
 ## Stable
 
@@ -155,6 +163,62 @@ Review the toolchain, SDK and installer before adding a mapping. Older
 recipes used different Python package paths or hashed all of `cmake/` and
 `tools/`. Account for both LF and CRLF checkouts.
 
+## RecompLauncher packages
+
+Start with the [standalone download](#local-packaging) from this checkout.
+Build the [ROM-free runtime](building.md#runtime-checks) in `build/runtime`
+on the same platform for the `nabbit-launcher-fixture` test program.
+
+The [source profile](../recomplauncher.json) omits the optional `repo`
+field. Packaging fills it with `GITHUB_REPOSITORY` in GitHub Actions or
+the owner and name from the local GitHub `origin` remote. After a rename,
+update your local remote. For a mirror or a checkout without a GitHub
+remote, set `GITHUB_REPOSITORY` to `owner/name` before building and keep
+it set while packaging and testing.
+
+The game, launcher and Linux desktop entry use `io.github.<owner>.Nabbit`.
+Renaming the repository leaves this ID unchanged. After a transfer to
+another owner, reconfigure and rebuild the launcher before packaging.
+Players build the game from the embedded profile, so their own Git
+settings cannot change the desktop ID.
+
+The executable's source snapshot, the ZIP and the AppImage carry the
+same generated profile. Package the Windows build with the profile at
+the root of the ZIP, then test the extracted files.
+
+```powershell
+python -B tools/build_recomplauncher.py build/dist/NabbitLauncher-windows-x86_64.exe
+if ($LASTEXITCODE) { throw "Cannot build the ZIP" }
+python -B tests/test_recomplauncher.py build/dist/NabbitLauncher-windows-x86_64.exe `
+  build/runtime/nabbit-launcher-fixture.exe
+```
+
+On Linux install `squashfs-tools`. The builder downloads and verifies the
+pinned type 2 runtime. To build offline, append `--runtime PATH` pointing
+to a local copy of the same `runtime-x86_64`. The profile lives at the
+AppDir root beside `AppRun`, a relative link to `usr/bin/NabbitLauncher`.
+RecompLauncher can run this directory without FUSE. The build targets
+Ubuntu 26.04 x86-64 with glibc 2.43. The AppImage uses the same system
+libraries and tool prerequisites as the Linux executable.
+
+```sh
+python3 -B tools/build_recomplauncher.py build/dist/NabbitLauncher-linux-x86_64
+xvfb-run -a python3 -B tests/test_recomplauncher.py build/dist/NabbitLauncher-linux-x86_64 \
+  build/runtime/nabbit-launcher-fixture
+```
+
+CI passes `--schema PATH` to the Linux test to check the upstream
+[format 1 schema](https://github.com/elripalda/RecompLauncher/blob/a154eeb2b63135ba6d09753008876a1250791f7d/docs/recomplauncher.schema.json).
+When updating that revision, review the format changes and update the
+download digest in the workflow. The profile declares `start.opens` as
+`game`. The older 0.95.0-beta.2 schema predates this field.
+
+Publishing these assets does not add the project to the public catalog.
+Before [submitting a listing](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#get-listed),
+check source visibility, stable release availability and acceptance of
+the on-demand build tool downloads. The catalog handles prereleases
+through a separate beta channel.
+
 ## Offline directory bundles
 
 Use this format when an offline installation must include the compiler,
@@ -253,8 +317,10 @@ Earlier glibc releases and other distributions have not been validated.
 
 The [workflow](../.github/workflows/build.yml) packages each platform
 in its runtime job and exercises cold setup and offline reuse on a
-relocated copy. Only release builds transfer the two executables to the
-publishing job. The temporary Actions artifacts expire after one day.
+relocated copy. It then extracts the matching RecompLauncher package
+and checks managed startup. Only release builds transfer the two
+platform artifacts to the publishing job. Each artifact holds the
+standalone program and its wrapper. They expire after one day.
 
 The embedded `bundle.json` keeps the short commit in `version` and the full
 commit in `revision`. Published packages also include `channel` (`stable` or
@@ -265,8 +331,9 @@ using `--allow-dirty` cannot carry a release label.
 
 Only the publishing job requests `contents: write`. It checks the payloads
 and their inventories without executing either binary, compares both
-manifests with the triggering commit, computes the two SHA-256
-digests and uploads all three assets to a draft. It compares the
+manifests with the triggering commit, and verifies all four file
+digests against the read-only jobs' outputs. It uploads the four
+downloads and `SHA256SUMS` to a draft. It compares the
 uploaded names, sizes and digests with the local files before making
 the release visible.
 

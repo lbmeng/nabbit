@@ -74,7 +74,8 @@ sudo apt-get install --no-install-recommends \
   libclang-rt-21-dev lld-21 pkg-config libsdl3-dev libshaderc-dev libvulkan-dev \
   libpango1.0-dev libglib2.0-dev libcairo2-dev libharfbuzz-dev \
   mesa-vulkan-drivers fonts-noto-cjk xdg-utils patchelf desktop-file-utils \
-  libcurl4-openssl-dev libjitterentropy3-dev libzstd-dev zlib1g-dev
+  libcurl4-openssl-dev libjitterentropy3-dev libzstd-dev zlib1g-dev \
+  curl squashfs-tools python3-jsonschema
 
 python3 -m venv .venv
 . .venv/bin/activate
