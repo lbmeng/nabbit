@@ -23,7 +23,15 @@ from setup_launcher import (
     unpack_source,
     unpack_zip,
 )
-from build_single_launcher import build_payload, inspect_launcher, pack, runtime_files, runtime_key
+from build_recomplauncher import build as build_recomplauncher
+from build_single_launcher import (
+    NAMES,
+    build_payload,
+    inspect_launcher,
+    pack,
+    runtime_files,
+    runtime_key,
+)
 from nabbit_tools.identity import PROFILE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +58,7 @@ class PayloadTests(unittest.TestCase):
                 "cmake/Launcher.cmake",
                 "cmake/LauncherCore.cmake",
                 "tools/publish_launcher.py",
+                "tools/build_recomplauncher.py",
                 "tools/prepare_game.py",
                 "tools/nabbit_tools/bundle_build.py",
             ):
@@ -88,6 +97,25 @@ class PayloadTests(unittest.TestCase):
         (checkout / PROFILE).write_text(json.dumps(profile) + "\n", encoding="utf-8")
         with patch("nabbit_tools.bundle_build.source_files", return_value=paths + [Path(PROFILE)]):
             return build_payload(checkout, "windows", identity, b"license", b"MZbackend")
+
+    def test_profile_tracks_the_build_and_rejects_a_different_checkout(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict(os.environ, GITHUB_REPOSITORY="Example/renamed"),
+            patch("build_recomplauncher.ROOT", Path(temp)),
+        ):
+            exe = Path(temp) / NAMES["windows"]
+            payload = self.windows_payload(Path(temp))
+            exe.write_bytes(pack(b"MZbinary", payload))
+            with (
+                zipfile.ZipFile(io.BytesIO(payload)) as source,
+                zipfile.ZipFile(build_recomplauncher(exe)) as release,
+            ):
+                self.assertEqual(release.read(PROFILE), source.read("source/" + PROFILE))
+                self.assertEqual(json.loads(release.read(PROFILE))["repo"], "Example/renamed")
+            os.environ["GITHUB_REPOSITORY"] = "Example/another"
+            with self.assertRaisesRegex(PreparationError, "different RecompLauncher profiles"):
+                build_recomplauncher(exe)
 
     def test_executable_and_source_integrity(self):
         with (
