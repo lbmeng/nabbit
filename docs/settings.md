@@ -276,7 +276,8 @@ overlay. Open the screenshot or log directory from
 Nabbit stores `settings.ini` in the user directory. The Windows default
 is `%LOCALAPPDATA%\Nabbit`. Linux uses `$XDG_DATA_HOME/Nabbit` or, if
 `XDG_DATA_HOME` is unset, empty or relative, `$HOME/.local/share/Nabbit`.
-On either platform, set `NABBIT_USER_DIR` to choose another location.
+For standalone use, set `NABBIT_USER_DIR` to choose another location.
+RecompLauncher uses `recompdata/user`.
 
 Nabbit writes settings atomically. If a write fails, the current settings
 stay in effect. Game saves are separate, so restoring the default bindings

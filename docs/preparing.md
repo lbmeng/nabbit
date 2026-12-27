@@ -10,6 +10,51 @@ verified toolchain in the local cache. Run the worker from your checkout
 or [build directly with CMake](building.md#building-the-game) to try
 source edits. Both paths work without a launcher build.
 
+## Unattended preparation
+
+The [RecompLauncher profile](../recomplauncher.json) runs the packaged
+launcher with `--prepare-game`. You can also invoke it directly. On
+Windows, pipe to `Out-Host` to wait for the GUI executable and read its
+output. Use absolute paths for the installation.
+
+```powershell
+.\NabbitLauncher-windows-x86_64.exe --prepare-game `
+  --game "D:\Games\base.xci" --keys "D:\Keys\prod.keys" `
+  --update "D:\Games\update.nsp" --install "D:\Nabbit\installation" | Out-Host
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+```
+
+```sh
+./NabbitLauncher-linux-x86_64 --prepare-game \
+  --game="$HOME/Games/import" --install="$HOME/Games/Nabbit/installation"
+```
+
+`--game` accepts a base NSP or XCI with `--keys` and an optional
+`--update`, or a completed Nabbit import directory. A firmware ZIP
+or NCA directory supplied with `--firmware` requires `--keys` even for
+an existing import. Omit unused options. Both `--name value` and
+`--name=value` work. Preparing this way leaves desktop input preferences
+unchanged.
+
+The command reports UTF-8 `progress <fraction> <stage>` lines. A fraction
+of 1 means the published release passed verification. Missing or invalid
+input paths can produce `wrong-input <id> <reason>` on standard error.
+Exit status 0 indicates success, 2 an argument error (including a
+relative installation path), 130 cancellation, and 1 another failure.
+Cancellation ends when the worker activates the release. The launcher
+finishes verifying that release even if it receives a later cancellation
+request. To launch the result use `--play <installation>`.
+
+With `RECOMPLAUNCHER_DATA` set, the installation defaults to its
+`installation` subdirectory. An explicit destination must match it.
+The profile relies on this environment variable for both commands so
+the frontend can translate the directory when running through Wine.
+Package inspection and `--help` work without a valid data directory.
+`--play` waits for the game and returns its exit code in this mode or
+when `RECOMPLAUNCHER=1`. A standalone `--play` returns after startup.
+See the [managed layout](launcher.md#recomplauncher) for cache and save
+locations. Use `--prepare-cache` to install tools alone.
+
 ## Direct worker requests
 
 Use the [development environment](building.md#prerequisites). Save one

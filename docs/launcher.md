@@ -1,7 +1,7 @@
 # Nabbit Launcher
 
-Download one executable. You do not need to install Python, a compiler,
-CMake, or Nintendo firmware separately. The launcher uses SDL3
+For standalone use, download one executable. You do not need to install
+Python, a compiler, CMake, or Nintendo firmware separately. The launcher uses SDL3
 and Dear ImGui and can fall back to software rendering. Preparation and
 gameplay require a GPU and driver that support Vulkan 1.1 or later.
 
@@ -28,8 +28,57 @@ grep '  NabbitLauncher-linux-x86_64$' SHA256SUMS | sha256sum -c - &&
 
 If verification fails, discard the download. After verification you can
 move or rename the executable. Updating it leaves installed games and
-saves in place. Older ZIP and tarball releases require their entire
-extracted directory.
+saves in place. Older offline bundles require their entire extracted
+directory.
+
+## RecompLauncher
+
+The RecompLauncher downloads contain the same standalone program and a
+`recomplauncher.json` profile. Use `NabbitLauncher-windows-x86_64.zip` on
+Windows or `NabbitLauncher-linux-x86_64.AppImage` on Ubuntu 26.04 x86-64.
+Check the selected file against its entry in `SHA256SUMS`.
+
+To try a local build without a catalog listing, extract the ZIP to a
+writable folder or unpack the AppImage in a new directory.
+
+```sh
+chmod +x NabbitLauncher-linux-x86_64.AppImage
+./NabbitLauncher-linux-x86_64.AppImage --appimage-extract
+```
+
+In RecompLauncher, open **Settings → Developers**, enable **Developer
+tools**, then choose **Add a build**. Select the folder containing
+`recomplauncher.json` and the executable or `AppRun`. On Linux this is
+`squashfs-root`. Keep the whole folder. Local builds are managed manually.
+
+1. In **Easy Setup**, choose your base XCI or NSP and your own `prod.keys`.
+   You can add an update package. Alternatively, select an existing
+   Nabbit import folder containing `import.json`. An imported game needs
+   keys only when you also supply optional firmware for Mii heads.
+   NUP, NSZ and XCZ files are unsupported.
+2. Start setup. Nabbit downloads and verifies missing tools, builds
+   the game and prepares graphics. Allow the same disk space and
+   network access as for standalone preparation below. Canceling before
+   activation leaves the old release selected. If the frontend stops
+   setup abruptly, retry to clean up and resume.
+3. Choose **Play**. Nabbit starts the installed game and waits for
+   it to close so RecompLauncher can track the session. Updates can
+   request another preparation. Keep your original inputs for rebuilds.
+
+RecompLauncher supplies `RECOMPLAUNCHER_DATA`, normally the game's
+`recompdata` directory. Nabbit uses these locations inside it.
+
+| Directory | Contents |
+| --- | --- |
+| `user/` | Settings, profiles, saves, backups, screenshots and game logs |
+| `cache/launcher-v1/` | Verified downloads, sources and build tools |
+| `installation/` | Prepared builds, graphics cache and setup logs |
+
+These paths take precedence over standalone directory overrides.
+Moving the whole library folder keeps the installed releases together.
+Keep a backup of `user/` before removing a managed installation. Nabbit
+does not automatically copy existing standalone data. The profile
+does not enable RecompLauncher cloud saves or settings editing.
 
 ## Starting the launcher
 
@@ -74,7 +123,8 @@ launcher.
 ./NabbitLauncher-linux-x86_64 --play "/home/player/Games/Nabbit"
 ```
 
-Omit the path to use the remembered installation. The launcher verifies the release
+Omit the path to use the remembered installation. After moving an installation,
+choose the new location once. The launcher verifies the release
 before starting it. Opening the window, launching an installed game,
 managing saves, exporting diagnostics and rolling back all run natively.
 These operations work offline with an empty tool cache.
@@ -132,9 +182,9 @@ same user directory.
 | Windows | `%LOCALAPPDATA%\Nabbit` |
 | Linux | `$XDG_DATA_HOME/Nabbit` or `$HOME/.local/share/Nabbit` if `XDG_DATA_HOME` is unset, empty or relative |
 
-Set `NABBIT_USER_DIR` to specify the user directory directly. Nabbit
-does not migrate older directories automatically. Close both
-programs before copying any data.
+For standalone use, set `NABBIT_USER_DIR` to specify the user directory
+directly. Nabbit does not migrate older directories automatically. Close
+both programs before copying any data.
 
 Preparation logs are in `logs` under the installation directory. Game
 logs are in `logs` under the user directory.

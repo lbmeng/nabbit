@@ -61,8 +61,9 @@ from a different source or game version can still be incompatible.
 
 On Windows, the default user directory is `%LOCALAPPDATA%\Nabbit`.
 On Linux, it is `$XDG_DATA_HOME/Nabbit`. If `XDG_DATA_HOME` is unset,
-empty or relative, Nabbit uses `$HOME/.local/share/Nabbit`. On either platform,
-set `NABBIT_USER_DIR` to the full path of a different directory. Nabbit
+empty or relative, Nabbit uses `$HOME/.local/share/Nabbit`. For standalone use,
+set `NABBIT_USER_DIR` to the full path of a different directory.
+RecompLauncher uses `recompdata/user`. Nabbit
 does not migrate older directories automatically.
 
 The buttons for opening the save and backup directories take you to the

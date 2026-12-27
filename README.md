@@ -32,6 +32,10 @@ Download the standalone executable for your platform and
 See the [launcher guide](docs/launcher.md) for updates, recovery and
 [offline setup](docs/launcher.md#build-tools-and-offline-use).
 
+For [RecompLauncher](docs/launcher.md#recomplauncher), download the Windows
+ZIP or Linux AppImage. **Easy Setup** prepares the game without opening
+another launcher window. **Play** starts the installed game.
+
 ## Controls and language
 
 Press **Q + E** at the title. Move with **WASD** or the arrow keys,
@@ -58,7 +62,9 @@ on the next launch.
 | Windows | `%LOCALAPPDATA%\Nabbit` |
 | Linux | `$XDG_DATA_HOME/Nabbit`, or `$HOME/.local/share/Nabbit` if the variable is unset, empty or relative |
 
-An explicit `NABBIT_USER_DIR` overrides the whole path on both platforms.
+For a standalone installation, `NABBIT_USER_DIR` overrides the whole path.
+RecompLauncher keeps its own player data in `recompdata/user` in the
+game's library folder.
 The launcher and game share `settings.ini`, `save/`, `backups/`, `screenshots/`
 and `logs/` there. The launcher initially suggests `installation/` under
 this directory. The game retains `logs/nabbit.log` and four previous runs
