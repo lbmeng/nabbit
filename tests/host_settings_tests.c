@@ -1,4 +1,5 @@
 #include "host_error.h"
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,7 @@
 #include "host_files.h"
 #include "settings.h"
 #ifndef _WIN32
+#include <pthread.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -18,6 +20,60 @@
             exit(1);                                                                          \
         }                                                                                     \
     } while (0)
+
+typedef struct {
+    const HostChar *path;
+    atomic_bool finished;
+} Writer;
+
+#ifdef _WIN32
+static DWORD WINAPI waiting_writer(void *arg)
+{
+#else
+static void *waiting_writer(void *arg)
+{
+#endif
+    Writer *writer = arg;
+    HostFile file = host_lock_file(writer->path, true);
+    CHECK(file != HOST_INVALID_FILE);
+    host_close_file(file);
+    atomic_store(&writer->finished, true);
+    return 0;
+}
+
+static void check_writer_handoff(const HostChar *path)
+{
+    Writer writer = {.path = path, .finished = false};
+    HostFile owner = host_lock_file(path, true);
+    CHECK(owner != HOST_INVALID_FILE);
+    CHECK(host_lock_file(path, false) == HOST_INVALID_FILE);
+#ifdef _WIN32
+    HANDLE thread = CreateThread(NULL, 0, waiting_writer, &writer, 0, NULL);
+    CHECK(thread != NULL);
+#else
+    pthread_t thread;
+    CHECK(!pthread_create(&thread, NULL, waiting_writer, &writer));
+#endif
+    // Model a slow flush followed immediately by the next update
+    for (unsigned i = 0; i < 150 && !atomic_load(&writer.finished); ++i) {
+#ifdef _WIN32
+        Sleep(40);
+#else
+        usleep(40000);
+#endif
+        host_close_file(owner);
+        owner = host_lock_file(path, true);
+        CHECK(owner != HOST_INVALID_FILE);
+    }
+    CHECK(atomic_load(&writer.finished));
+    host_close_file(owner);
+#ifdef _WIN32
+    CHECK(WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0);
+    CloseHandle(thread);
+#else
+    CHECK(!pthread_join(thread, NULL));
+#endif
+}
 
 int main(int argc, char **argv)
 {
@@ -75,12 +131,13 @@ int main(int argc, char **argv)
         file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL, NULL);
         CHECK(file != INVALID_HANDLE_VALUE);
+        CHECK(host_lock_file(path, false) == INVALID_HANDLE_VALUE);
+        CHECK(host_error_code() == ERROR_SHARING_VIOLATION);
         ULONGLONG start = GetTickCount64();
         CHECK(!nabbit_settings_set(argv[2], argv[3]));
         CHECK(host_error_code() == ERROR_LOCK_VIOLATION);
         CHECK(GetTickCount64() - start >= 5000);
         CloseHandle(file);
-        CHECK(nabbit_settings_set_default(argv[2], argv[3]));
 #else
         char path[4096];
         snprintf(path, sizeof path, "%s/settings.lock", getenv("NABBIT_USER_DIR"));
@@ -94,7 +151,25 @@ int main(int argc, char **argv)
         CHECK(end.tv_sec - start.tv_sec > 5
               || (end.tv_sec - start.tv_sec == 5 && end.tv_nsec >= start.tv_nsec));
         close(fd);
+
+        // A timeout must leave the same wait file available for the next writer
+        char queue[4096];
+        snprintf(queue, sizeof queue, "%s/settings.lock.wait", getenv("NABBIT_USER_DIR"));
+        struct stat before, after;
+        CHECK(!stat(queue, &before) && S_ISREG(before.st_mode));
+        int gate = host_lock_file(queue, false);
+        CHECK(gate >= 0);
+        // A nonblocking caller must still be able to take the free main lock
+        fd = host_lock_file(path, false);
+        CHECK(fd >= 0);
+        close(fd);
+        close(gate);
+#endif
         CHECK(nabbit_settings_set_default(argv[2], argv[3]));
+        check_writer_handoff(path);
+#ifndef _WIN32
+        CHECK(!stat(queue, &after) && before.st_dev == after.st_dev
+              && before.st_ino == after.st_ino);
 #endif
     } else if (!strcmp(argv[1], "default")) {
         CHECK(nabbit_settings_set_default(argv[2], argv[3]));

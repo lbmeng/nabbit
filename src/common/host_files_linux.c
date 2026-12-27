@@ -68,41 +68,63 @@ bool host_make_dirs(const char *path)
     }
 }
 
-static bool lock_exclusive(int fd, bool wait)
-{
-    struct timespec deadline;
-    if (wait) {
-        if (clock_gettime(CLOCK_MONOTONIC, &deadline))
-            return false;
-        deadline.tv_sec += 5;
-    }
-    while (flock(fd, LOCK_EX | LOCK_NB)) {
-        if (errno == EINTR)
-            continue;
-        if (!wait || errno != EWOULDBLOCK)
-            return false;
-        usleep(10000);
-        struct timespec now;
-        if (clock_gettime(CLOCK_MONOTONIC, &now))
-            return false;
-        if (now.tv_sec > deadline.tv_sec
-            || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec)) {
-            errno = EWOULDBLOCK;
-            return false;
-        }
-    }
-    return true;
-}
-
-int host_lock_file(const char *path, bool wait)
+static int open_lock(const char *path, const struct timespec *deadline)
 {
     int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0 || lock_exclusive(fd, wait))
-        return fd;
+    if (fd < 0)
+        return -1;
+    for (;;) {
+        if (deadline) {
+            struct timespec now;
+            if (clock_gettime(CLOCK_MONOTONIC, &now))
+                break;
+            if (now.tv_sec > deadline->tv_sec
+                || (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec)) {
+                errno = EWOULDBLOCK;
+                break;
+            }
+        }
+        if (!flock(fd, LOCK_EX | LOCK_NB))
+            return fd;
+        if (errno == EINTR)
+            continue;
+        if (!deadline || errno != EWOULDBLOCK)
+            break;
+        usleep(HOST_LOCK_POLL_MS * 1000);
+    }
     int error = errno;
     close(fd);
     errno = error;
     return -1;
+}
+
+int host_lock_file(const char *path, bool wait)
+{
+    if (!wait)
+        return open_lock(path, NULL);
+
+    char queue[PATH_MAX];
+    int n = snprintf(queue, sizeof queue, "%s.wait", path);
+    if (n < 0 || (size_t)n >= sizeof queue) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline))
+        return -1;
+    deadline.tv_sec += HOST_LOCK_TIMEOUT_SECONDS;
+
+    // Only one waiter polls the original lock while the current writer flushes
+    int gate = open_lock(queue, &deadline);
+    if (gate < 0)
+        return -1;
+    int file = open_lock(path, &deadline);
+    int error = errno;
+    // Keep the sidecar inode stable for writers that already opened it
+    close(gate);
+    if (file < 0)
+        errno = error;
+    return file;
 }
 
 static bool write_all(int fd, const void *data, size_t size)

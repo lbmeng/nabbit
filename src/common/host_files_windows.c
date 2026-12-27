@@ -6,6 +6,8 @@
 #include "host_error.h"
 #include "host_files.h"
 
+enum { LOCK_TIMEOUT_MS = HOST_LOCK_TIMEOUT_SECONDS * 1000 };
+
 bool host_user_root(wchar_t *path, size_t capacity)
 {
     wchar_t base[HOST_PATH_CAP];
@@ -77,21 +79,52 @@ void host_close_file(HANDLE file)
     CloseHandle(file);
 }
 
+static HANDLE open_lock(const wchar_t *path)
+{
+    return CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+}
+
 HANDLE host_lock_file(const wchar_t *path, bool wait)
 {
-    HANDLE lock;
-    ULONGLONG start = GetTickCount64();
-    do {
-        lock = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
-                           FILE_ATTRIBUTE_NORMAL, NULL);
-        if (lock != INVALID_HANDLE_VALUE || !wait)
-            return lock;
-        if (host_error_code() != ERROR_SHARING_VIOLATION)
-            return INVALID_HANDLE_VALUE;
-        Sleep(10);
-    } while (GetTickCount64() - start < 5000);
-    SetLastError(ERROR_LOCK_VIOLATION);
-    return INVALID_HANDLE_VALUE;
+    if (!wait)
+        return open_lock(path);
+
+    // Only one waiting writer should compete with the current owner for the next open
+    uint64_t id = UINT64_C(14695981039346656037);
+    for (const wchar_t *p = path; *p; ++p)
+        id = (id ^ *p) * UINT64_C(1099511628211);
+    wchar_t name[64];
+    swprintf(name, 64, L"Local\\NabbitWriter-%016llx", (unsigned long long)id);
+    HANDLE queue = CreateMutexW(NULL, FALSE, name);
+    if (!queue)
+        return INVALID_HANDLE_VALUE;
+
+    ULONGLONG deadline = GetTickCount64() + LOCK_TIMEOUT_MS;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    DWORD status = WaitForSingleObject(queue, LOCK_TIMEOUT_MS);
+    DWORD error = ERROR_LOCK_VIOLATION;
+    if (status == WAIT_OBJECT_0 || status == WAIT_ABANDONED) {
+        // The exclusive file handle remains the lock across versions and path aliases
+        while (GetTickCount64() < deadline) {
+            file = open_lock(path);
+            if (file != INVALID_HANDLE_VALUE)
+                break;
+            DWORD cause = GetLastError();
+            if (cause != ERROR_SHARING_VIOLATION) {
+                error = cause;
+                break;
+            }
+            Sleep(HOST_LOCK_POLL_MS);
+        }
+        ReleaseMutex(queue);
+    } else if (status == WAIT_FAILED) {
+        error = GetLastError();
+    }
+    CloseHandle(queue);
+    if (file == INVALID_HANDLE_VALUE)
+        SetLastError(error);
+    return file;
 }
 
 bool host_child_path(wchar_t *out, size_t capacity, const wchar_t *parent, const wchar_t *name)
