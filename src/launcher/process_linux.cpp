@@ -107,7 +107,7 @@ Child::Child(const Command &cmd, bool supervised) : state(std::make_unique<State
     }
 
     // No allocations or library locks in the child of a multithreaded GUI.
-    // Only supervised workers die with their owner, never a launched game.
+    // Workers and frontend-managed games must die with their owner
     auto parent = getpid();
     auto directory = cmd.directory.c_str();
     auto program = cmd.program.c_str();

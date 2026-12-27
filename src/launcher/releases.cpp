@@ -214,7 +214,7 @@ Json installed_release(const Path &workspace, bool verify, const Check &check)
     return record;
 }
 
-Child start_game(const Path &workspace, const Path &user, const Check &check)
+Child start_game(const Path &workspace, const Path &user, const Check &check, bool supervised)
 {
     Lock lock(workspace / "prepare.lock", "installation_busy");
     recover_activation(workspace);
@@ -224,7 +224,8 @@ Child start_game(const Path &workspace, const Path &user, const Check &check)
     return Child({path_of(record["directory"].get<std::string>()) / game_file,
                   {},
                   workspace / "runtime",
-                  user});
+                  user},
+                 supervised);
 }
 
 static Path find_catalog(const Path &directory, const std::string &hash, const Check &check)

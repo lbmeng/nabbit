@@ -27,8 +27,8 @@ struct Command {
     Path user;
 };
 
-// Games outlive the launcher. Preparation commands own a pipe and a
-// process group or Windows job which must be closed even on parse errors.
+// Standalone games outlive the launcher. Supervised commands own a pipe
+// and a process group or Windows job, including games run by a frontend.
 class Child {
 public:
     explicit Child(const Command &command, bool supervised = false);

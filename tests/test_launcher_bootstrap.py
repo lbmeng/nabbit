@@ -107,6 +107,17 @@ def check_direct_play(binary, fixture, home, environment, libraries=None):
             b"game.language=zh-Hant" in settings.read_bytes()
             and b"future.key=kept" in settings.read_bytes()
         )
+    hold = runtime / "hold"
+    hold.touch()
+    with subprocess.Popen(
+        [binary, "--play"], cwd=home, env=dict(env, RECOMPLAUNCHER="1")
+    ) as managed:
+        try:
+            event = wait_for_start(marker, time.monotonic() + 15)
+            assert Path(event["user"]) == user and managed.poll() is None
+        finally:
+            hold.unlink()
+        assert managed.wait(timeout=15) == 23
     (directory / "generated/main.bin").write_bytes(b"corrupt")
     run("--play", success=False)
     assert not marker.exists()

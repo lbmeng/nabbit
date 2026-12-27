@@ -5,7 +5,10 @@
 #include "host_locale.h"
 
 #include <SDL3/SDL_main.h>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <thread>
 #ifndef _WIN32
 #include <sys/stat.h>
 extern "C" {
@@ -14,6 +17,25 @@ extern "C" {
 #endif
 
 using namespace launcher;
+
+static int wait_for_game(Child &child)
+{
+    // Keep the frontend's process alive for play time, stopping and save sync
+    char bytes[8192];
+    for (;;) {
+        auto code = child.poll();
+        while (auto n = child.read(bytes, sizeof bytes))
+            std::fwrite(bytes, 1, n, stderr);
+        if (code) {
+#ifndef _WIN32
+            if (*code < 0)
+                return 128 - *code;
+#endif
+            return *code;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+}
 
 int main(int argc, char **argv)
 {
@@ -94,10 +116,12 @@ int main(int argc, char **argv)
                                     {argv + 2, static_cast<size_t>(argc - 2)});
         if (command == "--play" && argc <= 3) {
             auto path = installation(argc == 3 ? argv[2] : Inputs::load(user).install);
-            auto child = start_game(path, user);
+            const char *frontend = std::getenv("RECOMPLAUNCHER");
+            bool managed = frontend && std::string_view(frontend) == "1";
+            auto child = start_game(path, user, {}, managed);
             if (argc == 3 && !nabbit_settings_set("launcher.install", utf8(path).c_str()))
                 std::fprintf(stderr, "%s\n", tr("not_writable"));
-            return 0;
+            return managed ? wait_for_game(child) : 0;
         }
         bool probe = argc == 2 && command == "--check-window";
         if (argc != 1 && !probe)
