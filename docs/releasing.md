@@ -56,8 +56,9 @@ gh release download --dir build/latest --pattern 'NabbitLauncher-windows-x86_64.
 
 Every push to `main`, including a merged pull request, builds the tip
 of that push. A push with several commits produces one nightly after
-all checks pass. Pull requests, other branches and manual workflow
-runs only run checks.
+all checks pass. Pull requests and manual workflow runs only
+trigger checks. Other branches rely on the `pull_request` event so that
+each update to an open pull request runs CI once.
 
 A tag such as `nightly-20260101-0123456789ab` uses the UTC commit date
 and the first 12 hexadecimal digits of the tested commit. This keeps
