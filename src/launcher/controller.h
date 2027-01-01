@@ -114,6 +114,7 @@ private:
     Work action = Work::idle;
     bool previous = false, closing = false;
     Path log;
+    std::optional<std::string> sdk_diagnostic;
     std::optional<Child> game;
     std::optional<std::chrono::steady_clock::time_point> refresh_due;
     std::future<Result> job;

@@ -107,6 +107,21 @@ try {
     Layout scaled(2, 1640, 1240);
     CHECK(scaled.scale == 2 && scaled.compact && scaled.width == 820);
     auto l = desktop.layout();
+    // Exercise Copy log only with SDL's private clipboard
+    if (std::string_view(SDL_GetCurrentVideoDriver()) == "dummy") {
+        app.event({{"type", "stage"}, {"stage", "build-sdk"}, {"status", "running"}});
+        app.event({{"type", "output"}, {"text", "ninja: error: build stopped\n"}});
+        app.report(format("failed_command", {{"code", "1"}}));
+        desktop.frame();
+        CHECK(app.error.find(chinese ? "编译图形开发包失败" : "graphics SDK") != std::string::npos);
+        click(desktop, l.width / 2 + 65, l.height / 2 + 86);
+        auto clipboard = SDL_GetClipboardText();
+        CHECK(clipboard && app.details == clipboard);
+        SDL_free(clipboard);
+        CHECK(!app.error.empty());
+        click(desktop, l.width / 2 + 199, l.height / 2 + 86);
+        CHECK(app.error.empty());
+    }
     if (single) {
         CHECK(Selection(Pick::downloads, app).mode == SDL_FILEDIALOG_OPENFOLDER);
         CHECK(std::string_view(tr("copy_licenses")) == (chinese ? "复制许可证" : "Copy licenses"));

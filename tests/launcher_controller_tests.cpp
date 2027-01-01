@@ -16,6 +16,41 @@ static void finish(Controller &app)
     CHECK(!app.busy());
 }
 
+static void sdk_errors(Controller &app)
+{
+    const Json start = {{"type", "stage"}, {"stage", "build-sdk"}, {"status", "running"}};
+    auto output = [&](const std::string &line) { app.event({{"type", "output"}, {"text", line}}); };
+    auto failure = format("failed_command", {{"code", "1"}});
+    app.event(start);
+    output("FAILED: shaderc/example.cpp.obj\r\n");
+    output("clang++: error: cannot open output file\r\n");
+    output("ninja: error: rebuilding failed\r\n");
+    output("subprocess.CalledProcessError: Command returned non-zero exit status 1.\r\n");
+    app.report(failure);
+    CHECK(app.error.find("graphics SDK") != std::string::npos);
+    CHECK(app.error.find(failure) != std::string::npos);
+    CHECK(app.error.find("clang++: error: cannot open output file") != std::string::npos);
+    CHECK(app.error.find("rebuilding failed") == std::string::npos);
+    CHECK(app.error.find("CalledProcessError") == std::string::npos);
+    CHECK(app.details.find("CalledProcessError") != std::string::npos);
+
+    app.event(start);
+    output("FAILED: sdl/other.obj\n");
+    app.report(failure);
+    CHECK(app.error.find("sdl/other.obj") != std::string::npos);
+    CHECK(app.error.find("clang++") == std::string::npos);
+    app.event(start);
+    output("ninja: error: " + std::string(1009, 'x') + "目录\n");
+    app.report(failure);
+    CHECK(app.error.ends_with('x') && app.details.find("目录") != std::string::npos);
+    app.event(start);
+    output("ninja: error: build stopped\n");
+    app.event({{"type", "stage"}, {"stage", "install-tools"}, {"status", "complete"}});
+    app.report(failure);
+    CHECK(app.error == failure);
+    app.error.clear();
+}
+
 int main()
 try {
     ReleaseFixture f;
@@ -73,6 +108,7 @@ try {
     }
     app.event({{"type", "output"}, {"text", "原始 {log}\n"}});
     CHECK(app.details.ends_with("原始 {log}\n"));
+    sdk_errors(app);
 
     auto first = f.publish("game1"), second = f.publish("game2");
     write_json(f.current, second);
