@@ -98,13 +98,30 @@ def managed_nightly(release):
     )
 
 
+def publication_order(release):
+    return release["published_at"], release["id"]
+
+
+def nightly_needed(revision):
+    """Check the scheduled snapshot, even if main has advanced since the trigger."""
+    latest = max((r for r in releases() if managed_nightly(r)), key=publication_order, default=None)
+    if latest is None:
+        return True
+    previous = latest["target_commitish"]
+    if previous == revision:
+        return False
+    # A rewind can change the tip without adding any commits
+    comparison = api("GET", f"compare/{previous}...{revision}?per_page=1")
+    return comparison["ahead_by"] > 0
+
+
 def prune_nightlies(current):
     # Finish pagination before deleting anything, even on a retry
     published = {r["id"]: r for r in releases() if managed_nightly(r)}
     if not managed_nightly(current):
         raise PreparationError("Cannot identify the published nightly")
     published[current["id"]] = current
-    ordered = sorted(published.values(), key=lambda r: (r["published_at"], r["id"]), reverse=True)
+    ordered = sorted(published.values(), key=publication_order, reverse=True)
     for old in ordered[NIGHTLIES_TO_KEEP:]:
         tag = old["tag_name"]
         endpoint = f"releases/{old['id']}"
@@ -229,15 +246,18 @@ def publish(directory, identity):
 
 
 def release_identity():
+    event = os.environ["GITHUB_EVENT_NAME"]
     ref = os.environ["GITHUB_REF"]
-    if os.environ["GITHUB_EVENT_NAME"] != "push":
-        raise PreparationError("Only push events can publish")
-    if ref == "refs/heads/main":
+    if event == "schedule" and ref == "refs/heads/main":
         label = "nightly"
-    elif ref.startswith("refs/tags/") and STABLE_TAG.fullmatch(ref.removeprefix("refs/tags/")):
+    elif (
+        event == "push"
+        and ref.startswith("refs/tags/")
+        and STABLE_TAG.fullmatch(ref.removeprefix("refs/tags/"))
+    ):
         label = ref.removeprefix("refs/tags/")
     else:
-        raise PreparationError("Expected main or a stable tag")
+        raise PreparationError("Expected a scheduled run on main or a stable tag push")
     identity = bundle_identity(Path(__file__).resolve().parents[1], label)
     if identity["revision"] != os.environ["GITHUB_SHA"]:
         raise PreparationError("Checkout does not match the triggering commit")
@@ -246,9 +266,16 @@ def release_identity():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("directory", type=Path, nargs="?")
+    mode.add_argument(
+        "--check-nightly", action="store_true", help="Report whether to build a nightly"
+    )
     args = parser.parse_args()
     try:
+        if args.check_nightly:
+            print("build=true" if nightly_needed(os.environ["GITHUB_SHA"]) else "build=false")
+            return
         result = publish(args.directory, release_identity())
         print(f"Published {result['html_url']}")
         if result["prerelease"]:

@@ -213,9 +213,10 @@ preparation, cancellation, retry, offline play and a library move with
 your own inputs.
 
 The [publishing job](releasing.md) waits for all four checks. On both
-platforms `launcher-publication` simulates GitHub responses to test tag
-validation, conflicting builds, failed uploads, retry behavior and
-nightly retention. It needs no network access or release credentials.
+platforms `launcher-publication` simulates GitHub responses to test the
+daily check for new commits, tag validation, conflicting builds, failed
+uploads, retries and nightly retention. It needs no network access or
+release credentials.
 
 The [directory bundle test](releasing.md#offline-directory-bundles) remains
 available for local builds with preinstalled tools.
