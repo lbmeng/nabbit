@@ -22,7 +22,7 @@ STABLE = dict(channel="stable", release="v1.2.3", revision=REVISION, version=REV
 NIGHTLY = dict(STABLE, channel="nightly", release="nightly-20240101-0123456789ab")
 
 
-class RetentionTests(unittest.TestCase):
+class NightlyTests(unittest.TestCase):
     @staticmethod
     def nightly(index):
         revision = f"{index:012x}" + "a" * 28
@@ -64,6 +64,46 @@ class RetentionTests(unittest.TestCase):
             return [{"ref": "refs/tags/" + tag, "object": target}]
         else:
             self.fail((method, path))
+
+    def check_nightly(self, revision):
+        with (
+            patch.dict(os.environ, GITHUB_SHA=revision),
+            patch("sys.argv", ["publish_launcher.py", "--check-nightly"]),
+            patch("sys.stdout", new_callable=io.StringIO) as output,
+        ):
+            publisher.main()
+        self.assertFalse(self.deleted)
+        return output.getvalue()
+
+    def test_first_nightly_ignores_drafts_stable_and_manual_releases(self):
+        self.entries = [
+            dict(self.nightly(1), draft=True),
+            dict(self.nightly(2), prerelease=False),
+            dict(self.nightly(3), author={"login": "user"}),
+        ]
+        self.assertEqual(self.check_nightly(REVISION), "build=true\n")
+
+    def test_skip_latest_published_commit_across_pages(self):
+        latest = self.entries.pop()
+        draft = dict(self.nightly(14), draft=True)
+        self.entries = [draft] * 100 + [latest, *self.entries]
+        self.assertEqual(self.check_nightly(latest["target_commitish"]), "build=false\n")
+        self.assertEqual(self.pages, [1, 2])
+
+    def test_compare_scheduled_commit_with_most_recent_publication(self):
+        latest = dict(self.nightly(1), published_at="2024-01-02T00:00:00Z")
+        self.entries[0] = latest
+        for count in (0, 1, 3):
+            with (
+                self.subTest(ahead_by=count),
+                patch.object(
+                    publisher, "api", side_effect=[self.entries, {"ahead_by": count}]
+                ) as api,
+            ):
+                self.assertEqual(publisher.nightly_needed(REVISION), count > 0)
+                api.assert_called_with(
+                    "GET", f"compare/{latest['target_commitish']}...{REVISION}?per_page=1"
+                )
 
     def test_keep_ten_by_publication_time_across_pages(self):
         latest = self.entries.pop()
@@ -303,16 +343,20 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(self.writes)
 
     @patch("nabbit_tools.bundle_build.version", return_value=REVISION + " 1704067200")
-    def test_only_stable_tag_and_main_pushes_are_allowed(self, unused):
+    def test_only_stable_tag_pushes_and_scheduled_main_runs_are_allowed(self, unused):
         with patch.dict(
             os.environ, GITHUB_EVENT_NAME="push", GITHUB_REF="refs/tags/v1.2.3", GITHUB_SHA=REVISION
         ):
             self.assertEqual(publisher.release_identity(), STABLE)
-            with patch.dict(os.environ, GITHUB_REF="refs/heads/main"):
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", GITHUB_REF="refs/heads/main"):
                 self.assertEqual(publisher.release_identity(), NIGHTLY)
             for overrides in (
+                {"GITHUB_REF": "refs/heads/main"},
+                {"GITHUB_EVENT_NAME": "schedule"},
+                {"GITHUB_EVENT_NAME": "schedule", "GITHUB_REF": "refs/heads/feature"},
                 {"GITHUB_EVENT_NAME": "pull_request"},
                 {"GITHUB_EVENT_NAME": "workflow_dispatch"},
+                {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main"},
                 {"GITHUB_REF": "refs/tags/" + NIGHTLY["release"]},
                 {"GITHUB_REF": "refs/heads/feature"},
                 {"GITHUB_REF": "refs/tags/v1.0.0-rc1"},

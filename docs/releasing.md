@@ -54,9 +54,15 @@ gh release download --dir build/latest --pattern 'NabbitLauncher-windows-x86_64.
 
 ## Nightly
 
-Every push to `main`, including a merged pull request, builds the tip
-of that push. A push with several commits produces one nightly after
-all checks pass. Pull requests and manual workflow runs only
+The [nightly workflow](../.github/workflows/nightly.yml) checks `main`
+daily at 18:17 UTC (02:17 the next day in Beijing). It compares the tip
+of `main` at the scheduled trigger with the most recent nightly published
+by GitHub Actions. If there are no new commits, it skips the builds and
+publication. Drafts, stable releases and manual prereleases do not count.
+
+For the first nightly or when there are new commits, the workflow runs
+all four checks on that commit and publishes one nightly if they pass.
+Pushes to `main` (including merges), pull requests and manual runs only
 trigger checks. Other branches rely on the `pull_request` event so that
 each update to an open pull request runs CI once.
 
@@ -330,7 +336,8 @@ commit in `revision`. Published packages also include `channel` (`stable` or
 in a clean checkout. This only labels the package. Development builds
 using `--allow-dirty` cannot carry a release label.
 
-Only the publishing job requests `contents: write`. It checks the payloads
+The nightly check and all four build jobs use `contents: read`. Only
+the publishing job runs with `contents: write`. It checks the payloads
 and their inventories without executing either binary, compares both
 manifests with the triggering commit, and verifies all four file
 digests against the read-only jobs' outputs. It uploads the four
@@ -339,7 +346,7 @@ uploaded names, sizes and digests with the local files before making
 the release visible.
 
 If an upload fails, rerun failed jobs while the artifacts are available.
-After they expire, rerun all jobs for the same push. The publisher can
+After they expire, rerun all jobs for the same commit. The publisher can
 repair its own draft for that commit. It refuses to overwrite published
 downloads or unrelated drafts. If cleanup alone fails, the new release
 is already visible. Check the tag rules before retrying the job.
