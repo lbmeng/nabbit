@@ -154,6 +154,14 @@ The **Activity** panel shows progress and recent tool output. Use
 **Copy log** to copy the visible history, **Setup Logs** to open the
 current log or log directory, and **Game Logs** to open the game log folder.
 
+If **Building the graphics SDK** fails on Windows, choose **Copy log**
+in the error dialog or the **Activity** panel before closing the launcher.
+At this point the launcher hasn't started importing the game or writing
+its setup log. Choose **Build tools → Prepare tools** to retry without
+selecting game files or keys. When reporting a failure, include the first
+`FAILED:` or `error:` line and the messages around it. Remove personal
+paths before sharing the excerpt.
+
 You can cancel preparation or close the launcher and wait for the task
 to stop. On the next attempt, Nabbit verifies and reuses completed work.
 Cancellation or failure leaves the last working version in place. Once

@@ -17,6 +17,23 @@ static std::string trim(std::string value)
     return value;
 }
 
+static void record_sdk_error(std::string &diagnostic, const std::string &line)
+{
+    // Keep Ninja's failed target until the first tool reports a specific error
+    if (!diagnostic.empty() && !diagnostic.starts_with("FAILED:"))
+        return;
+    bool error = line.find("error:") != line.npos || line.starts_with("CMake Error")
+                 || line.starts_with("LLVM ERROR:") || line.starts_with("CreateProcess failed");
+    bool target = diagnostic.empty() && line.starts_with("FAILED:");
+    if (!error && !target)
+        return;
+    // Leave long commands in the activity log and keep the dialog readable
+    size_t length = std::min<size_t>(line.size(), 1024);
+    while (length && length < line.size() && (line[length] & 0xc0) == 0x80)
+        --length;
+    diagnostic = trim(line.substr(0, length));
+}
+
 static const char *operation(Work action)
 {
     if (action == Work::tools || action == Work::verify_tools || action == Work::clear_tools)
@@ -147,7 +164,12 @@ void Controller::append(std::string_view content)
 void Controller::report(const std::string &message)
 {
     error = message;
-    append(message + "\n");
+    if (sdk_diagnostic && !busy()) {
+        error = format("sdk_failed", {{"error", message}});
+        if (!sdk_diagnostic->empty())
+            error += "\n\n" + *sdk_diagnostic;
+    }
+    append(error + "\n");
 }
 
 void Controller::event(const Json &value)
@@ -155,9 +177,12 @@ void Controller::event(const Json &value)
     auto kind = value.value("type", "");
     if (kind == "stage") {
         auto state = value.value("status", "");
+        auto stage = value.value("stage", tr("preparation"));
+        sdk_diagnostic.reset();
+        if (stage == "build-sdk" && state == "running")
+            sdk_diagnostic.emplace();
         status = format("stage_status",
-                        {{"stage", label("stage", value.value("stage", tr("preparation")))},
-                         {"status", label("status", state)}});
+                        {{"stage", label("stage", stage)}, {"status", label("status", state)}});
         append(status + "\n");
         progress = state == "running" ? 0 : 1;
     } else if (kind == "progress") {
@@ -170,9 +195,12 @@ void Controller::event(const Json &value)
                              {"completed", number(count)},
                              {"total", number(total)}});
         }
-    } else if (kind == "output")
-        append(value.value("text", ""));
-    else if (kind == "error")
+    } else if (kind == "output") {
+        auto text = value.value("text", "");
+        append(text);
+        if (sdk_diagnostic)
+            record_sdk_error(*sdk_diagnostic, text);
+    } else if (kind == "error")
         append(value.value("message", tr("preparation_failed")) + "\n");
     else if (kind == "log")
         log = path_of(value.at("path").get<std::string>());
@@ -320,6 +348,7 @@ void Controller::finish()
             save_note = tr("save_error");
         report(ex.what());
     }
+    sdk_diagnostic.reset();
     append(status + "\n");
 }
 

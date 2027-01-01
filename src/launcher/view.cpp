@@ -700,6 +700,8 @@ void View::modal(const Layout &layout)
         bool cancel = escape && !app.busy() && !choosing();
         if (notices && button("copy_licenses", w - 280, h - 57, 118, 36, Tone::quiet))
             SDL_SetClipboardText(prompt.c_str());
+        if (popup == Popup::error && button("copy", w - 280, h - 57, 118, 36, Tone::quiet))
+            SDL_SetClipboardText(app.details.c_str());
         if (!notices && popup != Popup::error
             && button("cancel", w - 280, h - 57, 118, 36, Tone::quiet))
             cancel = true;
