@@ -6,12 +6,24 @@
 // Vibration mixing adapted from MHGURecomp runtime/services/misc.c and hle/input.c
 // Copyright (c) 2026 Rokk; MIT license: third_party/mhgu/LICENSE
 enum { HID_SIZE = 0x40000, NPAD_OFFSET = 0x9a00, NPAD_STRIDE = 0x5000, PAD_RING = 0x350 };
+enum { NPAD_COUNT = 10 };
+
+// Host player slots stay fixed while the game can exchange their Npad IDs
+typedef struct {
+    unsigned npad;
+    bool attached;
+    uint64_t buttons;
+    int32_t sticks[4];
+} PlayerInput;
+
 static KSharedMem *shared_memory;
 static uint32_t shared_handle, mapped_address, supported_styles = 0x1f;
-static uint32_t style_handles[10];
-static KEvent *style_events[10];
+static uint32_t style_handles[NPAD_COUNT];
+static KEvent *style_events[NPAD_COUNT];
 static bool active, motion_active, fusion_enabled;
-static uint32_t supported_players = 1, connected_players = 1;
+static uint32_t supported_players = 1;
+static PlayerInput players[NABBIT_LOCAL_PLAYERS] = {
+    {.npad = 0, .attached = true}, {.npad = 1}, {.npad = 2}, {.npad = 3}};
 static uint64_t samples[NABBIT_LOCAL_PLAYERS], motion_samples[NABBIT_LOCAL_PLAYERS], hold_type,
     handheld_mode;
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -29,12 +41,20 @@ uint32_t nabbit_input_rumble_player(unsigned player)
     return player < NABBIT_LOCAL_PLAYERS ? __atomic_load_n(&rumble[player], __ATOMIC_RELAXED) : 0;
 }
 
+static bool available(const PlayerInput *input)
+{
+    return input->attached && (supported_styles & 1) && (supported_players & (1u << input->npad));
+}
+
 uint32_t nabbit_input_available_players(void)
 {
+    uint32_t mask = 0;
     pthread_mutex_lock(&input_lock);
-    uint32_t players = supported_styles & 1 ? supported_players & connected_players : 0;
+    for (unsigned i = 0; i < NABBIT_LOCAL_PLAYERS; ++i)
+        if (available(&players[i]))
+            mask |= 1u << players[i].npad;
     pthread_mutex_unlock(&input_lock);
-    return players;
+    return mask;
 }
 
 static int vibration_index(uint32_t handle)
@@ -54,10 +74,10 @@ static float amplitude(float value)
 static void publish_rumble(void)
 {
     for (unsigned player = 0; player < NABBIT_LOCAL_PLAYERS; ++player) {
+        const PlayerInput *input = &players[player];
         uint32_t strength = 0;
-        float (*value)[4] = vibration[player];
-        if (active && (supported_players & connected_players & (1u << player))
-            && (supported_styles & 1) && vibration_permitted) {
+        if (active && available(input) && vibration_permitted) {
+            float (*value)[4] = vibration[input->npad];
             float low = value[0][0] > value[1][0] ? value[0][0] : value[1][0];
             float high = value[0][2] > value[1][2] ? value[0][2] : value[1][2];
             strength = (uint32_t)(low * 65535.0f) << 16 | (uint32_t)(high * 65535.0f);
@@ -125,59 +145,72 @@ void nabbit_input_update(uint64_t buttons, const int32_t sticks[4])
     nabbit_input_update_player(0, true, buttons, sticks);
 }
 
-void nabbit_input_update_player(unsigned player, bool attached, uint64_t buttons,
-                                const int32_t sticks[4])
+static KEvent *publish_input(const PlayerInput *input)
 {
-    if (player >= NABBIT_LOCAL_PLAYERS)
-        return;
-    KEvent *changed = NULL;
+    unsigned id = input->npad;
+    if (!input->attached)
+        for (unsigned i = 0; i < 2; ++i)
+            vibration[id][i][0] = vibration[id][i][2] = 0;
+    if (!mapped_address)
+        return NULL;
+
+    uint32_t pad = mapped_address + NPAD_OFFSET + id * NPAD_STRIDE;
+    bool connected = active && available(input);
+    bool was_connected = LD32(pad) != 0;
+    uint64_t buttons = connected ? input->buttons : 0;
     static int trace = -1;
     static uint64_t previous_buttons[NABBIT_LOCAL_PLAYERS];
     static bool previous_connected[NABBIT_LOCAL_PLAYERS];
     if (trace < 0)
         trace = getenv("NABBIT_TRACE_INPUT") != NULL;
-    pthread_mutex_lock(&input_lock);
-    if (attached)
-        connected_players |= 1u << player;
-    else {
-        connected_players &= ~(1u << player);
-        for (unsigned i = 0; i < 2; ++i)
-            vibration[player][i][0] = vibration[player][i][2] = 0;
+    if (trace && (buttons != previous_buttons[id] || connected != previous_connected[id])) {
+        LOG("[input] shared %08x player %u connected %u styles %#x buttons %#llx\n", mapped_address,
+            id + 1, connected, supported_styles, (unsigned long long)buttons);
+        previous_buttons[id] = buttons;
+        previous_connected[id] = connected;
     }
-    publish_rumble();
-    if (mapped_address) {
-        uint32_t pad = mapped_address + NPAD_OFFSET + player * NPAD_STRIDE;
-        bool connected =
-            active && attached && (supported_players & (1u << player)) && (supported_styles & 1);
-        if (trace
-            && (buttons != previous_buttons[player] || connected != previous_connected[player])) {
-            LOG("[input] shared %08x player %u connected %u styles %#x buttons %#llx\n",
-                mapped_address, player + 1, connected, supported_styles,
-                (unsigned long long)buttons);
-            previous_buttons[player] = buttons;
-            previous_connected[player] = connected;
-        }
-        if (LD32(pad) != (uint32_t)connected)
-            changed = style_events[player];
-        bool disconnected = LD32(pad) && !connected;
-        ST32(pad, connected ? 1 : 0);
-        if (connected || disconnected) {
-            uint64_t sample = ++samples[player];
-            int32_t zero[4] = {0};
-            publish_pad(pad + 0x28, sample, connected, connected ? buttons : 0,
-                        connected ? sticks : zero);
-            publish_pad(pad + 0x28 + 6 * PAD_RING, sample, connected, connected ? buttons : 0,
-                        connected ? sticks : zero);
-            if (connected && motion_active)
-                publish_motion(pad + 0x1758, ++motion_samples[player]);
-        }
+    ST32(pad, connected ? 1 : 0);
+    if (connected || was_connected) {
+        uint64_t sample = ++samples[id];
+        const int32_t zero[4] = {0};
+        const int32_t *sticks = connected ? input->sticks : zero;
+        publish_pad(pad + 0x28, sample, connected, buttons, sticks);
+        publish_pad(pad + 0x28 + 6 * PAD_RING, sample, connected, buttons, sticks);
+        if (connected && motion_active)
+            publish_motion(pad + 0x1758, ++motion_samples[id]);
     }
-    pthread_mutex_unlock(&input_lock);
+    return connected != was_connected ? style_events[id] : NULL;
+}
+
+static void signal_style_event(KEvent *changed)
+{
     if (changed) {
         pthread_mutex_lock(&g_klock);
         kernel_signal(changed);
         pthread_mutex_unlock(&g_klock);
     }
+}
+
+void nabbit_input_update_player(unsigned player, bool attached, uint64_t buttons,
+                                const int32_t sticks[4])
+{
+    if (player >= NABBIT_LOCAL_PLAYERS)
+        return;
+    pthread_mutex_lock(&input_lock);
+    PlayerInput *input = &players[player];
+    input->attached = attached;
+    input->buttons = buttons;
+    if (attached)
+        memcpy(input->sticks, sticks, sizeof input->sticks);
+    KEvent *changed = publish_input(input);
+    publish_rumble();
+    pthread_mutex_unlock(&input_lock);
+    signal_style_event(changed);
+}
+
+static unsigned npad_index(uint32_t id)
+{
+    return id < 8 ? id : id == 0x20 ? 8 : id == 0x10 ? 9 : NPAD_COUNT;
 }
 
 static void mapped(KSharedMem *memory)
@@ -291,9 +324,8 @@ SERVICE("hid", hid)
     case 106: {
         if (req->data_size < 4)
             FATAL("missing controller event ID\n");
-        uint32_t id = IN(uint32_t, 0);
-        unsigned index = id < 8 ? id : id == 0x20 ? 8 : id == 0x10 ? 9 : 10;
-        if (index == 10)
+        unsigned index = npad_index(IN(uint32_t, 0));
+        if (index == NPAD_COUNT)
             FATAL("invalid controller event ID\n");
         if (!style_events[index]) {
             uint32_t writable;
@@ -301,9 +333,7 @@ SERVICE("hid", hid)
             pthread_mutex_lock(&input_lock);
             style_events[index] = event;
             pthread_mutex_unlock(&input_lock);
-            pthread_mutex_lock(&g_klock);
-            kernel_signal(style_events[index]);
-            pthread_mutex_unlock(&g_klock);
+            signal_style_event(event);
         }
         resp->copy_handles[resp->ncopy++] = style_handles[index];
         break;
