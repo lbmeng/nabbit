@@ -650,6 +650,62 @@ static uint32_t latest_pad_entry(unsigned player)
     return ring + 0x20 + (uint32_t)LD64(ring + 16) * 0x30;
 }
 
+static void check_npad_swap(Cpu *cpu, Service *hid)
+{
+    // Pressing A on the second controller at the title swaps Npad IDs 0 and 1
+    int32_t first[] = {100, -200, 0, 0}, second[] = {0, 0, 300, -400};
+    nabbit_input_update_player(0, true, 0, first);
+    nabbit_input_update_player(1, true, 1, second);
+    uint32_t events[2];
+    for (uint32_t id = 0; id < 2; ++id) {
+        events[id] = call_service(hid, 106, &id, sizeof id).copy_handles[0];
+        cpu->r[0] = events[id];
+        rt_svc(cpu, 0x17, 0);
+        CHECK(cpu->r[0] == 0);
+    }
+    struct {
+        uint32_t a, b;
+        uint64_t aruid;
+    } swap = {0, 1, 1};
+    uint64_t sample = LD64(latest_pad_entry(0));
+    CHECK(call_service(hid, 130, &swap, sizeof swap - 1).result != 0);
+    swap.b = UINT32_MAX;
+    CHECK(call_service(hid, 130, &swap, sizeof swap).result != 0);
+    swap.b = 0x20;
+    CHECK(call_service(hid, 130, &swap, sizeof swap).result == 0);
+    swap.b = 0;
+    CHECK(call_service(hid, 130, &swap, sizeof swap).result == 0);
+    CHECK(!handle_get(events[0])->signaled && !handle_get(events[1])->signaled);
+    CHECK(LD64(latest_pad_entry(0)) == sample);
+
+    swap.b = 1;
+    IpcResp response = call_service(hid, 130, &swap, sizeof swap);
+    CHECK(response.result == 0 && response.data_size == 0);
+    CHECK(handle_get(events[0])->signaled && handle_get(events[1])->signaled);
+    CHECK(LD64(latest_pad_entry(0)) == sample + 1);
+    CHECK(LD64(latest_pad_entry(0) + 16) == 1 && LD64(latest_pad_entry(1) + 16) == 0);
+    CHECK(LD64(latest_pad_entry(0) + 6 * 0x350 + 16) == 1);
+    CHECK(!memcmp(G2H(latest_pad_entry(0) + 24), second, sizeof second));
+    CHECK(!memcmp(G2H(latest_pad_entry(1) + 24), first, sizeof first));
+
+    // Further input and motor commands must follow the new assignments
+    nabbit_input_update_player(0, true, 2, first);
+    nabbit_input_update_player(1, true, 0xc0, second);
+    CHECK(LD64(latest_pad_entry(0) + 16) == 0xc0 && LD64(latest_pad_entry(1) + 16) == 2);
+    struct {
+        uint32_t handle;
+        float value[4];
+    } vibration = {3, {1, 160, 0.5f, 320}};
+    CHECK(call_service(hid, 201, &vibration, sizeof vibration).result == 0);
+    CHECK(nabbit_input_rumble_player(1) == 0xffff7fff && nabbit_input_rumble_player(0) == 0);
+    nabbit_input_update_player(1, false, 1, second);
+    CHECK(nabbit_input_available_players() == 2 && !nabbit_input_rumble_player(1));
+    CHECK(LD32(0x03309a00) == 0 && LD64(latest_pad_entry(0) + 16) == 0);
+    CHECK(call_service(hid, 130, &swap, sizeof swap).result == 0);
+    CHECK(nabbit_input_available_players() == 1 && LD64(latest_pad_entry(0) + 16) == 2);
+    CHECK(LD32(0x0330ea00) == 0 && LD64(latest_pad_entry(1) + 16) == 0);
+}
+
 static void check_local_players(Cpu *cpu, Service *hid)
 {
     uint32_t ids = cpu->tpidruro + 0x100;
@@ -661,6 +717,7 @@ static void check_local_players(Cpu *cpu, Service *hid)
     hid->handler(hid, &request, &response);
     CHECK(response.result == 0);
     call_service(hid, 103, NULL, 0);
+    check_npad_swap(cpu, hid);
     int32_t sticks[4][4] = {
         {1, 2, 3, 4}, {100, 200, 300, 400}, {-1, -2, -3, -4}, {32767, -32767, 0, 0}};
     for (unsigned player = 0; player < 4; ++player) {
