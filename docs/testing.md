@@ -368,12 +368,17 @@ Each line contains `start_frame duration button_mask [player]`. The
 optional player number is 1 through 4 and defaults to 1. For example,
 
 ```text
-600 20 0xc0
+0 1 0 1
 600 20 0x1 2
+955 15 0x1 2
 ```
 
-Starting at presented frame 600, player 1 holds L and R while player 2
-holds A, both for 20 frames. A is `0x1` and right is `0x4000`.
+The first line keeps player 1 connected but idle. When player 2 presses
+A at frame 600, the game should swap Npad IDs 0 and 1 and open mode
+selection. Pressing A again on the same controller at frame 955 should
+open the player count screen.
+
+Button masks include `0x1` for A, `0xc0` for L + R and `0x4000` for right.
 Blank lines and `#` comments are allowed. The file can contain up to
 4,096 spans. Spans for each player must be ordered and cannot overlap
 each other. Different players can act at the same time.
@@ -384,7 +389,7 @@ Replay replaces live input regardless of focus and suppresses rumble.
 It cannot test hotplug or physical controllers. Unset the variable to
 restore live input.
 
-Use `NABBIT_TRACE_INPUT=1` to log HID connections and button changes.
+Use `NABBIT_TRACE_INPUT=1` to log HID connections, Npad swaps and button changes.
 Frame numbers do not make guest scheduling or simulation deterministic.
 
 ## Gameplay regression

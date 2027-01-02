@@ -213,6 +213,29 @@ static unsigned npad_index(uint32_t id)
     return id < 8 ? id : id == 0x20 ? 8 : id == 0x10 ? 9 : NPAD_COUNT;
 }
 
+static void swap_npad_assignment(unsigned first, unsigned second)
+{
+    // Handheld, Other and players beyond the four local slots have no host input
+    if (first == second || first >= NABBIT_LOCAL_PLAYERS || second >= NABBIT_LOCAL_PLAYERS)
+        return;
+    pthread_mutex_lock(&input_lock);
+    if (getenv("NABBIT_TRACE_INPUT"))
+        LOG("[input] swap Npad IDs %u and %u\n", first, second);
+    for (unsigned i = 0; i < NABBIT_LOCAL_PLAYERS; ++i) {
+        PlayerInput *input = &players[i];
+        if (input->npad == first || input->npad == second) {
+            input->npad = input->npad == first ? second : first;
+            // Publish both current states before waking the guest, keeping each ring's sequence
+            publish_input(input);
+        }
+    }
+    publish_rumble();
+    KEvent *a = style_events[first], *b = style_events[second];
+    pthread_mutex_unlock(&input_lock);
+    signal_style_event(a);
+    signal_style_event(b);
+}
+
 static void mapped(KSharedMem *memory)
 {
     pthread_mutex_lock(&input_lock);
@@ -362,6 +385,19 @@ SERVICE("hid", hid)
         OUT(uint64_t, 0) = handheld_mode;
         resp_size(resp, 8);
         break;
+    case 130: {
+        // Two u32 Npad IDs followed by the u64 applet resource user ID
+        if (req->data_size < 16) {
+            resp->result = 0xf001;
+            break;
+        }
+        uint32_t first = IN(uint32_t, 0), second = IN(uint32_t, 4);
+        if (npad_index(first) == NPAD_COUNT || npad_index(second) == NPAD_COUNT)
+            resp->result = 0xf001;
+        else
+            swap_npad_assignment(first, second);
+        break;
+    }
     case 200: {
         if (req->data_size < 4) {
             resp->result = 0xf001;
